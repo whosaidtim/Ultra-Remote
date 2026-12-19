@@ -1,13 +1,11 @@
-import 'dart:io';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
+import '../../backend/exchange/ultraremote_service.dart';
 import '../../backend/models/remote_device.dart';
 import '../providers/app_providers.dart';
+import '../utils/export_files.dart';
 import '../utils/feedback.dart';
 import '../utils/haptics.dart';
 import '../utils/icon_catalog.dart';
@@ -145,18 +143,14 @@ Future<void> shareRemoteFlow(
   RemoteDevice remote,
 ) async {
   try {
-    final json = await ref.read(exchangeServiceProvider).exportSingleRemoteJson(remote.id);
-    final tempDir = await getTemporaryDirectory();
-    final shareDir = Directory(p.join(tempDir.path, 'shared'));
-    await shareDir.create(recursive: true);
-    final file = File(
-      p.join(shareDir.path, '${_fileNameFor(remote.name)}.ultraremote'),
+    final json =
+        await ref.read(exchangeServiceProvider).exportSingleRemoteJson(remote.id);
+    final ok = await shareUltraRemoteJson(
+      ref,
+      json: json,
+      fileName: '${UltraRemoteService.sanitizeFileName(remote.name)}.ultraremote',
+      title: '${remote.name} teilen',
     );
-    await file.writeAsString(json, flush: true);
-    final ok = await ref.read(fileIntentChannelProvider).shareFile(
-          path: file.path,
-          title: '${remote.name} teilen',
-        );
     if (!ok && context.mounted) {
       showAppSnackBar(
         context,
@@ -173,18 +167,6 @@ Future<void> shareRemoteFlow(
       );
     }
   }
-}
-
-String _fileNameFor(String name) {
-  var cleaned = name
-      .trim()
-      .replaceAll(RegExp(r'[\\/:*?"<>|]+'), '')
-      .replaceAll(RegExp(r'\s+'), '_')
-      .replaceAll(RegExp(r'_+'), '_')
-      .replaceAll(RegExp(r'^_+|_+$'), '');
-  if (cleaned.isEmpty) cleaned = 'fernbedienung';
-  if (cleaned.length > 60) cleaned = cleaned.substring(0, 60);
-  return cleaned;
 }
 
 enum _RemoteAction { edit, favorite, move, share, delete }
