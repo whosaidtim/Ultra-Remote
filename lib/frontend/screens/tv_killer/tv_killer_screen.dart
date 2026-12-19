@@ -1,17 +1,589 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../widgets/coming_soon.dart';
+import '../../../backend/tv_killer/tv_killer_catalog.dart';
+import '../../providers/app_providers.dart';
+import '../../providers/tv_killer_providers.dart';
+import '../../utils/haptics.dart';
+import '../../widgets/demo_banner.dart';
 
-/// Platzhalter – wird durch den TV-Killer-Modus ersetzt.
-class TvKillerScreen extends StatelessWidget {
+/// TV-Killer-Modus: Universal- und Marken-Modus mit Intervall, Wiederholung,
+/// Fortschrittsanzeige und Stopp-Schaltfläche.
+class TvKillerScreen extends ConsumerStatefulWidget {
   const TvKillerScreen({super.key});
 
   @override
+  ConsumerState<TvKillerScreen> createState() => _TvKillerScreenState();
+}
+
+class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
+  final TextEditingController _brandSearch = TextEditingController();
+  String _search = '';
+  double? _intervalDraft;
+
+  @override
+  void dispose() {
+    _brandSearch.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return const ComingSoonScreen(
-      title: 'TV-Killer',
-      icon: Icons.power_settings_new,
-      message: 'Der TV-Killer-Modus wird im nächsten Schritt ergänzt.',
+    final scheme = Theme.of(context).colorScheme;
+    final state = ref.watch(tvKillerProvider);
+    final controller = ref.read(tvKillerProvider.notifier);
+    final catalog = ref.watch(tvKillerCatalogProvider);
+    final settings = ref.watch(effectiveSettingsProvider);
+    final settingsController = ref.read(settingsProvider.notifier);
+    final isDemo = ref.watch(irGatewayProvider).isDemoMode;
+    final codes = plannedTvKillerCodes(catalog, state, settings);
+
+    final curatedBrands = catalog.brands.where((b) => b.curated).toList();
+    final tvkillOnlyCount = curatedBrands.fold<int>(
+      0,
+      (sum, brand) =>
+          sum + brand.codes.where((c) => c.source == TvKillerCodeSource.tvkill).length,
+    );
+    final catalogCodeCount = catalog.universalCodes
+        .where((c) => c.source == TvKillerCodeSource.catalog)
+        .length;
+
+    final intervalMs =
+        (_intervalDraft ?? settings.tvKillerIntervalMs.toDouble()).clamp(200.0, 5000.0);
+
+    final query = _search.trim().toLowerCase();
+    final brandList = catalog.brands
+        .where((b) => query.isEmpty || b.name.toLowerCase().contains(query))
+        .toList();
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('TV-Killer')),
+      body: Column(
+        children: <Widget>[
+          const DemoModeBanner(),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+              children: <Widget>[
+                // -------------------------------------------------------
+                // Statusanzeige
+                // -------------------------------------------------------
+                if (state.running)
+                  _RunningCard(
+                    state: state,
+                    isDemo: isDemo,
+                    repeatActive: settings.tvKillerRepeat,
+                    onStop: () {
+                      Haptics.heavy();
+                      controller.stop();
+                    },
+                  )
+                else if (state.finished && state.lastMessage != null)
+                  _ResultCard(
+                    message: state.lastMessage!,
+                    error: state.lastWasError,
+                  ),
+
+                // -------------------------------------------------------
+                // Modus
+                // -------------------------------------------------------
+                _KillerCard(
+                  title: 'Modus',
+                  icon: Icons.tune,
+                  children: <Widget>[
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<TvKillerMode>(
+                        showSelectedIcon: false,
+                        segments: const <ButtonSegment<TvKillerMode>>[
+                          ButtonSegment<TvKillerMode>(
+                            value: TvKillerMode.universal,
+                            icon: Icon(Icons.public),
+                            label: Text('Universal'),
+                          ),
+                          ButtonSegment<TvKillerMode>(
+                            value: TvKillerMode.brands,
+                            icon: Icon(Icons.sell_outlined),
+                            label: Text('Marken'),
+                          ),
+                        ],
+                        selected: <TvKillerMode>{state.mode},
+                        onSelectionChanged: state.running
+                            ? null
+                            : (selection) {
+                                Haptics.tap();
+                                controller.setMode(selection.first);
+                              },
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      state.mode == TvKillerMode.universal
+                          ? 'Sendet nacheinander die Power-Signale aller bekannten '
+                              'TV-Marken – die kuratierten TV-Kill-Muster zuerst, danach '
+                              'die Power-Codes der Gerätedatenbank.'
+                          : 'Wähle eine oder mehrere Marken aus. Es werden alle bekannten '
+                              'Power-Codes dieser Marken gesendet.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+
+                // -------------------------------------------------------
+                // Universal-Zusammenfassung oder Markenauswahl
+                // -------------------------------------------------------
+                if (state.mode == TvKillerMode.universal)
+                  _KillerCard(
+                    title: 'Umfang',
+                    icon: Icons.tv,
+                    children: <Widget>[
+                      Text(
+                        '${catalog.brands.length} Marken · ${codes.length} Power-Codes pro Runde',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '$tvkillOnlyCount kuratierte TV-Kill-Muster aus ${curatedBrands.length} Marken · '
+                        '$catalogCodeCount Datenbank-Codes',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Datenbank-Codes mitsenden'),
+                        subtitle: Text(
+                          'Aus: nur die ${curatedBrands.length} kuratierten TV-Kill-Marken '
+                          '($tvkillOnlyCount Codes).',
+                        ),
+                        value: settings.tvKillerIncludeCatalog,
+                        onChanged: state.running
+                            ? null
+                            : (value) {
+                                Haptics.tap();
+                                settingsController.apply(
+                                  (current) =>
+                                      current.copyWith(tvKillerIncludeCatalog: value),
+                                );
+                              },
+                      ),
+                    ],
+                  )
+                else
+                  _KillerCard(
+                    title: 'Marken auswählen',
+                    icon: Icons.sell_outlined,
+                    children: <Widget>[
+                      TextField(
+                        controller: _brandSearch,
+                        enabled: !state.running,
+                        decoration: InputDecoration(
+                          labelText: 'Marke suchen',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: _search.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Suche löschen',
+                                  icon: const Icon(Icons.clear),
+                                  onPressed: () {
+                                    _brandSearch.clear();
+                                    setState(() => _search = '');
+                                  },
+                                ),
+                        ),
+                        onChanged: (value) => setState(() => _search = value),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: <Widget>[
+                          TextButton(
+                            onPressed: state.running
+                                ? null
+                                : () {
+                                    Haptics.tap();
+                                    controller.setSelectedBrands(
+                                      brandList.map((b) => b.id),
+                                    );
+                                  },
+                            child: Text(
+                              query.isEmpty ? 'Alle auswählen' : 'Treffer auswählen',
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: state.running || state.selectedBrandIds.isEmpty
+                                ? null
+                                : () {
+                                    Haptics.tap();
+                                    controller.clearSelection();
+                                  },
+                            child: const Text('Auswahl aufheben'),
+                          ),
+                        ],
+                      ),
+                      if (brandList.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Text(
+                            'Keine Marke gefunden.',
+                            style: TextStyle(color: scheme.onSurfaceVariant),
+                          ),
+                        )
+                      else
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: <Widget>[
+                            for (final brand in brandList)
+                              FilterChip(
+                                label: Text(brand.name),
+                                avatar: brand.curated
+                                    ? const Icon(Icons.verified, size: 16)
+                                    : null,
+                                selected: state.selectedBrandIds.contains(brand.id),
+                                onSelected: state.running
+                                    ? null
+                                    : (_) {
+                                        Haptics.tap();
+                                        controller.toggleBrand(brand.id);
+                                      },
+                              ),
+                          ],
+                        ),
+                      const SizedBox(height: 12),
+                      Text(
+                        '${state.selectedBrandIds.length} Marken ausgewählt · '
+                        '${codes.length} Power-Codes',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: codes.isEmpty ? scheme.error : scheme.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+
+                // -------------------------------------------------------
+                // Intervall und Wiederholung
+                // -------------------------------------------------------
+                _KillerCard(
+                  title: 'Ablauf',
+                  icon: Icons.timer_outlined,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        const Text('Intervall', style: TextStyle(fontWeight: FontWeight.w600)),
+                        const Spacer(),
+                        Text(
+                          '${(intervalMs / 1000).toStringAsFixed(1).replaceAll('.', ',')} s',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: scheme.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Slider(
+                      value: intervalMs,
+                      min: 200,
+                      max: 5000,
+                      divisions: 48,
+                      label: '${(intervalMs / 1000).toStringAsFixed(1).replaceAll('.', ',')} s',
+                      onChanged: state.running
+                          ? null
+                          : (value) => setState(() => _intervalDraft = value),
+                      onChangeEnd: state.running
+                          ? null
+                          : (value) {
+                              final rounded = ((value / 100).round() * 100).clamp(200, 5000);
+                              setState(() => _intervalDraft = null);
+                              settingsController.apply(
+                                (current) => current.copyWith(tvKillerIntervalMs: rounded),
+                              );
+                            },
+                    ),
+                    Text(
+                      'Pause zwischen zwei Power-Signalen. Kurze Intervalle senden '
+                      'schneller, längere geben dem Fernseher Zeit zum Reagieren.',
+                      style: TextStyle(fontSize: 12.5, height: 1.35, color: scheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 6),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Wiederholen'),
+                      subtitle: const Text(
+                        'Nach dem letzten Code wieder von vorne beginnen, bis du stoppst.',
+                      ),
+                      value: settings.tvKillerRepeat,
+                      onChanged: state.running
+                          ? null
+                          : (value) {
+                              Haptics.tap();
+                              settingsController.apply(
+                                (current) => current.copyWith(tvKillerRepeat: value),
+                              );
+                            },
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 16),
+                if (isDemo && !state.running)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      'Demo-Modus: Der Ablauf wird nur simuliert (keine echten IR-Signale).',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: FilledButton.icon(
+                    onPressed: state.running || codes.isEmpty
+                        ? null
+                        : () {
+                            Haptics.heavy();
+                            controller.start(codes);
+                          },
+                    icon: const Icon(Icons.play_arrow_rounded, size: 26),
+                    label: Text(
+                      state.running ? 'TV-Killer läuft …' : 'TV-Killer starten',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+                if (!state.running && codes.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Wähle mindestens eine Marke aus, um zu starten.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12.5, color: scheme.error),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KillerCard extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final List<Widget> children;
+
+  const _KillerCard({required this.title, required this.icon, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Icon(icon, size: 17, color: scheme.primary),
+                  const SizedBox(width: 8),
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.primary,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ...children,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RunningCard extends StatelessWidget {
+  final TvKillerState state;
+  final bool isDemo;
+  final bool repeatActive;
+  final VoidCallback onStop;
+
+  const _RunningCard({
+    required this.state,
+    required this.isDemo,
+    required this.repeatActive,
+    required this.onStop,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final progress = state.progress;
+    final total = state.codesPlanned == 0 ? 1 : state.codesPlanned;
+    final double? value = progress == null ? null : (progress.index + 1) / total;
+    final foreground = scheme.onPrimaryContainer;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.podcasts, color: foreground, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'TV-Killer läuft',
+                style: TextStyle(fontWeight: FontWeight.w800, color: foreground),
+              ),
+              const Spacer(),
+              if (isDemo)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: foreground.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'Demo',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: foreground,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            progress?.code.brandName ?? 'Startet …',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: foreground,
+                ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            progress == null
+                ? ''
+                : '${progress.code.label} · Quelle: ${progress.code.source.label}',
+            style: TextStyle(fontSize: 13, color: foreground.withValues(alpha: 0.85)),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: value,
+              minHeight: 8,
+              backgroundColor: foreground.withValues(alpha: 0.15),
+              valueColor: AlwaysStoppedAnimation<Color>(scheme.primary),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Text(
+                progress == null
+                    ? 'Vorbereitung …'
+                    : 'Code ${progress.index + 1} von ${progress.total}',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: foreground,
+                ),
+              ),
+              const Spacer(),
+              if (progress != null && (repeatActive || progress.round > 1))
+                Text(
+                  'Runde ${progress.round}',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: foreground,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Bisher gesendet: ${state.liveSentCodes}${repeatActive ? ' · Wiederholung aktiv' : ''}',
+            style: TextStyle(fontSize: 12.5, color: foreground.withValues(alpha: 0.85)),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            height: 54,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: scheme.error,
+                foregroundColor: scheme.onError,
+              ),
+              onPressed: onStop,
+              icon: const Icon(Icons.stop_rounded, size: 26),
+              label: const Text('Stopp', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ResultCard extends StatelessWidget {
+  final String message;
+  final bool error;
+
+  const _ResultCard({required this.message, required this.error});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final background = error ? scheme.errorContainer : scheme.secondaryContainer;
+    final foreground = error ? scheme.onErrorContainer : scheme.onSecondaryContainer;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(error ? Icons.error_outline : Icons.check_circle_outline, color: foreground),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(color: foreground, fontWeight: FontWeight.w600, height: 1.35),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
