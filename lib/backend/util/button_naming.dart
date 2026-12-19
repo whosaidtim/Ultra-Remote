@@ -40,7 +40,7 @@ class ButtonNaming {
     'right': <String>['right', 'cursor_right', 'arrow_right', 'rechts'],
     'ok': <String>['ok', 'enter', 'select', 'confirm', 'okay'],
     'home': <String>['home', 'smart_hub', 'start', 'main'],
-    'back': <String>['back', 'return', 'zurueck', 'previous'],
+    'back': <String>['back', 'return', 'zurück', 'previous'],
     'menu': <String>['menu', 'menue', 'settings_menu'],
     'exit': <String>['exit', 'beenden'],
     'info': <String>['info', 'display', 'osd'],

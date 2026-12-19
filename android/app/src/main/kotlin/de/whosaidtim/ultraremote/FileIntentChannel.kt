@@ -75,11 +75,16 @@ class FileIntentChannel(
 
     @Suppress("DEPRECATION")
     private fun extractStream(intent: Intent): Uri? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val stream = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
         } else {
             intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
         }
+        if (stream != null) return stream
+        // Manche Apps liefern die geteilte Datei nur über ClipData.
+        val clip = intent.clipData ?: return null
+        if (clip.itemCount == 0) return null
+        return clip.getItemAt(0).uri
     }
 
     private fun displayName(uri: Uri): String {

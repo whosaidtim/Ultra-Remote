@@ -7,31 +7,34 @@ Diese Datei beschreibt alles Wichtige rund um **Ultra Remote** für KI-Agenten u
 - **App:** Ultra Remote – universelle IR-Blaster-Fernbedienung für Android
 - **Flutter-Projektname:** `ultra_remote`
 - **Android-App-ID / Namespace:** `de.whosaidtim.ultraremote`
-- **Mindest-Android-Version:** API 24 (Android 7.0), Ziel-API 36
+- **Mindest-Android-Version:** API 24 (Android 7.0), Ziel-API 36, NDK 28.2.13676358
 - **Repository:** `https://github.com/whosaidtim/Ultra-Remote` (privat, Branch `main`)
 - **Lizenz:** GPL-3.0 (`LICENSE`). Übernahmen aus `iodn/android-ir-blaster` und `42sk/tvkill` (beide GPL-3.0) sind erlaubt; Flipper-IRDB ist CC0-1.0.
 - **Sprache:** Deutsch ist verbindlich – UI-Texte, Dokumentation, Code-Kommentare und Commit-Messages immer auf Deutsch mit echten Umlauten (ä, ö, ü, ß), niemals `ae`/`oe`/`ue`/`ss` als Ersatz. Bezeichner im Code (Klassen, Methoden, Variablen) bleiben englisch, wie in Dart/Flutter üblich.
+- **Navigation & Theme:** 5 Tabs (Start, Makros, Finder, TV-Killer, Einstellungen) über `go_router` (`StatefulShellRoute.indexedStack`), Material 3 / Material You mit Dynamic Colors und AMOLED-Dunkelmodus.
 
 ## 2. Arbeitsregeln
 
 1. Jeder Arbeitsschritt wird einzeln, sauber und auf Deutsch (mit Umlauten) committet und gepusht (`git push`).
 2. Bei unklaren Anforderungen oder architektonischen Fragen wird nachgefragt, statt zu raten.
 3. `agents.md` wird bei strukturellen Änderungen laufend aktualisiert.
-4. Vor jedem Commit: `flutter analyze` und betroffene Tests grün.
-5. Keine Geheimnisse oder großen temporären Dateien ins Repository aufnehmen (Flipper-IRDB selbst wird nicht eingecheckt, nur die erzeugte Katalogdatenbank).
+4. Vor jedem Commit: `flutter analyze` und `flutter test` grün.
+5. Keine Geheimnisse oder großen temporären Dateien ins Repository aufnehmen (Flipper-IRDB selbst wird nicht eingecheckt, nur die erzeugte Katalogdatenbank; `tool/bin/sqlite3.dll` ist lokal und ignoriert).
+6. Commit-Messages mit Umlauten sicher über eine UTF-8-Datei und `git commit -F <datei>` übergeben (Windows-PowerShell-Kodierung).
 
 ## 3. Technologie-Entscheidungen
 
 | Thema | Entscheidung |
 | --- | --- |
-| UI-Toolkit | `material_ui` (Material 3, eigenständiges Flutter-Paket; `package:flutter/material.dart` ist in Flutter 3.50 veraltet) |
-| Dynamic Colors | `dynamic_color` (Material You, Android 12+), Fallback-Theme mit Seed-Farbe |
-| State Management | `flutter_riverpod` (ohne Code-Generierung: `Notifier`, `AsyncNotifier`, `Provider`, `FutureProvider`, `StreamProvider`) |
-| Navigation | `go_router` mit `StatefulShellRoute.indexedStack` für die fünf Haupt-Tabs |
+| UI-Toolkit | `material_ui` (eigenständiges Material-3-Paket; `package:flutter/material.dart` ist in Flutter 3.50 veraltet und wird nicht verwendet) |
+| Dynamic Colors | `dynamic_color` 2.x (`DynamicColorBuilder`), Fallback-Theme mit Seed-Farbe |
+| State Management | `flutter_riverpod` 3.x ohne Code-Generierung (`Notifier`, `AsyncNotifier`, `Provider`, `FutureProvider`, `StreamProvider`, funktionale `.family`-Provider) |
+| Navigation | `go_router` 18.x mit `StatefulShellRoute.indexedStack`; Unterseiten auf dem Root-Navigator (`rootNavigatorKey`) |
 | Lokale Datenbank | `drift` + `drift_flutter` (SQLite, reaktive Queries), Codegenerierung mit `build_runner` |
-| Einstellungen | `shared_preferences` (Theme, Demo-Modus, TV-Killer-Einstellungen) |
-| IR-Blaster | Eigener Kotlin-`MethodChannel` in `MainActivity.kt` → `android.hardware.ConsumerIrManager` |
-| Gerätekatalog | Gebündelte SQLite-Datei `assets/catalog/flipper_irdb.db`, erzeugt aus Flipper-IRDB (CC0) per `tool/build_catalog.dart` |
+| Katalogdatenbank | `sqlite3` (Native Assets) auf `assets/catalog/flipper_irdb.db` |
+| Einstellungen | `shared_preferences` über `SettingsRepository` + `SettingsController` (AsyncNotifier) |
+| Dateien/Teilen | `file_picker` 13.x (statische API `FilePicker.pickFiles` / `FilePicker.saveFile`), Teilen über eigenen Kotlin-Kanal + FileProvider |
+| IR-Blaster | Eigener Kotlin-`MethodChannel` → `android.hardware.ConsumerIrManager` |
 
 ## 4. Ordnerstruktur
 
@@ -45,100 +48,135 @@ Das Flutter-Projekt liegt im Repository-Root. Die fachliche Trennung erfolgt üb
 ├── pubspec.yaml                  Abhängigkeiten, Assets
 ├── android/                      Natives Android-Projekt
 │   └── app/src/main/
-│       ├── AndroidManifest.xml   Berechtigungen, Dateihandler (Intent-Filter)
+│       ├── AndroidManifest.xml   TRANSMIT_IR, Intent-Filter (.ultraremote), FileProvider
 │       ├── kotlin/de/whosaidtim/ultraremote/
-│       │   ├── MainActivity.kt   FlutterActivity + Platform Channels
-│       │   ├── IrBlasterChannel.kt  Kapselung von ConsumerIrManager
-│       │   └── FileIntentChannel.kt Empfang eingehender .ultraremote-Dateien
-│       └── res/xml/file_paths.xml  FileProvider-Pfade fürs Teilen
+│       │   ├── MainActivity.kt       Registriert Channels, reicht Intents weiter
+│       │   ├── IrBlasterChannel.kt   Kapselung von ConsumerIrManager (Executor)
+│       │   └── FileIntentChannel.kt  Eingehende Dateien + Teilen über FileProvider
+│       └── res/xml/file_paths.xml    FileProvider-Pfad „shared/“ im Cache
 ├── assets/
 │   └── catalog/
-│       ├── flipper_irdb.db       Gebündelte Gerätedatenbank (erzeugt)
+│       ├── flipper_irdb.db       Gebündelte Gerätedatenbank (erzeugt, ca. 10 MB)
 │       └── LICENSE-Flipper-IRDB.txt
 ├── lib/
-│   ├── main.dart                 Einstiegspunkt (ProviderScope, Initialisierung)
-│   ├── app.dart                  UltraRemoteApp: MaterialApp.router, Theme, Locale de
+│   ├── main.dart                 Einstiegspunkt: Settings, AppDatabase, Katalog, ProviderScope
+│   ├── app.dart                  UltraRemoteApp: DynamicColorBuilder + MaterialApp.router
 │   ├── backend/                  Fachlogik – ohne Widgets
-│   │   ├── models/               Datenmodelle (frei von Flutter-Abhängigkeiten)
-│   │   ├── ir/                   IR-Protokolle, Encoder-Registry, Pronto, Raw, Validierung
-│   │   ├── flipper/              Flipper-Zero-.ir-Parser, Konverter, Importer
-│   │   ├── exchange/             .ultraremote-Codec (JSON) und Import/Export/Teilen
-│   │   ├── macros/               Makro-Engine
-│   │   ├── tv_killer/            TV-Killer-Daten und Ablaufsteuerung
-│   │   ├── catalog/              Zugriff auf die gebündelte Gerätedatenbank
-│   │   ├── database/             Drift-Datenbank (Tabellen, AppDatabase, DAOs)
-│   │   ├── repositories/         Repository-Schicht über der Datenbank
-│   │   ├── platform/             Platform-Channel-Clients (IR, Datei-Intent) + Demo-Transmitter
-│   │   └── util/                 Kleine Hilfsfunktionen (Hex, Zeit, IDs)
+│   │   ├── models/               Freie Modelle: ir_signal, ir_code, ir_key, remote_device, room,
+│   │   │                         macro, sort_mode, sort_setting, catalog_models, app_settings,
+│   │   │                         ultra_remote_package
+│   │   ├── ir/                   protocol_definition, protocol_helpers, 22 Protokoll-Encoder unter
+│   │   │                         protocols/, raw_signal_codec, pronto_codec, ir_encoder_registry,
+│   │   │                         ir_code_describer, ir_validation_exception
+│   │   ├── flipper/              flipper_ir_parser, flipper_signal_converter, flipper_importer
+│   │   ├── exchange/             ultraremote_codec (JSON v1), ultraremote_service (Export/Import)
+│   │   ├── macros/               macro_engine (unterbrechbare Pausen, Fortschritt)
+│   │   ├── tv_killer/            tv_kill_data.dart (generiert), tv_killer_catalog, tv_killer_runner
+│   │   ├── catalog/              catalog_schema, catalog_database, catalog_repository, catalog_loader
+│   │   ├── database/             tables.dart, app_database.dart (+ generiertes app_database.g.dart)
+│   │   ├── repositories/         room_, remote_, sort_, macro_, settings_repository
+│   │   ├── platform/             ir_transmitter (IrTransmitter, DemoIrTransmitter, IrGateway),
+│   │   │                         file_intent_channel
+│   │   └── util/                 button_naming, formatting, ir_callbacks
 │   └── frontend/                 Alles Sichtbare – nutzt nur die Backend-Schnittstellen
-│       ├── theme/                Themes, Theme-Controller (Hell/Dunkel/System, Dynamic Color)
-│       ├── router/               go_router-Konfiguration
-│       ├── providers/            Riverpod-Provider (Brücke Backend ↔ UI)
-│       ├── screens/              Bildschirme nach Bereichen (shell, home, room, remote, macros, finder, tv_killer, exchange, settings)
-│       ├── widgets/              Wiederverwendbare Widgets
-│       ├── dialogs/              Dialoge (Raum, Fernbedienung, Signal-Editor, Bestätigungen)
-│       └── utils/                Haptik, Formatierung
+│       ├── theme/                app_theme.dart (Fallback-Seeds, AMOLED-Dark, Material-3-Komponenten)
+│       ├── router/               app_router.dart (Shell + Unterseiten)
+│       ├── providers/            app_ (Infrastruktur, Settings, IrGateway, IrSendService),
+│       │                         home_, remote_, macro_, finder_, tv_killer_providers
+│       ├── screens/
+│       │   ├── shell/            app_shell.dart – NavigationBar + Empfang eingehender .ultraremote-Dateien
+│       │   ├── home/             home_screen.dart – Favoriten, Fernbedienungen, Räume, Sortierung
+│       │   ├── room/             room_screen.dart – Raum mit eigener Sortierung
+│       │   ├── remote/           remote_screen.dart (Tastenraster), remote_editor_screen.dart
+│       │   ├── macros/           macros_screen.dart, macro_editor_screen.dart, macro_run_screen.dart
+│       │   ├── finder/           signal_finder_screen.dart – Markenauswahl + Test-Fernbedienung
+│       │   ├── tv_killer/        tv_killer_screen.dart
+│       │   ├── exchange/         exchange_screen.dart – Sicherung, Auswahl, Import, Flipper
+│       │   └── settings/         settings_screen.dart
+│       ├── dialogs/              common_dialogs, room_dialog, room_actions, remote_dialog, remote_actions,
+│       │                         room_picker_dialog, signal_editor_dialog, macro_dialog, delay_dialog,
+│       │                         import_dialog, flipper_import_dialog
+│       ├── widgets/              ir_button_tile, remote_tile, room_card (+ RoomTile), demo_banner,
+│       │                         empty_state, section_header, sort_menu_button, icon_picker
+│       └── utils/                haptics, icon_catalog, feedback, export_files
 ├── tool/
 │   ├── build_catalog.dart        Erzeugt assets/catalog/flipper_irdb.db aus einer Flipper-IRDB-Kopie
 │   └── build_tvkill_data.py      Erzeugt lib/backend/tv_killer/tv_kill_data.dart aus 42sk/tvkill
-└── test/                         Tests (Unit, Widget, Backend; test/helpers für Testdatenbank)
+└── test/
+    ├── helpers/test_database.dart    In-Memory-AppDatabase für Tests
+    ├── backend/                      ir/, flipper/, exchange/, catalog/, repositories_test,
+    │                                 macro_tv_killer_test, platform_test
+    └── widget/app_smoke_test.dart    Komplette-App-Widget-Tests (8 Tests)
 ```
 
 ## 5. Architektur
 
 ### Schichten
 
-- **`lib/backend/`** enthält die gesamte Fachlogik. Modelle und IR-Logik sind reines Dart; Datenbank-, Katalog- und Platform-Channel-Zugriffe sind dahinter gekapselt. Backend-Code importiert **keine** Widgets oder UI-Pakete.
-- **`lib/frontend/`** enthält UI, Theme, Routing und Riverpod-Provider. Provider in `frontend/providers/` verbinden Repositories aus dem Backend mit den Screens.
-- **Nativ (`android/`)**: `MainActivity` registriert die Platform Channels. Der IR-Kanal heißt `de.whosaidtim.ultraremote/ir` (Methoden: `hasIrEmitter`, `getCarrierFrequencies`, `transmit`), der Datei-Kanal `de.whosaidtim.ultraremote/files` (Methoden: `getPendingImport`, `shareFile`; Rückruf `onFileImport`).
+- **`lib/backend/`** enthält die gesamte Fachlogik. Modelle, IR-Logik, Parser und Engines sind reines Dart; Datenbank-, Katalog- und Platform-Channel-Zugriffe sind gekapselt. Backend-Code importiert **keine** Widgets.
+- **`lib/frontend/`** enthält UI, Theme, Routing und Riverpod-Provider. Screens sind `ConsumerWidget`/`ConsumerStatefulWidget`; Schreibaktionen laufen über Repositories aus `app_providers.dart` bzw. Dialog-Helfer in `dialogs/*_actions.dart`.
+- **Nativ (`android/`)**: Platform Channels `de.whosaidtim.ultraremote/ir` (Methoden: `hasIrEmitter`, `getCarrierFrequencies`, `transmit`) und `de.whosaidtim.ultraremote/files` (Methoden: `getPendingImport`, `shareFile`; Rückruf `onFileImport`).
 
 ### Datenfluss IR-Signal
 
-1. Ein `IrCode` (Backend-Modell) beschreibt ein Signal: Format (`protocol`, `pronto`, `raw`), Protokoll-ID, Parameter, Frequenz und optional ein zwischengespeichertes Timing-Muster.
-2. `IrEncoderRegistry.compile(code)` erzeugt ein `IrSignal` (Frequenz + Puls-/Pausenfolge in Mikrosekunden). Protokolle mit Toggle-Bit (RC5, RC6, Marantz, Thomson) verwalten ihren Toggle-Zustand im Encoder.
-3. Der `IrTransmitter` sendet das Signal: auf Android über den Platform Channel an `ConsumerIrManager.transmit`, im Demo-Modus (kein IR-Blaster) wird nur simuliert und ein Ereignis protokolliert.
+1. Ein `IrCode` beschreibt ein Signal: Format (`protocol`, `pronto`, `raw`), Protokoll-ID, Parameter, Frequenz und Timing-Muster.
+2. `IrEncoderRegistry.instance.compile(code)` erzeugt ein `IrSignal` (Frequenz + Puls-/Pausenfolge in µs). Protokolle mit Toggle-Bit (RC5, RC5X, RC6, Marantz, Thomson7) verwalten ihren Toggle-Zustand im Encoder (`preview: true` verändert ihn nicht).
+3. `IrGateway.send(signal)` sendet echt über `IrTransmitter` (Platform Channel) oder simuliert im Demo-Modus (`DemoIrTransmitter`). `IrGateway` entscheidet anhand `DemoModePreference` (auto/on/off) und `IrHardwareInfo.hasIrEmitter`.
+4. `IrSendService.sendCode(code)` (Provider `irSendServiceProvider`) liefert ein `IrSendOutcome` mit deutschen Meldungen; `showSendOutcome` zeigt Fehler bzw. Demo-Hinweise als Snackbar.
 
-### Datenbank
+### Protokolle (22)
 
-- `AppDatabase` (Drift) speichert Räume, Fernbedienungen, Tasten, Makros, Makroschritte und Sortierungen.
-- Sortierung: Pro Kategorie (Startbildschirm = `home`, jeder Raum = `room:<id>`) wird die Sortierart (`az`, `za`, `custom`) und die benutzerdefinierte Reihenfolge (Liste von Fernbedienungs-IDs) persistiert.
-- Der Gerätekatalog liegt als separate, schreibgeschützte SQLite-Datei in `assets/catalog/flipper_irdb.db` (ca. 10 MB: 843 Marken, 2.043 Geräte, 37.638 Signale) und wird beim ersten Start in das App-Datenverzeichnis kopiert (`CatalogLoader`). Tabellen: `meta`, `brands`, `devices`, `signals` (Signal als `code_json` im `IrCode`-JSON-Format, `canonical` für kanonische Funktionen wie `power`, `vol_up`, `ok`). Nach einem Neuaufbau des Katalogs muss `CatalogSchema.catalogVersion` erhöht werden.
-- SQLite läuft über das Paket `sqlite3` (Native Assets); in Tests werden In-Memory-Datenbanken über `test/helpers/test_database.dart` erzeugt.
+NEC, NEC2, NECext (16-Bit-Adresse), NEC42, NECx1, NECx2, Samsung32, Samsung36, RC5, RC5X, RC6, SIRC-12/15/20 (Sony), Kaseikyo, JVC, Sharp, Denon, Marantz, Pioneer, RCA, Thomson7. Flipper-Konverter mappen Flipper-Protokollnamen (NEC, NECext, NEC42, Samsung32, RC5, RC5X, RC6, SIRC/SIRC15/SIRC20, Kaseikyo, Pioneer, RCA) auf diese Encoder.
+
+### Datenbank (Drift)
+
+- Tabellen: `rooms`, `remotes`, `ir_keys`, `macros`, `macro_steps`, `sort_settings` (Fremdschlüssel mit `ON DELETE SET NULL`/`CASCADE`, `PRAGMA foreign_keys = ON`).
+- Sortierung: Scopes `home_rooms`, `home_remotes`, `room:<id>`; `sort_settings` speichert `sort_mode` (`az`, `za`, `custom`) und `custom_order` als JSON-Liste von IDs. `sortBySetting` sortiert in Dart.
+- Datumsangaben in der DB sind lokale `DateTime`; im Export UTC-ISO-Strings.
+- Wichtig: Spalten-/Zeilennamen sind englisch, Nutzertexte deutsch.
+
+### Gerätekatalog
+
+- `assets/catalog/flipper_irdb.db` (Schema in `catalog_schema.dart`): `meta`, `brands`, `devices`, `signals(id, device_id, name, canonical, format, code_json, position)`. Aktuell 843 Marken, 2.043 Geräte, 37.638 Signale; alle Signale lassen sich kodieren (per Test abgesichert).
+- `CatalogLoader.open()` kopiert das Asset in `<AppSupport>/catalog/` und prüft dafür `catalogVersion`; nach Neuaufbau des Katalogs `CatalogSchema.catalogVersion` erhöhen.
+- `CatalogRepository` (synchron, sqlite3): `getCategories`, `getBrands(category, search)`, `getDevices`, `getSignals`, `getFinderButtons` (Pflicht-Tasten), `getTvPowerCodes` (ein Power-Code je TV-Marke), `getStats`.
+
+### TV-Killer
+
+- `tv_kill_data.dart` wird aus `BrandContainer.kt` (42sk/tvkill) generiert: 16 Marken, 17 Power-Muster in Mikrosekunden (Umrechnung `Wert * 1e6 / Frequenz` wie in `Pattern.java`).
+- `TvKillerCatalog.build(catalogPowerCodes: ...)` kombiniert kuratierte tvkill-Marken (zuerst) mit den Power-Codes des Katalogs (danach alphabetisch).
+- `TvKillerRunner` sendet Codes mit Intervall/Wiederholung, überspringt fehlerhafte Codes; `TvKillerController` hält den Lauf unabhängig vom Bildschirm am Laufen.
 
 ### `.ultraremote`-Format
 
-JSON mit den Feldern `format: "ultraremote"`, `version` (aktuell 1), `exportedAt`, `app` und `remotes` (Liste von Fernbedienungen inkl. Tasten und Signalen). Räume und Makros werden beim Voll-Export mitgeführt (`rooms`, `macros`). Details im Codec unter `lib/backend/exchange/`.
+JSON: `format: "ultraremote"`, `version: 1`, `app: "Ultra Remote"`, `exportedAt`, `scope: "full" | "selection"`, `rooms`, `remotes` (mit `keys`, jede mit `code`), `macros` (mit `steps` inkl. `delayMsAfter`). Decoder wirft `UltraRemoteFormatException` mit deutschen Meldungen. Import ist Upsert per ID (nichts wird gelöscht); `asCopy: true` vergibt für Fernbedienungen neue IDs und hängt „ (Kopie)“ an. Dateiendung `.ultraremote`, MIME-Typ `application/x-ultraremote`.
 
-## 6. Konventionen
+### Widget-Tests (wichtig!)
 
-### Dart
+- `test/widget/app_smoke_test.dart` nutzt `runAppTest(...)` mit echtem In-Memory-Drift, echter Katalogdatei und gemockten Platform-Channels (`IrTransmitter.channelName`, `FileIntentChannel.channelName`).
+- **Aufräum-Reihenfolge ist Pflicht:** erst `tester.pumpWidget(const SizedBox.shrink())`, dann `tester.pump()` (Drift-Stream-Timer abarbeiten), dann `db.close()` starten, `tester.pump(50ms)`, Close abwarten, `tester.pump()`. Sonst bleiben FakeAsync-Timer hängen und der Testprozess blockiert. Das steckt bereits in `runAppTest`; neue Tests sollten es verwenden.
+- Aufräumen muss im Test-Body (FakeAsync-Zone) passieren, nicht in `addTearDown`.
 
-- Einrückung 2 Leerzeichen, Zeilen max. ~80–100 Zeichen, `flutter_lints` ist aktiv.
-- Material-Import immer `package:material_ui/material_ui.dart`.
-- Doc-Kommentare (`///`) und Kommentare auf Deutsch, nur wo sie Mehrwert bieten.
-- Öffentliche Klassen/Modelle mit `final`-Feldern, `const`-Konstruktoren wo möglich, `copyWith`, `toJson`/`fromJson`.
-- Riverpod: `Notifier`/`AsyncNotifier` mit `NotifierProvider`/`AsyncNotifierProvider`; keine Code-Generierung.
-- Fehlermeldungen für Nutzer auf Deutsch und konkret (was ist falsch, wie korrigieren).
-- Haptik (`HapticFeedback.selectionClick()` / `lightImpact()`) bei jedem Tastendruck auf IR-Tasten, FABs und wichtigen Aktionen.
+## 6. Konventionen & Stolperfallen
 
-### Benennung
-
-- Dateien: `snake_case.dart`; Klassen: `UpperCamelCase`; IDs/Protokolle: `lower_snake` bzw. etablierte Namen (`nec`, `necext`, `samsung32`, `rc5`, `rc6`, `sirc12`/`sirc15`/`sirc20`, `kaseikyo`, …).
-- UI-Texte direkt auf Deutsch im Code (kein `l10n`-Framework nötig, da nur Deutsch).
-
-### Git
-
-- Branch `main`, Remote `origin`.
-- Commit-Messages: Imperativ, Deutsch, mit Umlauten, z. B. `Füge NEC-Encoder mit Tests hinzu`.
-- Jeder Arbeitsschritt = ein Commit, danach `git push`.
-- Umlaute in Commit-Messages sicher über eine UTF-8-Datei und `git commit -F <datei>` übergeben (Windows-PowerShell-Kodierung).
+- Material-Import immer `package:material_ui/material_ui.dart`; Theme-Typen heißen dort z. B. `CardThemeData`, `DialogThemeData`.
+- Riverpod 3: `AsyncValue.value` ist nullable (`valueOrNull` gibt es nicht mehr); `AsyncNotifier` hat bereits eine Methode `update` – eigene Methoden anders nennen (hier `apply`). Für Familien mit Argumenten funktionale Provider (`.family`) nutzen; zustandsbehaftete Controller sind einfache `Notifier`, die ihre Parameter in Methoden erhalten.
+- `ReorderableListView`: `onReorderItem` verwenden (nicht das veraltete `onReorder`; `newIndex` ist bereits angepasst).
+- `DropdownButtonFormField`: immer `isExpanded: true` und lange Einträge in `Flexible`/ellipsiert, sonst Überläufe (besonders mit Testschrift Ahem).
+- Null-aware Elemente sind aktiv (`?trailing`, `'title': ?title`) – der Analyzer bevorzugt sie.
+- Datei-Kodierung: PowerShell 5.1 ist hier OEM-codiert; deutsche Texte in Dateien mit dem Write/Edit-Tool schreiben, nicht per Shell-Heredoc. `Get-Content` ohne `-Encoding UTF8` zeigt Umlaute falsch an, die Dateien sind aber UTF-8.
+- Haptik: `Haptics.tap()/press()/heavy()` (berücksichtigt die Einstellung `hapticsEnabled`).
+- Fehlermeldungen für Nutzer auf Deutsch und konkret; `IrValidationException`, `FlipperParseException`, `UltraRemoteFormatException`, `IrTransmissionException` tragen deutsche Meldungen.
+- Icons: Schlüssel → `IconData` in `frontend/utils/icon_catalog.dart` (Räume, Geräte, Tasten, Makros).
+- `AppDatabase.defaults()` nutzt `driftDatabase(name: 'ultra_remote')`.
 
 ## 7. Build-, Analyse- und Testbefehle
 
-Auf diesem Rechner liegt Flutter nicht im PATH; die absoluten Pfade verwenden:
+Flutter liegt auf diesem Rechner nicht im PATH:
 
 ```powershell
 $flutter = "C:\Users\whosaidtim\flutter\bin\flutter.bat"
+$dart = "C:\Users\whosaidtim\flutter\bin\dart.bat"
 $env:JAVA_HOME = "C:\Users\whosaidtim\jdk21"
 
 & $flutter pub get
@@ -147,17 +185,19 @@ $env:JAVA_HOME = "C:\Users\whosaidtim\jdk21"
 & $flutter build apk --debug
 ```
 
-- Android SDK: `C:\Users\whosaidtim\Android\Sdk` (Platform 36, Build-Tools 36.0.0, Platform-Tools); JDK 21: `C:\Users\whosaidtim\jdk21` (bereits per `flutter config` hinterlegt).
-- Drift-Code generieren: `& $flutter pub run build_runner build --delete-conflicting-outputs`.
-- Katalogdatenbank neu erzeugen: `dart run tool/build_catalog.dart <pfad-zur-Flipper-IRDB>` (überschreibt `assets/catalog/flipper_irdb.db`; danach `catalogVersion` in `lib/backend/catalog/catalog_schema.dart` erhöhen).
+- Android SDK: `C:\Users\whosaidtim\Android\Sdk` (Platform 36, Build-Tools 36.0.0, Platform-Tools, NDK 28.2.13676358, CMake 3.22.1); JDK 21: `C:\Users\whosaidtim\jdk21` (per `flutter config` hinterlegt).
+- APK-Ausgabe: `build/app/outputs/flutter-apk/app-debug.apk`.
+- Drift-Code generieren: `& $dart run build_runner build` (in Flutter 3.50 gibt es kein `--delete-conflicting-outputs` mehr).
+- Katalog neu erzeugen: `& $dart run tool/build_catalog.dart <pfad-zur-Flipper-IRDB>`; danach `CatalogSchema.catalogVersion` erhöhen.
 - TV-Killer-Daten neu erzeugen: `python tool/build_tvkill_data.py <pfad-zu-tvkill>`.
+- Bei hängenden Testläufen in PowerShell: `flutter test` mit `Start-Process` und Log-Datei starten; `flutter_tester`-Prozesse bei Bedarf beenden.
 
 ## 8. Referenzen (lokale Arbeitskopien nicht im Repo)
 
-- `iodn/android-ir-blaster` (GPL-3.0): `lib/ir/protocols/*.dart`, `lib/ir/pronto_hex.dart` – Protokoll-Zeitdiagramme und Felddefinitionen.
-- `42sk/tvkill` (GPL-3.0): `BrandContainer.kt`, `Pattern.java` – Marken, Power-/Mute-Muster und Umrechnung (`Wert * (1000000 / Frequenz)` µs).
-- `flipperdevices/flipperzero-firmware`: `lib/infrared/encoder_decoder/*` – Referenz für das Flipper-Format (NEC, NECext, NEC42, Samsung32, RC5/RC5X, RC6, SIRC, Kaseikyo, RCA, Pioneer).
-- `Lucaslhm/Flipper-IRDB` (CC0-1.0): 2.057 `.ir`-Dateien, ca. 37.850 Signale (29.484 geparst, 8.353 raw) – Quelle des Katalogs.
+- `iodn/android-ir-blaster` (GPL-3.0): Protokoll-Zeitdiagramme (`lib/ir/protocols/*.dart`), `pronto_hex.dart`.
+- `42sk/tvkill` (GPL-3.0): `BrandContainer.kt`, `Pattern.java` – Marken, Power-/Mute-Muster, Umrechnung.
+- `flipperdevices/flipperzero-firmware`: `lib/infrared/encoder_decoder/*` – Timings und Bitreihenfolgen für NEC/NECext/NEC42, Samsung32, RC5/RC5X, RC6, SIRC, Kaseikyo, RCA, Pioneer.
+- `Lucaslhm/Flipper-IRDB` (CC0-1.0): 2.057 `.ir`-Dateien (2.043 Geräte nach Bereinigung), Quelle des Katalogs.
 
 ## 9. Aktueller Stand
 
@@ -167,14 +207,21 @@ $env:JAVA_HOME = "C:\Users\whosaidtim\jdk21"
 - [x] Flipper-`.ir`-Parser, Konverter und Importer
 - [x] `.ultraremote`-Codec und Import-/Export-Service
 - [x] Gerätekatalog aus Flipper-IRDB (`tool/build_catalog.dart`, `assets/catalog/flipper_irdb.db`, `CatalogRepository`, `CatalogLoader`)
-- [ ] Makro-Engine und TV-Killer-Daten/-Steuerung (Backend)
-- [ ] Natives Android: IR-Blaster-Kanal, Datei-Intent-Kanal, Manifest-Filter
-- [ ] Theme, Dynamic Color, Router, App-Shell
-- [ ] Startbildschirm, Räume, Favoriten, Sortierung
-- [ ] Fernbedienungs-Ansicht & manueller Editor mit „Signal testen“
-- [ ] Makros & Makro-Editor (UI)
-- [ ] Signal-Finder (UI)
-- [ ] Flipper-`.ir`-Import (UI)
-- [ ] `.ultraremote` Import/Export/Teilen (UI) + Dateihandler
-- [ ] TV-Killer-Modus (UI)
-- [ ] Tests & finaler Debug-APK-Build
+- [x] Makro-Engine, TV-Killer-Daten/-Katalog/-Runner, AppSettings + SettingsRepository
+- [x] Natives Android: IR-Blaster-Kanal, Datei-Intent-Kanal, Manifest-Filter, FileProvider
+- [x] Theme, Dynamic Colors, Router, App-Shell (5 Tabs) inkl. Empfang eingehender `.ultraremote`-Dateien
+- [x] Startbildschirm, Räume, Favoriten, Sortierung (A–Z, Z–A, Drag & Drop, persistent)
+- [x] Fernbedienungs-Ansicht & Editor, Signal-Editor mit Validierung und „Signal testen“
+- [x] Makros (Übersicht, Editor, Ausführung mit Fortschritt/Stopp)
+- [x] Signal-Finder mit Pflicht-Testtasten und Übernahme als Fernbedienung
+- [x] Import/Export/Teilen (`.ultraremote`) und Flipper-`.ir`-Import (UI)
+- [x] TV-Killer-Modus (Universal/Marken, Intervall, Wiederholung, Fortschritt, Stopp)
+- [x] Einstellungen (Theme, Dynamic Colors, Akzentfarben, Haptik, IR-Hardware, Demo-Modus, Datenquellen)
+- [x] Tests: 101 Tests (Backend, Plattform, 8 Widget-Tests) grün; `flutter analyze` ohne Befunde
+- [x] Debug-APK erfolgreich gebaut (`flutter build apk --debug`)
+
+### Mögliche nächste Schritte
+
+- Gerätetest auf echter Hardware (Xiaomi 17 Ultra) inkl. echter IR-Ausgabe und Intent-Flows (Datei antippen/teilen).
+- Feinschliff: App-Icon, Screenshots im README, ggf. Import weiterer Katalog-Kategorien oder LCD-/Repeat-Feinheiten.
+- Weitere Protokolle (z. B. RCMM, NEC42ext) bei Bedarf ergänzen.
