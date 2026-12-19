@@ -47,3 +47,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // FileProvider zum Teilen von .ultraremote-Dateien
+    implementation("androidx.core:core-ktx:1.13.1")
+}
