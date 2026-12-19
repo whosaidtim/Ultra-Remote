@@ -91,6 +91,22 @@ class RoomRepository {
     );
   }
 
+  /// Fügt einen Raum ein oder ersetzt ihn, falls die ID bereits existiert
+  /// (für Import und Wiederherstellung).
+  Future<void> upsertRoom(Room room) async {
+    final name = validateName(room.name);
+    await _db.into(_db.rooms).insertOnConflictUpdate(
+          RoomsCompanion.insert(
+            id: room.id,
+            name: name,
+            iconKey: Value(room.iconKey),
+            colorValue: Value(room.colorValue),
+            createdAt: room.createdAt,
+            updatedAt: room.updatedAt,
+          ),
+        );
+  }
+
   /// Löscht einen Raum. Enthaltene Fernbedienungen bleiben erhalten und
   /// erscheinen danach direkt auf dem Startbildschirm.
   Future<void> deleteRoom(String id) async {
