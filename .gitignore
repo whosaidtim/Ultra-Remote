@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Lokale SQLite-DLL für Werkzeuge und Tests unter Windows
+/tool/bin/sqlite3.dll
