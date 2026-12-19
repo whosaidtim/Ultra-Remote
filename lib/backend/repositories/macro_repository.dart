@@ -105,6 +105,30 @@ class MacroRepository {
     return query.watch().map(_rowsToMacroWithSteps);
   }
 
+  /// Alle Makros samt Schritten (reaktiv, nach Namen sortiert).
+  Stream<List<MacroWithSteps>> watchAllMacrosWithSteps() {
+    final query = _db.select(_db.macros).join(<Join<HasResultSet, dynamic>>[
+      leftOuterJoin(_db.macroSteps, _db.macroSteps.macroId.equalsExp(_db.macros.id)),
+    ])
+      ..orderBy(<OrderingTerm>[
+        OrderingTerm.asc(_db.macros.name),
+        OrderingTerm.asc(_db.macroSteps.position),
+      ]);
+    return query.watch().map((rows) {
+      final result = <String, MacroWithSteps>{};
+      for (final row in rows) {
+        final macro = mapMacroRow(row.readTable(_db.macros));
+        final entry = result.putIfAbsent(
+          macro.id,
+          () => MacroWithSteps(macro: macro, steps: <MacroStep>[]),
+        );
+        final stepRow = row.readTableOrNull(_db.macroSteps);
+        if (stepRow != null) entry.steps.add(mapStepRow(stepRow));
+      }
+      return result.values.toList(growable: false);
+    });
+  }
+
   Future<MacroWithSteps?> getMacroWithSteps(String id) async {
     final query = _db.select(_db.macros).join(<Join<HasResultSet, dynamic>>[
       leftOuterJoin(_db.macroSteps, _db.macroSteps.macroId.equalsExp(_db.macros.id)),
