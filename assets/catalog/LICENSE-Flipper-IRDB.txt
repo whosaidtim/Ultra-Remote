@@ -1,0 +1,16 @@
+Gerätedatenbank – Herkunft und Lizenz
+=====================================
+
+Die Datei flipper_irdb.db wurde aus der Flipper-IRDB erzeugt:
+  https://github.com/Lucaslhm/Flipper-IRDB
+
+Die Flipper-IRDB steht unter der Lizenz CC0 1.0 Universal (Public Domain):
+  https://creativecommons.org/publicdomain/zero/1.0/
+
+Hinweis aus dem Flipper-IRDB-Repository: Beiträge sind ab Commit
+2319685f2cbf0cd3f809609622cade14d24fb819 unter CC0-1.0 gestellt; ältere
+Commits sind davon nicht abgedeckt.
+
+Die Datenbank enthält ausschließlich die aus den .ir-Dateien extrahierten
+Geräte-, Marken- und Signalinformationen (Protokoll, Adresse, Kommando bzw.
+Roh-Timings). Erzeugt mit tool/build_catalog.dart.

@@ -80,9 +80,8 @@ Das Flutter-Projekt liegt im Repository-Root. Die fachliche Trennung erfolgt üb
 │       └── utils/                Haptik, Formatierung
 ├── tool/
 │   ├── build_catalog.dart        Erzeugt assets/catalog/flipper_irdb.db aus einer Flipper-IRDB-Kopie
-│   ├── build_tvkill_data.py      Erzeugt lib/backend/tv_killer/tv_kill_data.dart aus 42sk/tvkill
-│   └── bin/sqlite3.dll           SQLite-DLL für Werkzeuge und Tests unter Windows (nicht eingecheckt)
-└── test/                         Tests (Unit, Widget, Backend)
+│   └── build_tvkill_data.py      Erzeugt lib/backend/tv_killer/tv_kill_data.dart aus 42sk/tvkill
+└── test/                         Tests (Unit, Widget, Backend; test/helpers für Testdatenbank)
 ```
 
 ## 5. Architektur
@@ -103,7 +102,8 @@ Das Flutter-Projekt liegt im Repository-Root. Die fachliche Trennung erfolgt üb
 
 - `AppDatabase` (Drift) speichert Räume, Fernbedienungen, Tasten, Makros, Makroschritte und Sortierungen.
 - Sortierung: Pro Kategorie (Startbildschirm = `home`, jeder Raum = `room:<id>`) wird die Sortierart (`az`, `za`, `custom`) und die benutzerdefinierte Reihenfolge (Liste von Fernbedienungs-IDs) persistiert.
-- Der Gerätekatalog liegt als separate, schreibgeschützte SQLite-Datei in `assets/catalog/flipper_irdb.db` und wird beim ersten Start in das App-Datenverzeichnis kopiert.
+- Der Gerätekatalog liegt als separate, schreibgeschützte SQLite-Datei in `assets/catalog/flipper_irdb.db` (ca. 10 MB: 843 Marken, 2.043 Geräte, 37.638 Signale) und wird beim ersten Start in das App-Datenverzeichnis kopiert (`CatalogLoader`). Tabellen: `meta`, `brands`, `devices`, `signals` (Signal als `code_json` im `IrCode`-JSON-Format, `canonical` für kanonische Funktionen wie `power`, `vol_up`, `ok`). Nach einem Neuaufbau des Katalogs muss `CatalogSchema.catalogVersion` erhöht werden.
+- SQLite läuft über das Paket `sqlite3` (Native Assets); in Tests werden In-Memory-Datenbanken über `test/helpers/test_database.dart` erzeugt.
 
 ### `.ultraremote`-Format
 
@@ -149,7 +149,7 @@ $env:JAVA_HOME = "C:\Users\whosaidtim\jdk21"
 
 - Android SDK: `C:\Users\whosaidtim\Android\Sdk` (Platform 36, Build-Tools 36.0.0, Platform-Tools); JDK 21: `C:\Users\whosaidtim\jdk21` (bereits per `flutter config` hinterlegt).
 - Drift-Code generieren: `& $flutter pub run build_runner build --delete-conflicting-outputs`.
-- Katalogdatenbank neu erzeugen: `dart run tool/build_catalog.dart <pfad-zur-Flipper-IRDB>` (benötigt `tool/bin/sqlite3.dll` unter Windows).
+- Katalogdatenbank neu erzeugen: `dart run tool/build_catalog.dart <pfad-zur-Flipper-IRDB>` (überschreibt `assets/catalog/flipper_irdb.db`; danach `catalogVersion` in `lib/backend/catalog/catalog_schema.dart` erhöhen).
 - TV-Killer-Daten neu erzeugen: `python tool/build_tvkill_data.py <pfad-zu-tvkill>`.
 
 ## 8. Referenzen (lokale Arbeitskopien nicht im Repo)
@@ -162,15 +162,19 @@ $env:JAVA_HOME = "C:\Users\whosaidtim\jdk21"
 ## 9. Aktueller Stand
 
 - [x] Projektgrundgerüst, Abhängigkeiten, Android-Konfiguration (App-ID, Label, TRANSMIT_IR), Lizenz, Dokumentation
-- [ ] Theme, Dynamic Color, Router, App-Shell
-- [ ] Datenbank & Repositories (Räume, Fernbedienungen, Tasten, Makros, Sortierung)
-- [ ] IR-Encoder, Pronto, Raw, Validierung
+- [x] IR-Encoder (22 Protokolle), Pronto-Hex, Raw-Timings, Encoder-Registry
+- [x] Datenbank & Repositories (Räume, Fernbedienungen, Tasten, Makros, Sortierung)
+- [x] Flipper-`.ir`-Parser, Konverter und Importer
+- [x] `.ultraremote`-Codec und Import-/Export-Service
+- [x] Gerätekatalog aus Flipper-IRDB (`tool/build_catalog.dart`, `assets/catalog/flipper_irdb.db`, `CatalogRepository`, `CatalogLoader`)
+- [ ] Makro-Engine und TV-Killer-Daten/-Steuerung (Backend)
 - [ ] Natives Android: IR-Blaster-Kanal, Datei-Intent-Kanal, Manifest-Filter
+- [ ] Theme, Dynamic Color, Router, App-Shell
 - [ ] Startbildschirm, Räume, Favoriten, Sortierung
 - [ ] Fernbedienungs-Ansicht & manueller Editor mit „Signal testen“
-- [ ] Makros & Makro-Editor
-- [ ] Signal-Finder + Katalogdatenbank
-- [ ] Flipper-`.ir`-Import
-- [ ] `.ultraremote` Import/Export/Teilen + Dateihandler
-- [ ] TV-Killer-Modus
+- [ ] Makros & Makro-Editor (UI)
+- [ ] Signal-Finder (UI)
+- [ ] Flipper-`.ir`-Import (UI)
+- [ ] `.ultraremote` Import/Export/Teilen (UI) + Dateihandler
+- [ ] TV-Killer-Modus (UI)
 - [ ] Tests & finaler Debug-APK-Build
