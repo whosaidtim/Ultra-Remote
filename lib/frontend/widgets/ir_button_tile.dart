@@ -15,6 +15,13 @@ class IrButtonTile extends StatefulWidget {
   /// Hervorgehobene Darstellung (z. B. für die Ein/Aus-Taste).
   final bool accent;
 
+  /// Kompakte Darstellung: nur Symbol mit Tooltip (z. B. für das Fadenkreuz
+  /// des Signal-Finders).
+  final bool compact;
+
+  /// `false` blendet die Taste aus (deaktiviert, z. B. wenn das Signal fehlt).
+  final bool enabled;
+
   const IrButtonTile({
     super.key,
     required this.label,
@@ -22,6 +29,8 @@ class IrButtonTile extends StatefulWidget {
     required this.onTap,
     this.onLongPress,
     this.accent = false,
+    this.compact = false,
+    this.enabled = true,
   });
 
   @override
@@ -45,23 +54,24 @@ class _IrButtonTileState extends State<IrButtonTile> {
     final iconColor = widget.accent ? scheme.onErrorContainer : scheme.primary;
     final isShortLabel = widget.label.trim().length <= 2;
 
-    return Semantics(
+    final tile = Semantics(
       button: true,
+      enabled: widget.enabled,
       label: 'Taste ${widget.label}',
       child: AnimatedScale(
         scale: _pressed ? 0.93 : 1.0,
         duration: const Duration(milliseconds: 90),
         curve: Curves.easeOut,
         child: Material(
-          color: background,
-          borderRadius: BorderRadius.circular(22),
+          color: widget.enabled ? background : scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(widget.compact ? 18 : 22),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTapDown: (_) => _setPressed(true),
-            onTapUp: (_) => _setPressed(false),
-            onTapCancel: () => _setPressed(false),
-            onTap: widget.onTap,
-            onLongPress: widget.onLongPress,
+            onTapDown: widget.enabled ? (_) => _setPressed(true) : null,
+            onTapUp: widget.enabled ? (_) => _setPressed(false) : null,
+            onTapCancel: widget.enabled ? () => _setPressed(false) : null,
+            onTap: widget.enabled ? widget.onTap : null,
+            onLongPress: widget.enabled ? widget.onLongPress : null,
             splashColor: widget.accent
                 ? scheme.onErrorContainer.withValues(alpha: 0.12)
                 : scheme.primary.withValues(alpha: 0.12),
@@ -69,46 +79,65 @@ class _IrButtonTileState extends State<IrButtonTile> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
               child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    if (icon != null) ...<Widget>[
-                      Icon(icon, size: 27, color: iconColor),
-                      if (widget.label.trim().isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 5),
-                        Text(
-                          widget.label,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            height: 1.15,
-                            color: foreground,
-                          ),
-                        ),
-                      ],
-                    ] else
-                      Text(
-                        widget.label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: isShortLabel ? 24 : 14,
-                          fontWeight: FontWeight.w700,
-                          height: 1.15,
-                          color: foreground,
-                        ),
+                child: widget.compact && icon != null
+                    ? Icon(
+                        icon,
+                        size: 26,
+                        color: widget.enabled
+                            ? iconColor
+                            : scheme.onSurface.withValues(alpha: 0.3),
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          if (icon != null) ...<Widget>[
+                            Icon(
+                              icon,
+                              size: 27,
+                              color: widget.enabled
+                                  ? iconColor
+                                  : scheme.onSurface.withValues(alpha: 0.3),
+                            ),
+                            if (widget.label.trim().isNotEmpty) ...<Widget>[
+                              const SizedBox(height: 5),
+                              Text(
+                                widget.label,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.15,
+                                  color: widget.enabled
+                                      ? foreground
+                                      : scheme.onSurface.withValues(alpha: 0.35),
+                                ),
+                              ),
+                            ],
+                          ] else
+                            Text(
+                              widget.label,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: isShortLabel ? 24 : 14,
+                                fontWeight: FontWeight.w700,
+                                height: 1.15,
+                                color: widget.enabled
+                                    ? foreground
+                                    : scheme.onSurface.withValues(alpha: 0.35),
+                              ),
+                            ),
+                        ],
                       ),
-                  ],
-                ),
               ),
             ),
           ),
         ),
       ),
     );
+    return widget.compact ? Tooltip(message: widget.label, child: tile) : tile;
   }
 }
