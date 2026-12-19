@@ -197,6 +197,7 @@ class _FlipperImportDialogState extends ConsumerState<_FlipperImportDialog> {
               const SizedBox(height: 12),
               DropdownButtonFormField<DeviceCategory>(
                 initialValue: _category,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Kategorie'),
                 items: <DropdownMenuItem<DeviceCategory>>[
                   for (final category in DeviceCategory.values)
@@ -211,6 +212,7 @@ class _FlipperImportDialogState extends ConsumerState<_FlipperImportDialog> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String?>(
+        isExpanded: true,
                 key: ValueKey<String>('flipper-room-${_roomId ?? 'home'}'),
                 initialValue: _roomId,
                 decoration: const InputDecoration(labelText: 'Ort'),

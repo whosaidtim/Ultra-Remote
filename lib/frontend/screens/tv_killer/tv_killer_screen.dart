@@ -18,13 +18,28 @@ class TvKillerScreen extends ConsumerStatefulWidget {
 
 class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
   final TextEditingController _brandSearch = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
   String _search = '';
   double? _intervalDraft;
 
   @override
   void dispose() {
     _brandSearch.dispose();
+    _scrollController.dispose();
     super.dispose();
+  }
+
+  void _start(List<TvKillerCode> codes) {
+    Haptics.heavy();
+    ref.read(tvKillerProvider.notifier).start(codes);
+    // Nach oben scrollen, damit die Fortschrittsanzeige mit „Stopp“ sichtbar ist.
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   @override
@@ -63,6 +78,7 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
           const DemoModeBanner(),
           Expanded(
             child: ListView(
+              controller: _scrollController,
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
               children: <Widget>[
                 // -------------------------------------------------------
@@ -82,6 +98,7 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                   _ResultCard(
                     message: state.lastMessage!,
                     error: state.lastWasError,
+                    onRestart: codes.isEmpty ? null : () => _start(codes),
                   ),
 
                 // -------------------------------------------------------
@@ -347,10 +364,7 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                   child: FilledButton.icon(
                     onPressed: state.running || codes.isEmpty
                         ? null
-                        : () {
-                            Haptics.heavy();
-                            controller.start(codes);
-                          },
+                        : () => _start(codes),
                     icon: const Icon(Icons.play_arrow_rounded, size: 26),
                     label: Text(
                       state.running ? 'TV-Killer läuft …' : 'TV-Killer starten',
@@ -557,8 +571,13 @@ class _RunningCard extends StatelessWidget {
 class _ResultCard extends StatelessWidget {
   final String message;
   final bool error;
+  final VoidCallback? onRestart;
 
-  const _ResultCard({required this.message, required this.error});
+  const _ResultCard({
+    required this.message,
+    required this.error,
+    this.onRestart,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -567,21 +586,36 @@ class _ResultCard extends StatelessWidget {
     final foreground = error ? scheme.onErrorContainer : scheme.onSecondaryContainer;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(18),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(error ? Icons.error_outline : Icons.check_circle_outline, color: foreground),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(color: foreground, fontWeight: FontWeight.w600, height: 1.35),
-            ),
+          Row(
+            children: <Widget>[
+              Icon(error ? Icons.error_outline : Icons.check_circle_outline, color: foreground),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  message,
+                  style: TextStyle(color: foreground, fontWeight: FontWeight.w600, height: 1.35),
+                ),
+              ),
+            ],
           ),
+          if (onRestart != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: foreground),
+                onPressed: onRestart,
+                icon: const Icon(Icons.replay, size: 18),
+                label: const Text('Erneut starten'),
+              ),
+            ),
         ],
       ),
     );

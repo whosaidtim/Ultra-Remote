@@ -285,7 +285,7 @@ class HomeScreen extends ConsumerWidget {
                       crossAxisCount: columns,
                       mainAxisSpacing: 12,
                       crossAxisSpacing: 12,
-                      mainAxisExtent: 124,
+                      mainAxisExtent: 132,
                     ),
                     itemBuilder: (context, index) {
                       final room = rooms[index];

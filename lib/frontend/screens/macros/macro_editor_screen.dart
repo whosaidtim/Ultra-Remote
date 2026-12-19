@@ -401,12 +401,16 @@ class MacroEditorScreen extends ConsumerWidget {
                                     children: <Widget>[
                                       Icon(Icons.timer_outlined, size: 15, color: scheme.onSurfaceVariant),
                                       const SizedBox(width: 5),
-                                      Text(
-                                        'Pause danach: ${formatDurationMs(step.delayMsAfter)}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: scheme.onSurfaceVariant,
+                                      Flexible(
+                                        child: Text(
+                                          'Pause danach: ${formatDurationMs(step.delayMsAfter)}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: scheme.onSurfaceVariant,
+                                          ),
                                         ),
                                       ),
                                       const SizedBox(width: 4),

@@ -556,6 +556,7 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
         final options = field.options.isEmpty ? <String>['automatisch'] : field.options;
         final current = options.contains(controller.text) ? controller.text : options.first;
         return DropdownButtonFormField<String>(
+        isExpanded: true,
           key: ValueKey<String>('$_protocolId-${field.id}'),
           initialValue: current,
           decoration: InputDecoration(labelText: field.label, helperText: field.helperText),

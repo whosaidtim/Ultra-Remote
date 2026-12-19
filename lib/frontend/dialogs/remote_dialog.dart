@@ -144,6 +144,7 @@ class _RemoteDialogState extends State<_RemoteDialog> {
               const SizedBox(height: 14),
               DropdownButtonFormField<DeviceCategory>(
                 initialValue: _category,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Kategorie'),
                 items: <DropdownMenuItem<DeviceCategory>>[
                   for (final category in DeviceCategory.values)
@@ -153,7 +154,12 @@ class _RemoteDialogState extends State<_RemoteDialog> {
                         children: <Widget>[
                           Icon(IconCatalog.deviceIcon(category.iconKey), size: 18),
                           const SizedBox(width: 8),
-                          Text(category.label),
+                          Flexible(
+                            child: Text(
+                              category.label,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -194,6 +200,7 @@ class _RemoteDialogState extends State<_RemoteDialog> {
               const SizedBox(height: 14),
               DropdownButtonFormField<String?>(
                 initialValue: _roomId,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Ort'),
                 items: <DropdownMenuItem<String?>>[
                   const DropdownMenuItem<String?>(
@@ -202,7 +209,12 @@ class _RemoteDialogState extends State<_RemoteDialog> {
                       children: <Widget>[
                         Icon(Icons.home_outlined, size: 18),
                         SizedBox(width: 8),
-                        Text('Startbildschirm'),
+                        Flexible(
+                          child: Text(
+                            'Startbildschirm',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -213,7 +225,12 @@ class _RemoteDialogState extends State<_RemoteDialog> {
                         children: <Widget>[
                           Icon(IconCatalog.roomIcon(room.iconKey), size: 18),
                           const SizedBox(width: 8),
-                          Text(room.name),
+                          Flexible(
+                            child: Text(
+                              room.name,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ],
                       ),
                     ),

@@ -229,6 +229,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
                   ),
                   const SizedBox(height: 14),
                   DropdownButtonFormField<DeviceCategory>(
+        isExpanded: true,
                     key: ValueKey<String>('category-${_category.id}'),
                     initialValue: _category,
                     decoration: const InputDecoration(labelText: 'Kategorie'),
@@ -269,6 +270,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
                   ),
                   const SizedBox(height: 14),
                   DropdownButtonFormField<String?>(
+        isExpanded: true,
                     key: ValueKey<String>('room-${_roomId ?? 'home'}'),
                     initialValue: _roomId,
                     decoration: const InputDecoration(labelText: 'Ort'),
