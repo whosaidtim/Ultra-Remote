@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fallback-Hintergrund des Adaptive Icons (Fernbedienungs-Blau #1F88E6).
+         Greift, wenn auf dem Gerät kein System-Theming aktiv ist. -->
+    <color name="ic_launcher_background">#1F88E6</color>
+</resources>
