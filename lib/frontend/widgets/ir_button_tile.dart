@@ -119,22 +119,12 @@ class _IrButtonTileState extends State<IrButtonTile> {
           )
         : Icon(icon!, size: size, color: resolvedIconColor);
     final isShortLabel = widget.label.trim().length <= 2;
-    // Heller Kontrast-Fall im Light Mode: fast weiße Eigenfarben
-    // (z. B. 6500k) gehen im hellen Hintergrund unter. Dann bekommt
-    // die Taste automatisch eine feine Kontur + leichte Elevation,
-    // ohne die eingestellte Farbe zu verändern. Im Dark Mode bleibt
-    // alles unverändert (kein heller Rahmen nötig).
-    final scaffoldColor = Theme.of(context).scaffoldBackgroundColor;
-    final double customLuminance = customColor?.computeLuminance() ?? -1;
-    final bool lowContrastToBackground =
-        customColor != null &&
-        scheme.brightness == Brightness.light &&
-        ((customLuminance - scaffoldColor.computeLuminance()).abs() < 0.15 ||
-            (customLuminance - scheme.surface.computeLuminance()).abs() <
-                0.15);
-    final BorderSide? outlineSide = lowContrastToBackground
-        ? BorderSide(color: scheme.outlineVariant, width: 1.2)
-        : null;
+    // Einheitlicher, sehr dezenter Schatten für ALLE Tasten im
+    // Light Mode (schwarz 6 %, Blur 8, Versatz (0,2) – siehe
+    // `_TileSoftShadowPainter` unten), damit auch helle Eigenfarben
+    // sauber vom Hintergrund abheben. Im Dark Mode bleibt alles
+    // unverändert ohne Schatten.
+    final bool isLightMode = scheme.brightness == Brightness.light;
 
     // Form der Taste: Standardformen als eingebaute ShapeBorders (Material +
     // InkWell nutzen dieselbe Border für Hintergrund, Clip und Splash),
@@ -143,12 +133,9 @@ class _IrButtonTileState extends State<IrButtonTile> {
     // und die Press-Skalierung wie bisher erhalten.
     final String shape = widget.buttonShape;
     final ShapeBorder shapeBorder = switch (shape) {
-      'rect' => RoundedRectangleBorder(
-        side: outlineSide ?? BorderSide.none,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      'pill' => StadiumBorder(side: outlineSide ?? BorderSide.none),
-      'circle' => CircleBorder(side: outlineSide ?? BorderSide.none),
+      'rect' => RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+      'pill' => const StadiumBorder(),
+      'circle' => const CircleBorder(),
       'semi' ||
       'triangle' ||
       'tri_up' ||
@@ -160,12 +147,8 @@ class _IrButtonTileState extends State<IrButtonTile> {
       'wedge_up' ||
       'wedge_down' ||
       'wedge_left' ||
-      'wedge_right' => _IrButtonShapeBorder(
-        shape,
-        side: outlineSide ?? BorderSide.none,
-      ),
+      'wedge_right' => _IrButtonShapeBorder(shape),
       _ => RoundedRectangleBorder(
-        side: outlineSide ?? BorderSide.none,
         borderRadius: BorderRadius.circular(widget.compact ? 18 : 22),
       ),
     };
@@ -186,10 +169,6 @@ class _IrButtonTileState extends State<IrButtonTile> {
         duration: const Duration(milliseconds: 90),
         curve: Curves.easeOut,
         child: Material(
-          // Leichte Elevation nur im Light-Mode-Kontrastfall (s. o.),
-          // ohne Surface-Tint, damit die Eigenfarbe unverändert bleibt.
-          elevation: lowContrastToBackground ? 1.5 : 0,
-          surfaceTintColor: Colors.transparent,
           color: widget.enabled
               ? background
               : customColor != null
@@ -394,7 +373,22 @@ class _IrButtonTileState extends State<IrButtonTile> {
         ? Tooltip(message: widget.label, child: tile)
         : tile;
     // Einzelne Tasten beim Tippen/Scrollen isoliert neu zeichnen.
-    return RepaintBoundary(child: result);
+    // Im Light Mode liegt darunter ein weicher, formfolgender
+    // Schatten (siehe `_TileSoftShadowPainter`) – außerhalb der
+    // RepaintBoundary der Kachel, damit er über die Kachelgrenzen
+    // hinaus auf den Hintergrund fallen kann.
+    if (!isLightMode) {
+      return RepaintBoundary(child: result);
+    }
+    return Stack(
+      clipBehavior: Clip.none,
+      children: <Widget>[
+        Positioned.fill(
+          child: CustomPaint(painter: _TileSoftShadowPainter(shapeBorder)),
+        ),
+        RepaintBoundary(child: result),
+      ],
+    );
   }
 }
 
@@ -403,34 +397,25 @@ class _IrButtonTileState extends State<IrButtonTile> {
 /// `diamond`, die Sektoren `wedge`/`wedge_up`/`wedge_down`/`wedge_left`/
 /// `wedge_right`).
 ///
-/// Die Border liefert die Silhouette als [Path] (gefüllt von
-/// `Material`, Splash-Clipping über `InkWell.customBorder`). Optional
-/// trägt sie eine Kontur (`side`) für den hellen Kontrast-Fall im
-/// Light Mode (s. `IrButtonTile`): Dann wird die Silhouette um die
-/// halbe Strichstärke nach innen versetzt gestroked, sodass die
-/// Kontur komplett innerhalb der Außenkante liegt.
-/// Die Pfade werden erst beim Zeichnen aus dem jeweiligen Rechteck
-/// erzeugt (kein Clipper im Baum).
+/// Die Border trägt keine Linienkontur (`BorderSide` gibt es hier nicht);
+/// sie liefert nur die Silhouette als [Path]. `Material` füllt diese Fläche
+/// mit der Hintergrundfarbe und clippt den Ink-Splash darauf, `InkWell`
+/// bekommt dieselbe Border als `customBorder` – so funktionieren Hintergrund,
+/// Splash und Tippen für alle Formen gleich. Die Pfade werden erst beim
+/// Zeichnen aus dem jeweiligen Rechteck erzeugt (kein Clipper im Baum).
 class _IrButtonShapeBorder extends ShapeBorder {
-  const _IrButtonShapeBorder(this.shape, {this.side = BorderSide.none});
+  const _IrButtonShapeBorder(this.shape);
 
   /// Form-Schlüssel: `'semi'`, `'triangle'`/`'tri_up'`/`'tri_down'`/
   /// `'tri_left'`/`'tri_right'`, `'diamond'` oder `'wedge'`/`'wedge_up'`/
   /// `'wedge_down'`/`'wedge_left'`/`'wedge_right'`.
   final String shape;
 
-  /// Optionale Kontur (heller Kontrast-Fall); sonst `BorderSide.none`.
-  final BorderSide side;
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
 
   @override
-  EdgeInsetsGeometry get dimensions =>
-      side.style == BorderStyle.none || side.width <= 0
-      ? EdgeInsets.zero
-      : EdgeInsets.all(side.width);
-
-  @override
-  ShapeBorder scale(double t) =>
-      _IrButtonShapeBorder(shape, side: side.scale(t));
+  ShapeBorder scale(double t) => this;
 
   @override
   Path getOuterPath(Rect rect, {TextDirection? textDirection}) {
@@ -439,36 +424,53 @@ class _IrButtonShapeBorder extends ShapeBorder {
 
   @override
   Path getInnerPath(Rect rect, {TextDirection? textDirection}) {
-    if (side.style == BorderStyle.none || side.width <= 0) {
-      return _irButtonShapePath(rect, shape);
-    }
-    return _irButtonShapePath(rect.deflate(side.width), shape);
+    // Ohne Borderstärke ist die Innenkante identisch zur Außenkante.
+    return _irButtonShapePath(rect, shape);
   }
 
   @override
   void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
-    if (side.style == BorderStyle.none || side.width <= 0) return;
-    final paint = Paint()
-      ..color = side.color
-      ..strokeWidth = side.width
-      ..style = PaintingStyle.stroke;
-    // Strich mittig auf der um die halbe Stärke eingezogenen
-    // Silhouette: Die Kontur liegt komplett auf der Außenkante.
-    canvas.drawPath(
-      _irButtonShapePath(rect.deflate(side.width / 2), shape),
-      paint,
-    );
+    // Keine Kontur zeichnen – nur die Silhouette füllen (siehe oben).
   }
 
   @override
   bool operator ==(Object other) {
-    return other is _IrButtonShapeBorder &&
-        other.shape == shape &&
-        other.side == side;
+    return other is _IrButtonShapeBorder && other.shape == shape;
   }
 
   @override
-  int get hashCode => Object.hash(shape, side);
+  int get hashCode => shape.hashCode;
+}
+
+/// Weicher, formfolgender Schatten unter der Taste (nur Light Mode):
+/// die Silhouette der Form wird mit 6 % Schwarz, Blur ≈ 8 und
+/// Versatz (0, 2) als Schatten gezeichnet, damit alle Tasten
+/// gleichmäßig über dem Hintergrund schweben – unabhängig von
+/// ihrer eingestellten Farbe. `drawShadow` mit Elevation 8 ≈
+/// Blur-Radius 8 (Sigma 4).
+class _TileSoftShadowPainter extends CustomPainter {
+  const _TileSoftShadowPainter(this.border);
+
+  final ShapeBorder border;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Offset.zero & size;
+    canvas.save();
+    canvas.translate(0, 2);
+    canvas.drawShadow(
+      border.getOuterPath(rect),
+      const Color(0x0F000000),
+      8.0,
+      true,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_TileSoftShadowPainter oldDelegate) =>
+      oldDelegate.border != border;
 }
 
 /// Silhouette einer Sonderform für das Rechteck [rect].
