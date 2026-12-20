@@ -1109,7 +1109,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
           _buildToolbar(context, scheme, effectiveColumns, keys),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[

@@ -1508,6 +1508,15 @@ class _EditorGridPainter extends CustomPainter {
       ..strokeWidth = 1.2
       ..style = PaintingStyle.stroke;
 
+    // Linien nur innerhalb des Rasterbereichs zeichnen: Die
+    // Randstreifen (margin an allen vier Seiten) bleiben frei,
+    // damit der Abstand/Padding als leere Fläche sichtbar wird
+    // statt von Linien durchzogen zu wirken.
+    final rightEdge =
+        margin + columns * cellWidth + (columns - 1) * spacing;
+    final bottomEdge = margin + rows * cellHeight + (rows - 1) * spacing;
+    canvas.clipRect(Rect.fromLTRB(margin, margin, rightEdge, bottomEdge));
+
     // Vertikale Linien: je Spalte Viertel-Schritte innerhalb der
     // Zelle, die Zellkante als Major-Linie. Dazu die rechte Kante
     // der letzten Spalte, damit das Raster geschlossen wirkt.
@@ -1522,8 +1531,6 @@ class _EditorGridPainter extends CustomPainter {
         );
       }
     }
-    final rightEdge =
-        margin + columns * cellWidth + (columns - 1) * spacing;
     canvas.drawLine(
       Offset(rightEdge, 0),
       Offset(rightEdge, size.height),
@@ -1542,7 +1549,6 @@ class _EditorGridPainter extends CustomPainter {
         );
       }
     }
-    final bottomEdge = margin + rows * cellHeight + (rows - 1) * spacing;
     canvas.drawLine(
       Offset(0, bottomEdge),
       Offset(size.width, bottomEdge),
