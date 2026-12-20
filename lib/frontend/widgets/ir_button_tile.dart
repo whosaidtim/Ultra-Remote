@@ -247,36 +247,49 @@ class _IrButtonTileState extends State<IrButtonTile> {
                                           ? 3
                                           : 5,
                                     ),
-                                    Text(
-                                      widget.label,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.15,
-                                        color: labelColor,
+                                    // Einzeilig mit Schrumpfen statt
+                                    // Umbruch mitten im Wort (z. B.
+                                    // „Wärme“/„r“ auf schmalen Kacheln).
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        widget.label,
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        overflow: TextOverflow.clip,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          height: 1.15,
+                                          color: labelColor,
+                                        ),
                                       ),
                                     ),
                                   ],
                                 ] else
-                                  Text(
-                                    widget.label,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: isShortLabel
-                                          ? (constraints.maxHeight < 52
-                                                ? 18
-                                                : 24)
-                                          : (constraints.maxHeight < 52
-                                                ? 12
-                                                : 14),
-                                      fontWeight: FontWeight.w700,
-                                      height: 1.15,
-                                      color: labelColor,
+                                  // Wie oben: einzeilig schrumpfen statt
+                                  // mitten im Wort umbrechen.
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      widget.label,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      overflow: TextOverflow.clip,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: isShortLabel
+                                            ? (constraints.maxHeight < 52
+                                                  ? 18
+                                                  : 24)
+                                            : (constraints.maxHeight < 52
+                                                  ? 12
+                                                  : 14),
+                                        fontWeight: FontWeight.w700,
+                                        height: 1.15,
+                                        color: labelColor,
+                                      ),
                                     ),
                                   ),
                               ],
