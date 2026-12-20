@@ -201,6 +201,13 @@ class IconCatalog {
     'clock': Icons.access_time,
     'brightness_up': Icons.brightness_high,
     'brightness_down': Icons.brightness_low,
+    // Eigene Glyphen ohne Material-Entsprechung (siehe
+    // `customIconWidget`): Hier ist nur ein Platzhalter-`IconData` für
+    // alle Nicht-Widget-Pfade (`iconFor`/`keyIcon`) hinterlegt.
+    'sun_plus': Icons.wb_sunny,
+    'sun_minus': Icons.wb_sunny,
+    'kelvin_plus': Icons.wb_sunny,
+    'kelvin_minus': Icons.ac_unit_outlined,
     'contrast': Icons.contrast,
     'dark_mode': Icons.dark_mode,
     'light_mode': Icons.light_mode,
@@ -440,6 +447,14 @@ class IconCatalog {
     IconOption('play_pause', Icons.play_circle_outline, 'Wiedergabe/Pause', searchTerms: ['play pause', 'play', 'pause', 'toggle play', 'wiedergabe und pause']),
     IconOption('quiet', Icons.volume_mute, 'Leise', searchTerms: ['quiet', 'volume mute', 'leise', 'silent', 'low volume']),
     // Beleuchtung: Farbtemperatur, Warm-/Kaltweiß und Schlaflicht.
+    // Eigene Glyphen wie auf einer Lampen-Fernbedienung: Sonne mit +/−
+    // für die Helligkeit und K+/K−-Pillen für die Farbtemperatur. Als
+    // `IconData` steht hier nur ein Platzhalter, die eigentliche
+    // Darstellung zeichnet `customIconWidget` als Widget.
+    IconOption('sun_plus', Icons.wb_sunny, 'Sonne + (Helligkeit)', searchTerms: ['sun plus', 'brightness plus', 'sonne plus', 'helligkeit plus', 'plus']),
+    IconOption('sun_minus', Icons.wb_sunny, 'Sonne − (Helligkeit)', searchTerms: ['sun minus', 'brightness minus', 'sonne minus', 'helligkeit minus', 'minus']),
+    IconOption('kelvin_plus', Icons.wb_sunny, 'Farbtemperatur K+', searchTerms: ['k+', 'kelvin plus', 'color temperature up', 'farbtemperatur plus']),
+    IconOption('kelvin_minus', Icons.ac_unit_outlined, 'Farbtemperatur K−', searchTerms: ['k-', 'kelvin minus', 'color temperature down', 'farbtemperatur minus']),
     IconOption('color_temp_warmer', Icons.wb_sunny, 'Farbtemperatur wärmer (K+)', searchTerms: ['color temperature warmer', 'colour temperature warmer', 'color temp warmer', 'warmer', 'warm', 'kelvin plus', 'farbtemperatur wärmer']),
     IconOption('color_temp_colder', Icons.ac_unit_outlined, 'Farbtemperatur kälter (K−)', searchTerms: ['color temperature colder', 'colour temperature colder', 'color temp colder', 'colder', 'cold', 'kelvin minus', 'farbtemperatur kälter']),
     IconOption('warmer', Icons.device_thermostat_outlined, 'Wärmer', searchTerms: ['warmer', 'warm', 'thermostat', 'higher temperature', 'wärmer']),
@@ -525,6 +540,10 @@ class IconCatalog {
   static final Map<String, Set<String>> _categoryExplicitKeys =
       <String, Set<String>>{
         'beleuchtung': <String>{
+          'sun_plus',
+          'sun_minus',
+          'kelvin_plus',
+          'kelvin_minus',
           'color_temp_warmer',
           'color_temp_colder',
           'warmer',
@@ -942,4 +961,146 @@ class IconCatalog {
 
   /// Symbol für eine Taste; `null`, wenn bewusst kein Symbol gewählt wurde.
   static IconData? keyIcon(String? key) => iconFor(key);
+
+  /// Ob [key] eine eigene, als Widget gezeichnete Glyphe ist
+  /// (`sun_plus`, `sun_minus`, `kelvin_plus`, `kelvin_minus`) – Symbole
+  /// wie Sonne mit +/− oder die K+/K−-Pille gibt es nicht als
+  /// Material-Icons. Alle anderen Schlüssel nutzen ein `IconData` aus
+  /// [iconFor].
+  static bool isCustomDrawnIcon(String key) =>
+      key == 'sun_plus' ||
+      key == 'sun_minus' ||
+      key == 'kelvin_plus' ||
+      key == 'kelvin_minus';
+
+  /// Zeichnet die eigene Glyphe zu [key] als Widget in der Größe [size]
+  /// und Farbe [color]; `null`, wenn [key] keine eigene Glyphe ist
+  /// (dann greift der normale `Icon`-Pfad über [iconFor]).
+  static Widget? customIconWidget(
+    String key, {
+    required double size,
+    required Color color,
+  }) {
+    switch (key) {
+      case 'sun_plus':
+        return _SunBrightnessGlyph(size: size, color: color, plus: true);
+      case 'sun_minus':
+        return _SunBrightnessGlyph(size: size, color: color, plus: false);
+      case 'kelvin_plus':
+        return _KelvinPillGlyph(size: size, color: color, label: 'K+');
+      case 'kelvin_minus':
+        return _KelvinPillGlyph(size: size, color: color, label: 'K−');
+      default:
+        return null;
+    }
+  }
+
+  /// Das darstellbare Symbol zu [key]: die eigene Glyphe aus
+  /// [customIconWidget], falls vorhanden, sonst ein `Icon` mit dem
+  /// `IconData` aus [iconFor] (Platzhalter eingeschlossen).
+  static Widget iconWidget(
+    String key, {
+    required double size,
+    required Color color,
+  }) {
+    return customIconWidget(key, size: size, color: color) ??
+        Icon(iconFor(key), size: size, color: color);
+  }
+}
+
+/// Eigene Glyphe „Sonne mit +“ bzw. „Sonne mit −“ für die Helligkeit
+/// (wie auf einer Lampen-Fernbedienung): zentrierte Sonne bei etwa
+/// 72 % der Größe und ein Plus-/Minuszeichen bei etwa 42 % rechts
+/// unten in der Ecke außerhalb der Sonnenscheibe. Rein über Widgets
+/// gezeichnet, monochrom in [color].
+class _SunBrightnessGlyph extends StatelessWidget {
+  final double size;
+  final Color color;
+
+  /// `true` = Pluszeichen ([Icons.add]), `false` = Minus ([Icons.remove]).
+  final bool plus;
+
+  const _SunBrightnessGlyph({
+    required this.size,
+    required this.color,
+    required this.plus,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        children: <Widget>[
+          Align(
+            alignment: Alignment.center,
+            child: Icon(Icons.wb_sunny, size: size * 0.72, color: color),
+          ),
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: Icon(
+              plus ? Icons.add : Icons.remove,
+              size: size * 0.42,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Eigene Glyphe „K+“ bzw. „K−“ für die Farbtemperatur: Pille mit
+/// Rahmen (Borderstärke etwa 9 % der Größe) und zentriertem Text
+/// (Schrift etwa 44 % der Größe, fett). Die Pille bleibt innerhalb
+/// der vorgegebenen [size] × [size]-Fläche – notfalls schrumpft der
+/// Text über eine `FittedBox`, statt überzulaufen.
+class _KelvinPillGlyph extends StatelessWidget {
+  final double size;
+  final Color color;
+
+  /// Angezeigter Text: `K+` oder `K−`.
+  final String label;
+
+  const _KelvinPillGlyph({
+    required this.size,
+    required this.color,
+    required this.label,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Center(
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: size * 0.18,
+            vertical: size * 0.06,
+          ),
+          decoration: BoxDecoration(
+            border: Border.all(color: color, width: size * 0.09),
+            borderRadius: BorderRadius.circular(size * 0.5),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontSize: size * 0.44,
+                fontWeight: FontWeight.w700,
+                height: 1,
+                color: color,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

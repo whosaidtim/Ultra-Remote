@@ -344,13 +344,23 @@ class _IconChoice extends StatelessWidget {
               ),
             ),
             child: Center(
-              child: Icon(
-                option?.icon ?? Icons.block,
-                size: 24,
-                color: selected
-                    ? scheme.onPrimaryContainer
-                    : scheme.onSurfaceVariant,
-              ),
+              // Eigene Glyphen (Sonne +/−, K+/K−) als Widget zeichnen,
+              // „Kein Symbol“ und alle übrigen Symbole wie bisher.
+              child: option == null
+                  ? Icon(
+                      Icons.block,
+                      size: 24,
+                      color: selected
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurfaceVariant,
+                    )
+                  : IconCatalog.iconWidget(
+                      option!.key,
+                      size: 24,
+                      color: selected
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurfaceVariant,
+                    ),
             ),
           ),
         ),

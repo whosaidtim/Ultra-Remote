@@ -165,6 +165,7 @@ class _RoomDialogState extends State<_RoomDialog> {
               const SizedBox(height: 10),
               IconSelectionRow(
                 icon: IconCatalog.roomIcon(_iconKey),
+                iconKey: _iconKey,
                 label: IconCatalog.labelForKey(_iconKey) ?? _iconKey,
                 onTap: _openIconPicker,
               ),

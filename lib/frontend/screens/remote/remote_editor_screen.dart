@@ -1566,11 +1566,19 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
                 color: scheme.secondaryContainer,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(
-                currentIcon ?? Icons.block,
-                size: 22,
-                color: scheme.onSecondaryContainer,
-              ),
+              // Eigene Glyphen (Sonne +/−, K+/K−) als Widget zeichnen,
+              // alle übrigen Symbole wie bisher als `Icon`.
+              child: currentIcon != null
+                  ? IconCatalog.iconWidget(
+                      currentIconKey!,
+                      size: 22,
+                      color: scheme.onSecondaryContainer,
+                    )
+                  : Icon(
+                      Icons.block,
+                      size: 22,
+                      color: scheme.onSecondaryContainer,
+                    ),
             ),
             const SizedBox(width: 12),
             Expanded(

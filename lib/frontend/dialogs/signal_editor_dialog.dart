@@ -361,6 +361,7 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
                     const SizedBox(height: 10),
                     IconSelectionRow(
                       icon: icon,
+                      iconKey: _iconKey,
                       label: _iconKey == null
                           ? 'Kein Symbol'
                           : _iconLabel(_iconKey!),

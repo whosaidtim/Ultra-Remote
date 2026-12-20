@@ -104,6 +104,20 @@ class _IrButtonTileState extends State<IrButtonTile> {
     final iconColor = customColor != null
         ? foreground
         : (widget.accent ? scheme.onErrorContainer : scheme.primary);
+    // Tatsächliche Symbolfarbe (ausgeblendete Tasten blasser) und
+    // Render-Helfer: eigene Glyphen (Sonne +/−, K+/K−) werden als
+    // Widget gezeichnet, alle übrigen Symbole wie bisher als `Icon`.
+    final resolvedIconColor = widget.enabled
+        ? iconColor
+        : foreground.withValues(alpha: 0.35);
+    Widget iconAt(double size) =>
+        IconCatalog.isCustomDrawnIcon(widget.iconKey ?? '')
+        ? IconCatalog.iconWidget(
+            widget.iconKey!,
+            size: size,
+            color: resolvedIconColor,
+          )
+        : Icon(icon!, size: size, color: resolvedIconColor);
     final isShortLabel = widget.label.trim().length <= 2;
 
     // Form der Taste: Standardformen als eingebaute ShapeBorders (Material +
@@ -175,13 +189,7 @@ class _IrButtonTileState extends State<IrButtonTile> {
                 child: widget.compact && icon != null
                     ? Transform.translate(
                         offset: Offset(0, compactDy),
-                        child: Icon(
-                          icon,
-                          size: 26,
-                          color: widget.enabled
-                              ? iconColor
-                              : foreground.withValues(alpha: 0.35),
-                        ),
+                        child: iconAt(26),
                       )
                     : LayoutBuilder(
                         builder: (context, constraints) {
@@ -211,34 +219,16 @@ class _IrButtonTileState extends State<IrButtonTile> {
                             // bleibt die Taste leer. Das Label steht weiterhin
                             // in der Semantics oben (Barrierefreiheit).
                             content = icon != null
-                                ? Icon(
-                                    icon,
-                                    size: iconSize,
-                                    color: widget.enabled
-                                        ? iconColor
-                                        : foreground.withValues(alpha: 0.35),
-                                  )
+                                ? iconAt(iconSize)
                                 : const SizedBox.shrink();
                           } else if (icon != null && onlyIcon) {
-                            content = Icon(
-                              icon,
-                              size: iconSize,
-                              color: widget.enabled
-                                  ? iconColor
-                                  : foreground.withValues(alpha: 0.35),
-                            );
+                            content = iconAt(iconSize);
                           } else {
                             content = Column(
                               mainAxisSize: MainAxisSize.min,
                               children: <Widget>[
                                 if (icon != null) ...<Widget>[
-                                  Icon(
-                                    icon,
-                                    size: iconSize,
-                                    color: widget.enabled
-                                        ? iconColor
-                                        : foreground.withValues(alpha: 0.35),
-                                  ),
+                                  iconAt(iconSize),
                                   if (widget.label
                                       .trim()
                                       .isNotEmpty) ...<Widget>[

@@ -315,13 +315,23 @@ class _IconCell extends StatelessWidget {
               ),
             ),
             child: Center(
-              child: Icon(
-                option?.icon ?? Icons.block,
-                size: 24,
-                color: selected
-                    ? scheme.onPrimaryContainer
-                    : scheme.onSurfaceVariant,
-              ),
+              // Eigene Glyphen (Sonne +/−, K+/K−) als Widget zeichnen,
+              // „Kein Symbol“ und alle übrigen Symbole wie bisher.
+              child: option == null
+                  ? Icon(
+                      Icons.block,
+                      size: 24,
+                      color: selected
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurfaceVariant,
+                    )
+                  : IconCatalog.iconWidget(
+                      option!.key,
+                      size: 24,
+                      color: selected
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurfaceVariant,
+                    ),
             ),
           ),
         ),
@@ -341,11 +351,21 @@ class _IconCell extends StatelessWidget {
 ///
 /// Ersetzt das frühere Inline-Raster in den Dialogen, damit diese kompakt
 /// bleiben; der Aufrufer übergibt das aktuelle Symbol als [icon]
-/// (`null` = „Kein Symbol“) und startet in [onTap] z. B.
-/// `showIconPickerPage(...)`.
+/// (`null` = „Kein Symbol“), optional zusätzlich den Schlüssel als
+/// [iconKey] für die Widget-Vorschau eigener Glyphen, und startet in
+/// [onTap] z. B. `showIconPickerPage(...)`.
 class IconSelectionRow extends StatelessWidget {
   /// Aktuell gewähltes Symbol; `null` zeigt das „Kein Symbol“-Zeichen.
+  ///
+  /// Wird nur benutzt, wenn kein [iconKey] übergeben ist (bestehende
+  /// Aufrufer übergeben weiterhin das `IconData` aus dem Katalog).
   final IconData? icon;
+
+  /// Symbolschlüssel zur Vorschau. Ist er gesetzt, wird die Vorschau
+  /// über `IconCatalog.iconWidget` gezeichnet – damit auch eigene
+  /// Glyphen ohne Material-Entsprechung (Sonne +/−, K+/K−) korrekt
+  /// erscheinen statt nur ihres Platzhalter-`IconData`.
+  final String? iconKey;
 
   /// Bezeichnung neben der Vorschau (z. B. Label des Symbols oder
   /// „Kein Symbol“).
@@ -356,7 +376,8 @@ class IconSelectionRow extends StatelessWidget {
 
   const IconSelectionRow({
     super.key,
-    required this.icon,
+    this.icon,
+    this.iconKey,
     required this.label,
     required this.onTap,
   });
@@ -374,11 +395,19 @@ class IconSelectionRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: scheme.outlineVariant),
           ),
-          child: Icon(
-            icon ?? Icons.block,
-            size: 24,
-            color: scheme.onSurfaceVariant,
-          ),
+          // Mit Schlüssel über den Widget-Helfer zeichnen (eigene
+          // Glyphen Sonne +/− und K+/K−), sonst wie bisher als `Icon`.
+          child: iconKey != null
+              ? IconCatalog.iconWidget(
+                  iconKey!,
+                  size: 24,
+                  color: scheme.onSurfaceVariant,
+                )
+              : Icon(
+                  icon ?? Icons.block,
+                  size: 24,
+                  color: scheme.onSurfaceVariant,
+                ),
         ),
         const SizedBox(width: 8),
         Expanded(
