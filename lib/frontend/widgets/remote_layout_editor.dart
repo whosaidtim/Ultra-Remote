@@ -691,23 +691,14 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
   }
 
   /// Klemmt ein Pinch-Zielrechteck: Breite 0,25 bis zur Spaltenzahl,
-  /// Höhe 0,25 bis zum bisherigen Pinch-Maximum (3 Zeilen) – außer
-  /// bei Sektor-Quadranten, die auf maximal 4×4 Punkte (1×1 Einheit)
-  /// begrenzt sind. Anker ist die linke/obere Kante – die Lage wird
-  /// nur ins Raster geschoben, damit die gewählte Taste nicht über
-  /// den rechten Rand ragt.
+  /// Höhe 0,25 bis zum bisherigen Pinch-Maximum (3 Zeilen), Anker ist
+  /// die linke/obere Kante – die Lage wird nur ins Raster geschoben,
+  /// damit die gewählte Taste nicht über den rechten Rand ragt.
   KeyFreeformRect _clampPinchRect(KeyFreeformRect rect) {
-    // Sektor-Quadranten sind maximal 4×4 Punkte (1×1 Raster-Einheit)
-    // groß, damit die Scheibe im 2×2-Verbund exakt schließt.
-    final pinchingKey = _canvasPinchingId == null
-        ? null
-        : _keyById(_canvasPinchingId!);
-    final isWedge =
-        pinchingKey?.buttonShape.startsWith('wedge') ?? false;
-    final maxWidth = isWedge ? 1.0 : _columns.toDouble();
-    final maxHeight = isWedge ? 1.0 : _pinchMaxHeight;
-    final width = rect.freeW.clamp(_pinchMinSize, maxWidth).toDouble();
-    final height = rect.freeH.clamp(_pinchMinSize, maxHeight).toDouble();
+    final width = rect.freeW
+        .clamp(_pinchMinSize, _columns.toDouble())
+        .toDouble();
+    final height = rect.freeH.clamp(_pinchMinSize, _pinchMaxHeight).toDouble();
     final x = rect.freeX
         .clamp(0.0, (_columns - width).clamp(0.0, _columns.toDouble()))
         .toDouble();

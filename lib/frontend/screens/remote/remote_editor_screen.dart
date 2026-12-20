@@ -575,16 +575,11 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     double snapToPoint(double value) => (value * 4).round() / 4;
     final baseWidth = snapToPoint(latest.effectiveW);
     final baseHeight = snapToPoint(latest.effectiveH);
-    // Sektor-Quadranten: maximal 4×4 Punkte (1×1 Einheit), damit
-    // die Scheibe im 2×2-Verbund exakt schließt.
-    final isWedge = _shapeOf(latest).startsWith('wedge');
-    final maxWidth = isWedge ? 1.0 : columns.toDouble();
-    final maxHeight = isWedge ? 1.0 : 3.0;
     final newWidth = (baseWidth + widthDelta)
-        .clamp(0.25, maxWidth)
+        .clamp(0.25, columns.toDouble())
         .toDouble();
     final newHeight = (baseHeight + heightDelta)
-        .clamp(0.25, maxHeight)
+        .clamp(0.25, 3.0)
         .toDouble();
     if (newWidth == latest.effectiveW && newHeight == latest.effectiveH) {
       return;
@@ -1407,10 +1402,8 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     // Anzeige sind Punkte der effektiven Größe (×4, gerundet).
     final widthPoints = (key.effectiveW * 4).round();
     final heightPoints = (key.effectiveH * 4).round();
-    // Sektor-Quadranten: maximal 4×4 Punkte (Scheibe = 2×2 Zellen).
-    final isWedge = currentShapeId.startsWith('wedge');
-    final maxWidthPoints = isWedge ? 4 : _effectiveGridColumns * 4;
-    final maxHeightPoints = isWedge ? 4 : 12;
+    final maxWidthPoints = _effectiveGridColumns * 4;
+    const maxHeightPoints = 12;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
