@@ -331,13 +331,38 @@ class _FlipperDatabaseTileState extends ConsumerState<_FlipperDatabaseTile> {
           final builtAt = DateTime.tryParse(
             repository.getStats().builtAt,
           );
-          showAppSnackBar(
-            context,
-            builtAt == null
-                ? 'Gerätedatenbank ist bereits aktuell (Version ${outcome.version}).'
-                : 'Gerätedatenbank ist bereits aktuell '
-                      '(Stand vom ${_formatDate(builtAt)}).',
-          );
+          if (builtAt == null) {
+            showAppSnackBar(
+              context,
+              'Gerätedatenbank ist bereits aktuell (Version ${outcome.version}).',
+              success: true,
+            );
+          } else {
+            // Zweizeilige Erfolgsmeldung: fette Kopfzeile, darunter
+            // das Stand-Datum als normale Zeile.
+            showAppSnackBar(
+              context,
+              'Datenbank bereits aktuell\nStand vom ${_formatDate(builtAt)}',
+              success: true,
+              content: Text.rich(
+                TextSpan(
+                  children: <InlineSpan>[
+                    const TextSpan(
+                      text: 'Datenbank bereits aktuell',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                    TextSpan(
+                      text: '\nStand vom ${_formatDate(builtAt)}',
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
       }
     } on CatalogUpdateException catch (error) {
       if (!mounted) return;
