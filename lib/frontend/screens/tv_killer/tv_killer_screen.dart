@@ -781,39 +781,70 @@ class _BrandSlivers extends StatelessWidget {
             // Bei breiter Testschrift (Ahem) kürzt sich das Label sonst
             // nicht und die Zeile würde überlaufen.
             Flexible(
-              child: PopupMenuButton<PopularBrandSortMode>(
-                tooltip: 'Sortierung der beliebten Marken',
-                initialValue: sortMode,
-                onSelected: onSortModeChanged,
-                itemBuilder: (context) =>
-                    <PopupMenuEntry<PopularBrandSortMode>>[
-                      for (final mode in PopularBrandSortMode.values)
-                        PopupMenuItem<PopularBrandSortMode>(
-                          value: mode,
-                          child: Row(
-                            children: <Widget>[
-                              SizedBox(
-                                width: 18,
-                                child: mode == sortMode
-                                    ? Icon(
-                                        Icons.check,
-                                        size: 18,
-                                        color: scheme.primary,
-                                      )
-                                    : null,
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  mode.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
+              child: MenuAnchor(
+                // Fest an der unteren rechten Kante des Buttons verankert:
+                // Das Menü öffnet immer unterhalb des Buttons (rechts
+                // ausgerichtet), unabhängig vom gewählten Modus. Anders als
+                // beim bisherigen `PopupMenuButton` mit `initialValue`
+                // springt die Position nicht zur gewählten Zeile. Der
+                // Controller kommt aus dem `builder` und wird intern vom
+                // `MenuAnchor` verwaltet (kein eigenes Dispose nötig); das
+                // Häkchen unten ist rein visuell (kein `selected`-Flag).
+                style: const MenuStyle(
+                  alignment: AlignmentDirectional.bottomEnd,
+                ),
+                builder: (context, controller, child) {
+                  return Tooltip(
+                    message: 'Sortierung der beliebten Marken',
+                    child: TextButton(
+                      onPressed: () {
+                        if (controller.isOpen) {
+                          controller.close();
+                        } else {
+                          controller.open();
+                        }
+                      },
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        foregroundColor: scheme.onSurfaceVariant,
+                      ),
+                      child: child ?? const SizedBox.shrink(),
+                    ),
+                  );
+                },
+                menuChildren: <Widget>[
+                  for (final mode in PopularBrandSortMode.values)
+                    MenuItemButton(
+                      // Schließt das Menü automatisch (`closeOnActivate`
+                      // ist Standard); `onSortModeChanged` macht wie
+                      // bisher die Haptik und setzt den Modus.
+                      onPressed: () => onSortModeChanged(mode),
+                      child: Row(
+                        children: <Widget>[
+                          SizedBox(
+                            width: 18,
+                            child: mode == sortMode
+                                ? Icon(
+                                    Icons.check,
+                                    size: 18,
+                                    color: scheme.primary,
+                                  )
+                                : null,
                           ),
-                        ),
-                    ],
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              mode.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 4,
