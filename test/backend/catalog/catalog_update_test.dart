@@ -470,7 +470,8 @@ command: 08 00 00 00
         isA<CatalogUpdateException>().having(
           (e) => e.message,
           'message',
-          'Die heruntergeladene Datenbank ist ungültig.',
+          // Meldung nennt die Ursache nun im Detail (Zip-Fehler).
+          contains('Die heruntergeladene Datenbank ist ungültig.'),
         ),
       ),
     );

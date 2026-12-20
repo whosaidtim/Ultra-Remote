@@ -68,75 +68,107 @@ class _CatalogGate extends ConsumerStatefulWidget {
 }
 
 class _CatalogGateState extends ConsumerState<_CatalogGate> {
-  String _status = 'Wird heruntergeladen …';
+  String _status = 'Bereit';
   String? _errorMessage;
   bool _dismissed = false;
-  bool _autoStartRequested = false;
+  bool _started = false;
   bool _running = false;
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _autoStartRequested) return;
-      if (ref.read(catalogRepositoryProvider) != null || _dismissed) return;
-      _autoStartRequested = true;
-      unawaited(_startSetup());
-    });
+  /// Sichtbares Fortschritts-Log (letzte Schritte, neueste unten),
+  /// damit jederzeit erkennbar ist, was die Einrichtung gerade tut.
+  final List<String> _logLines = <String>[];
+
+  void _appendLog(String stage) {
+    if (_logLines.isEmpty || _logLines.last != stage) {
+      _logLines.add(stage);
+      while (_logLines.length > 8) {
+        _logLines.removeAt(0);
+      }
+    }
   }
 
   /// Lädt die Gerätedatenbank herunter, baut sie lokal auf und setzt das
-  /// fertige Repository in [catalogRepositoryProvider]. Ein transienter
-  /// Fehler beim allerersten Start (z. B. abgebrochener Download) wird
-  /// einmal automatisch nach 2 Sekunden wiederholt; danach landen
-  /// Fehler in [_errorMessage] (Anzeige mit „Erneut versuchen“/
-  /// „Offline fortfahren“).
+  /// fertige Repository in [catalogRepositoryProvider]. Startet
+  /// ausschließlich auf ausdrücklichen Fingertipp des Nutzers
+  /// (kein Auto-Download); jeder Fortschrittsschritt landet im
+  /// sichtbaren Log ([_logLines]), Fehler in [_errorMessage] mit
+  /// „Erneut versuchen“/„Offline fortfahren“ zur Auswahl.
   Future<void> _startSetup() async {
     if (_running) return;
     _running = true;
-    Object? lastError;
+    if (mounted) {
+      setState(() {
+        _started = true;
+        _errorMessage = null;
+        _status = 'Wird heruntergeladen …';
+        _logLines
+          ..clear()
+          ..add('Starte Einrichtung …');
+      });
+    }
     try {
-      for (var attempt = 0; attempt < 2; attempt++) {
-        if (mounted) {
+      final supportDirectory = await getApplicationSupportDirectory();
+      if (!mounted) return;
+      final repository = await CatalogUpdateService(
+        supportDirectory,
+      ).downloadAndInstall(
+        onProgress: (stage) {
+          if (!mounted) return;
           setState(() {
-            _errorMessage = null;
-            _status = 'Wird heruntergeladen …';
+            _status = stage;
+            _appendLog(stage);
           });
-        }
-        try {
-          final supportDirectory = await getApplicationSupportDirectory();
-          if (!mounted) return;
-          final repository = await CatalogUpdateService(
-            supportDirectory,
-          ).downloadAndInstall(
-            onProgress: (stage) {
-              if (!mounted) return;
-              setState(() => _status = stage);
-            },
-          );
-          if (!mounted) return;
-          ref.read(catalogRepositoryProvider.notifier).state = repository;
-          return;
-        } catch (error) {
-          lastError = error;
-          debugPrint('Erststart-Katalog Versuch ${attempt + 1} fehlgeschlagen: $error');
-          if (attempt == 0) {
-            if (mounted) setState(() => _status = 'Erneut versuchen …');
-            await Future<void>.delayed(const Duration(seconds: 2));
-            if (!mounted) return;
-          }
-        }
-      }
+        },
+      );
+      if (!mounted) return;
+      ref.read(catalogRepositoryProvider.notifier).state = repository;
+    } on CatalogUpdateException catch (error) {
+      debugPrint('Erststart-Katalog fehlgeschlagen: ${error.message}');
+      if (!mounted) return;
+      setState(() => _errorMessage = error.message);
+    } catch (error) {
+      debugPrint('Erststart-Katalog unerwartet fehlgeschlagen: $error');
       if (!mounted) return;
       setState(
-        () => _errorMessage = lastError is CatalogUpdateException
-            ? lastError.message
-            : 'Die Gerätedatenbank konnte nicht eingerichtet werden. '
-                  'Bitte die Internetverbindung prüfen und es erneut versuchen.',
+        () => _errorMessage =
+            'Die Gerätedatenbank konnte nicht eingerichtet werden. '
+            'Bitte die Internetverbindung prüfen und es erneut versuchen.',
       );
     } finally {
       _running = false;
+      if (mounted) setState(() {});
     }
+  }
+
+  /// Sichtbares Fortschritts-Log: die letzten Schritte der
+  /// Einrichtung als kleine Zeilen (aktuelle Stufe separat oben).
+  Widget _buildLogBox(ColorScheme scheme) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (final line in _logLines)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Text(
+                line,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.35,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -158,23 +190,32 @@ class _CatalogGateState extends ConsumerState<_CatalogGate> {
                 Icon(Icons.storage_outlined, size: 64, color: scheme.primary),
                 const SizedBox(height: 24),
                 Text(
-                  'Gerätedatenbank wird eingerichtet',
+                  _started
+                      ? 'Gerätedatenbank wird eingerichtet'
+                      : 'Gerätedatenbank einrichten',
                   style: Theme.of(context).textTheme.headlineSmall,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Ultra Remote lädt die Geräte-Datenbank (Flipper-IRDB, '
-                  'ca. 21 MB) aus dem Internet herunter und baut sie lokal '
-                  'auf. Das dauert nur beim allerersten Start.',
+                  _started
+                      ? 'Ultra Remote lädt die Geräte-Datenbank (Flipper-IRDB, '
+                            'ca. 21 MB) aus dem Internet herunter und baut sie '
+                            'lokal auf.'
+                      : 'Für den Signal-Finder und die Datenbank wird die '
+                            'Geräte-Datenbank (Flipper-IRDB, ca. 21 MB) '
+                            'benötigt. Sie wird auf Wunsch heruntergeladen '
+                            'und lokal aufgebaut – oder du fährst offline '
+                            'fort.',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 32),
-                if (errorMessage == null) ...<Widget>[
-                  // Snackbar-artiger Statusbereich: Spinner + Fortschritt.
+                if (_running) ...<Widget>[
+                  // Snackbar-artiger Statusbereich: Spinner + Fortschritt,
+                  // darunter das sichtbare Schritt-Log.
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
@@ -205,31 +246,53 @@ class _CatalogGateState extends ConsumerState<_CatalogGate> {
                       ],
                     ),
                   ),
+                  if (_logLines.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 16),
+                    _buildLogBox(scheme),
+                  ],
                   const SizedBox(height: 24),
-                ] else ...<Widget>[
+                ] else if (errorMessage != null) ...<Widget>[
                   Text(
                     errorMessage,
                     style: TextStyle(color: scheme.error),
                     textAlign: TextAlign.center,
                   ),
+                  if (_logLines.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 16),
+                    _buildLogBox(scheme),
+                  ],
                   const SizedBox(height: 24),
                   FilledButton(
-                    onPressed: _running
-                        ? null
-                        : () {
-                            Haptics.tap();
-                            unawaited(_startSetup());
-                          },
+                    onPressed: () {
+                      Haptics.tap();
+                      unawaited(_startSetup());
+                    },
                     child: const Text('Erneut versuchen'),
                   ),
                   const SizedBox(height: 8),
                   TextButton(
-                    onPressed: _running
-                        ? null
-                        : () {
-                            Haptics.tap();
-                            setState(() => _dismissed = true);
-                          },
+                    onPressed: () {
+                      Haptics.tap();
+                      setState(() => _dismissed = true);
+                    },
+                    child: const Text('Offline fortfahren'),
+                  ),
+                ] else ...<Widget>[
+                  // Noch nichts gestartet: Download nur per Fingertipp,
+                  // kein Auto-Download beim App-Start.
+                  FilledButton(
+                    onPressed: () {
+                      Haptics.tap();
+                      unawaited(_startSetup());
+                    },
+                    child: const Text('Gerätedatenbank herunterladen'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: () {
+                      Haptics.tap();
+                      setState(() => _dismissed = true);
+                    },
                     child: const Text('Offline fortfahren'),
                   ),
                 ],

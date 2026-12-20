@@ -116,6 +116,9 @@ class CatalogUpdateService {
     final tempDbFile = File(p.join(catalogDir.path, 'update_tmp.db'));
 
     try {
+      if (sha == null || sha.trim().isEmpty) {
+        onProgress?.call('Verbinde mit GitHub …');
+      }
       final commitSha = (sha != null && sha.trim().isNotEmpty)
           ? sha.trim()
           : await _fetchLatestCommitSha();
@@ -123,7 +126,7 @@ class CatalogUpdateService {
       // Quellcode-Archiv dieses Commits herunterladen (begrenzt).
       // Netzwerk-IO ist async und läuft im Haupt-Isolate.
       onProgress?.call('Wird heruntergeladen …');
-      await _downloadArchive(commitSha, tempZipFile);
+      await _downloadArchive(commitSha, tempZipFile, onProgress: onProgress);
 
       // Katalogdatenbank in einem Isolate neu aufbauen (wie
       // build_catalog.dart): Zip dekodieren, `.ir`-Dateien
@@ -366,20 +369,23 @@ class CatalogUpdateService {
       Object? decoded;
       try {
         decoded = jsonDecode(body);
-      } on FormatException {
-        throw const CatalogUpdateException(
-          'Die heruntergeladene Datenbank ist ungültig.',
+      } on FormatException catch (error) {
+        throw CatalogUpdateException(
+          'Die Antwort der Datenbank-Quelle ist ungültig. ($error)',
         );
       }
       if (decoded is! Map<String, dynamic>) {
-        throw const CatalogUpdateException(
-          'Die heruntergeladene Datenbank ist ungültig.',
+        throw CatalogUpdateException(
+          'Die Antwort der Datenbank-Quelle ist unerwartet '
+          '(${decoded.runtimeType}).',
         );
       }
       final sha = decoded['sha'];
       if (sha is! String || sha.trim().isEmpty) {
-        throw const CatalogUpdateException(
-          'Die heruntergeladene Datenbank ist ungültig.',
+        throw CatalogUpdateException(
+          'Die Antwort der Datenbank-Quelle enthält keine '
+          'Versionskennung (Felder: '
+          '${decoded.keys.take(8).join(', ')}).',
         );
       }
       return sha.trim();
@@ -410,7 +416,11 @@ class CatalogUpdateService {
   /// Redirects folgt der HttpClient selbst; der Download ist auf
   /// [_maxArchiveBytes] begrenzt. Der HttpClient wird immer
   /// geschlossen.
-  Future<void> _downloadArchive(String commitSha, File tempZipFile) async {
+  Future<void> _downloadArchive(
+    String commitSha,
+    File tempZipFile, {
+    void Function(String stage)? onProgress,
+  }) async {
     final url = archiveUrlTemplate.replaceAll('{sha}', commitSha);
     final client = HttpClient();
     try {
@@ -425,7 +435,9 @@ class CatalogUpdateService {
       if (response.statusCode != HttpStatus.ok) {
         throw _httpStatusException(response.statusCode);
       }
+      final expectedBytes = response.contentLength;
       var received = 0;
+      var lastReportedMb = -1;
       final sink = tempZipFile.openWrite();
       try {
         await for (final chunk in response.timeout(
@@ -438,9 +450,20 @@ class CatalogUpdateService {
             );
           }
           sink.add(chunk);
+          final mb = received ~/ (1024 * 1024);
+          if (mb != lastReportedMb) {
+            lastReportedMb = mb;
+            onProgress?.call('Wird heruntergeladen … $mb MB');
+          }
         }
       } finally {
         await sink.close();
+      }
+      if (expectedBytes > 0 && received != expectedBytes) {
+        throw CatalogUpdateException(
+          'Download unvollständig ($received von $expectedBytes Bytes). '
+          'Bitte erneut versuchen.',
+        );
       }
       stderr.writeln(
         'Katalog-Zip geladen: $received Bytes '
@@ -690,8 +713,10 @@ class CatalogUpdateService {
         }
 
         if (brandIds.isEmpty || deviceId <= 0 || signalsImported <= 0) {
-          throw const CatalogUpdateException(
-            'Die heruntergeladene Datenbank ist ungültig.',
+          throw CatalogUpdateException(
+            'Die heruntergeladene Datenbank ist ungültig. '
+            '(Marken: ${brandIds.length}, Geräte: $deviceId, '
+            'Signale: $signalsImported, Dateien: $totalFiles)',
           );
         }
       } finally {
