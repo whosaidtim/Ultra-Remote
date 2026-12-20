@@ -25,6 +25,83 @@ final tvKillerCatalogProvider = Provider<TvKillerCatalog>((ref) {
   return TvKillerCatalog.build(catalogPowerCodes: powerCodes);
 });
 
+/// Kuratierte „Beliebte Marken“ für den fest angehefteten Bereich oben im
+/// TV-Killer – exakt diese 12 Marken, alphabetisch sortiert.
+const List<String> popularTvBrandNames = <String>[
+  'Hisense',
+  'Kendo',
+  'LG',
+  'NEC',
+  'Panasonic',
+  'Philips',
+  'Samsung',
+  'Sharp',
+  'Sony',
+  'TCL',
+  'Toshiba',
+  'Xiaomi',
+];
+
+/// Eine „Beliebte Marke“ mit der Anzahl ihrer Power-Codes im kombinierten
+/// Katalog (kuratierte tvkill-Muster + Datenbank-Code).
+///
+/// Fehlt eine Marke im Katalog (z. B. Xiaomi ohne TV-Power-Code in der
+/// Datenbank), bleibt sie trotzdem in der Liste – mit `powerCodeCount == 0`
+/// und `existsInCatalog == false`; die UI kann sie dann deaktiviert anzeigen.
+class PopularTvBrand {
+  /// Markenkennung wie in [TvKillerBrand.id] (Kleinschreibung des Namens),
+  /// kompatibel zu `TvKillerState.selectedBrandIds`.
+  final String brandId;
+  final String name;
+
+  /// Anzahl der Power-Codes dieser Marke im kombinierten Katalog.
+  final int powerCodeCount;
+
+  /// `true`, wenn die Marke mit mindestens einem Code im Katalog vorkommt.
+  final bool existsInCatalog;
+
+  const PopularTvBrand({
+    required this.brandId,
+    required this.name,
+    required this.powerCodeCount,
+    required this.existsInCatalog,
+  });
+}
+
+/// Leitet die beliebten Marken aus einem [TvKillerCatalog] ab: immer genau
+/// die 12 kuratierten Namen, alphabetisch (Kleinschreibung) sortiert, mit
+/// der Code-Anzahl der jeweils passenden Katalog-Marke (0, falls fehlend).
+List<PopularTvBrand> popularTvBrandsForCatalog(TvKillerCatalog catalog) {
+  final byId = <String, TvKillerBrand>{
+    for (final brand in catalog.brands) brand.id: brand,
+  };
+  final result = <PopularTvBrand>[];
+  for (final name in popularTvBrandNames) {
+    // Brand-IDs im Katalog sind der kleingeschriebene Markenname
+    // (siehe TvKillerCatalog.build: curated.id.toLowerCase() bzw.
+    // entry.brand.trim().toLowerCase()).
+    final brandId = name.toLowerCase();
+    final brand = byId[brandId];
+    result.add(
+      PopularTvBrand(
+        brandId: brandId,
+        name: name,
+        powerCodeCount: brand?.codes.length ?? 0,
+        existsInCatalog: brand != null && brand.codes.isNotEmpty,
+      ),
+    );
+  }
+  result.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  return List<PopularTvBrand>.unmodifiable(result);
+}
+
+/// Die 12 „Beliebten Marken“ mit Power-Code-Anzahl aus dem kombinierten
+/// TV-Killer-Katalog. Die `brandId`s passen zu `selectedBrandIds`, sodass
+/// Auswahl (z. B. per `toggleBrand`) unverändert funktioniert.
+final popularTvBrandsProvider = Provider<List<PopularTvBrand>>((ref) {
+  return popularTvBrandsForCatalog(ref.watch(tvKillerCatalogProvider));
+});
+
 /// Betriebsart des TV-Killers.
 enum TvKillerMode {
   /// Sendet nacheinander die Power-Signale aller bekannten TV-Marken.

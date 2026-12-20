@@ -37,6 +37,8 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
   int _cachedCuratedCodeCount = 0;
   int _cachedCatalogCodeCount = 0;
   List<TvKillerBrand> _cachedBrandList = const <TvKillerBrand>[];
+  List<PopularTvBrand> _cachedPopularBrands = const <PopularTvBrand>[];
+  List<TvKillerBrand> _cachedOtherBrands = const <TvKillerBrand>[];
   String _cachedQuery = '__initial__';
 
   @override
@@ -75,6 +77,7 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
     final state = ref.watch(tvKillerProvider);
     final controller = ref.read(tvKillerProvider.notifier);
     final catalog = ref.watch(tvKillerCatalogProvider);
+    final popularBrandsAll = ref.watch(popularTvBrandsProvider);
     final settings = ref.watch(effectiveSettingsProvider);
     final settingsController = ref.read(settingsProvider.notifier);
     final query = _search.trim().toLowerCase();
@@ -107,12 +110,26 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
       _cachedBrandList = catalog.brands
           .where((b) => query.isEmpty || b.name.toLowerCase().contains(query))
           .toList();
+      final popularIds = popularBrandsAll.map((b) => b.brandId).toSet();
+      _cachedPopularBrands = popularBrandsAll
+          .where(
+            (b) => query.isEmpty || b.name.toLowerCase().contains(query),
+          )
+          .toList();
+      _cachedOtherBrands = _cachedBrandList
+          .where((b) => !popularIds.contains(b.id))
+          .toList()
+        ..sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
     }
     final codes = _cachedCodes;
     final curatedBrandsCount = _cachedCuratedCount;
     final tvkillOnlyCount = _cachedCuratedCodeCount;
     final catalogCodeCount = _cachedCatalogCodeCount;
     final brandList = _cachedBrandList;
+    final popularBrands = _cachedPopularBrands;
+    final otherBrands = _cachedOtherBrands;
 
     final intervalMs =
         (_intervalDraft ?? settings.tvKillerIntervalMs.toDouble()).clamp(200.0, 5000.0);
@@ -297,47 +314,101 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                             style: TextStyle(color: scheme.onSurfaceVariant),
                           ),
                         )
-                      else
-                        // Begrenzte Höhe + GridView.builder: nur sichtbare
-                        // Chips werden gebaut statt aller 114+ Marken.
-                        SizedBox(
-                          height: 280,
-                          child: GridView.builder(
+                      else ...<Widget>[
+                        // Zweispaltige Listenansicht statt verstreuter Chips:
+                        // oben die beliebten Marken, darunter alle übrigen.
+                        // GridView.builder baut nur sichtbare Zeilen (lazy).
+                        if (popularBrands.isNotEmpty) ...<Widget>[
+                          Text(
+                            'Beliebte Marken',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          GridView.builder(
                             padding: EdgeInsets.zero,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
                             gridDelegate:
                                 const SliverGridDelegateWithFixedCrossAxisCount(
                               crossAxisCount: 2,
                               mainAxisSpacing: 8,
                               crossAxisSpacing: 8,
-                              mainAxisExtent: 44,
+                              mainAxisExtent: 62,
                             ),
-                            itemCount: brandList.length,
+                            itemCount: popularBrands.length,
                             itemBuilder: (context, index) {
-                              final brand = brandList[index];
-                              return RepaintBoundary(
-                                key: ValueKey<String>('tvk-brand-${brand.id}'),
-                                child: FilterChip(
-                                  label: Text(
-                                    brand.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  avatar: brand.curated
-                                      ? const Icon(Icons.verified, size: 16)
-                                      : null,
-                                  selected:
-                                      state.selectedBrandIds.contains(brand.id),
-                                  onSelected: state.running
-                                      ? null
-                                      : (_) {
-                                          Haptics.tap();
-                                          controller.toggleBrand(brand.id);
-                                        },
-                                ),
+                              final brand = popularBrands[index];
+                              final enabled =
+                                  brand.existsInCatalog && !state.running;
+                              return _BrandTile(
+                                brandId: brand.brandId,
+                                name: brand.name,
+                                powerCodeCount: brand.powerCodeCount,
+                                selected: state.selectedBrandIds
+                                    .contains(brand.brandId),
+                                onTap: enabled
+                                    ? () {
+                                        Haptics.tap();
+                                        controller.toggleBrand(brand.brandId);
+                                      }
+                                    : null,
                               );
                             },
                           ),
-                        ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Alle Marken',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        if (otherBrands.isEmpty && popularBrands.isNotEmpty)
+                          Text(
+                            'Keine weiteren Marken.',
+                            style: TextStyle(color: scheme.onSurfaceVariant),
+                          )
+                        else
+                          // Begrenzte Höhe + GridView.builder: nur sichtbare
+                          // Zeilen werden gebaut statt aller 114+ Marken.
+                          SizedBox(
+                            height: 280,
+                            child: GridView.builder(
+                              padding: EdgeInsets.zero,
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                mainAxisSpacing: 8,
+                                crossAxisSpacing: 8,
+                                mainAxisExtent: 62,
+                              ),
+                              itemCount: otherBrands.length,
+                              itemBuilder: (context, index) {
+                                final brand = otherBrands[index];
+                                return _BrandTile(
+                                  brandId: brand.id,
+                                  name: brand.name,
+                                  powerCodeCount: brand.codes.length,
+                                  selected: state.selectedBrandIds
+                                      .contains(brand.id),
+                                  onTap: state.running
+                                      ? null
+                                      : () {
+                                          Haptics.tap();
+                                          controller.toggleBrand(brand.id);
+                                        },
+                                );
+                              },
+                            ),
+                          ),
+                      ],
                       const SizedBox(height: 12),
                       Text(
                         '${state.selectedBrandIds.length} Marken ausgewählt · '
@@ -442,6 +513,94 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Eine Marken-Zeile der zweispaltigen Liste: Checkbox links, Name fett,
+/// darunter die Anzahl der Power-Codes, rechts ein Häkchen bei Auswahl.
+class _BrandTile extends StatelessWidget {
+  final String brandId;
+  final String name;
+  final int powerCodeCount;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const _BrandTile({
+    required this.brandId,
+    required this.name,
+    required this.powerCodeCount,
+    required this.selected,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final count = powerCodeCount;
+    final enabled = onTap != null;
+    return RepaintBoundary(
+      key: ValueKey<String>('tvk-brand-$brandId'),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected
+                ? scheme.primaryContainer.withValues(alpha: 0.55)
+                : scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? scheme.primary : scheme.outlineVariant,
+            ),
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(
+                selected
+                    ? Icons.check_box
+                    : Icons.check_box_outline_blank,
+                size: 22,
+                color: selected
+                    ? scheme.primary
+                    : scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: enabled
+                            ? scheme.onSurface
+                            : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    Text(
+                      count == 1 ? '1 Power-Code' : '$count Power-Codes',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (selected)
+                Icon(Icons.check, size: 18, color: scheme.primary),
+            ],
+          ),
+        ),
       ),
     );
   }
