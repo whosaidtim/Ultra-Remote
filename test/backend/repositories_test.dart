@@ -178,6 +178,75 @@ void main() {
       expect(keyRows, isEmpty);
     });
 
+    test('Papierkorb: Soft-Delete, Wiederherstellen, Upsert und Leeren', () async {
+      final device = await remotes.createRemote(name: 'TV');
+      await remotes.addKey(
+        remoteId: device.id,
+        label: 'Power',
+        code: _necCode,
+      );
+      expect(device.deletedAt, isNull);
+
+      // copyWith: setzen, explizit null (beide Schreibweisen) und behalten.
+      final gestempelt = device.copyWith(deletedAt: DateTime(2026, 1, 1));
+      expect(gestempelt.deletedAt, DateTime(2026, 1, 1));
+      expect(gestempelt.copyWith(deletedAt: null).deletedAt, isNull);
+      expect(gestempelt.copyWith(clearDeletedAt: true).deletedAt, isNull);
+      expect(
+        gestempelt.copyWith(name: 'Umbenannt').deletedAt,
+        gestempelt.deletedAt,
+      );
+
+      await remotes.softDeleteRemote(device.id);
+      expect(await remotes.getRemote(device.id), isNull);
+      expect(await remotes.getRemoteWithKeys(device.id), isNull);
+      expect(
+        (await remotes.watchRemotes().first).map((r) => r.id),
+        isNot(contains(device.id)),
+      );
+      expect(await remotes.getAllRemotesWithKeys(), isEmpty);
+
+      final trashed = await remotes.getTrashedRemotesWithKeys();
+      expect(trashed.single.device.id, device.id);
+      expect(trashed.single.device.deletedAt, isNotNull);
+      expect(trashed.single.keys.single.label, 'Power');
+
+      await remotes.restoreRemote(device.id);
+      final restored = await remotes.getRemote(device.id);
+      expect(restored, isNotNull);
+      expect(restored!.deletedAt, isNull);
+      expect(await remotes.getTrashedRemotesWithKeys(), isEmpty);
+
+      // Neueste zuerst; Upsert holt eine gelöschte Remote zurück ins Leben.
+      final zweite = await remotes.createRemote(name: 'Zweite');
+      await remotes.softDeleteRemote(device.id);
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+      await remotes.softDeleteRemote(zweite.id);
+      expect(
+        (await remotes.getTrashedRemotesWithKeys()).map((r) => r.device.id),
+        <String>[zweite.id, device.id],
+      );
+      await remotes.upsertRemoteWithKeys(
+        RemoteWithKeys(
+          device: device.copyWith(name: 'Zurück importiert'),
+          keys: <IrKey>[],
+        ),
+      );
+      expect((await remotes.getRemote(device.id))!.name, 'Zurück importiert');
+      expect(
+        (await remotes.getTrashedRemotesWithKeys()).map((r) => r.device.id),
+        <String>[zweite.id],
+      );
+
+      // Papierkorb leeren löscht hart (inklusive Tasten via Kaskade).
+      await remotes.softDeleteRemote(device.id);
+      await remotes.emptyTrash();
+      expect(await remotes.getTrashedRemotesWithKeys(), isEmpty);
+      expect(await remotes.getKeys(device.id), isEmpty);
+      expect(await db.select(db.remotes).get(), isEmpty);
+      expect(await db.select(db.irKeys).get(), isEmpty);
+    });
+
     test('Fernbedienung samt Tasten einfügen oder ersetzen', () async {
       final now = DateTime(2026, 1, 2, 3, 4, 5);
       final device = RemoteDevice(

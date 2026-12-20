@@ -21,7 +21,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.defaults() : super(driftDatabase(name: 'ultra_remote'));
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   // WICHTIG: Eine Migration darf NIEMALS Tabellen löschen oder Daten
   // zurücksetzen. Das Upgrade ergänzt ausschließlich fehlende Spalten
@@ -66,6 +66,11 @@ class AppDatabase extends _$AppDatabase {
       'remotes',
       'key_spacing',
       () => migrator.addColumn(remotes, remotes.keySpacing),
+    );
+    await addIfMissing(
+      'remotes',
+      'deleted_at',
+      () => migrator.addColumn(remotes, remotes.deletedAt),
     );
     await addIfMissing(
       'ir_keys',

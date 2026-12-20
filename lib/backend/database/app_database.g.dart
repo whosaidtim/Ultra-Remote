@@ -557,6 +557,17 @@ class $RemotesTable extends Remotes with TableInfo<$RemotesTable, RemoteRow> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> deletedAt = GeneratedColumn<DateTime>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -571,6 +582,7 @@ class $RemotesTable extends Remotes with TableInfo<$RemotesTable, RemoteRow> {
     keySpacing,
     createdAt,
     updatedAt,
+    deletedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -664,6 +676,12 @@ class $RemotesTable extends Remotes with TableInfo<$RemotesTable, RemoteRow> {
     } else if (isInserting) {
       context.missing(_updatedAtMeta);
     }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -721,6 +739,10 @@ class $RemotesTable extends Remotes with TableInfo<$RemotesTable, RemoteRow> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
       )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}deleted_at'],
+      ),
     );
   }
 
@@ -747,6 +769,9 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
   final double keySpacing;
   final DateTime createdAt;
   final DateTime updatedAt;
+
+  /// Papierkorb-Zeitpunkt (Soft-Delete); `null` = aktiv.
+  final DateTime? deletedAt;
   const RemoteRow({
     required this.id,
     required this.name,
@@ -760,6 +785,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     required this.keySpacing,
     required this.createdAt,
     required this.updatedAt,
+    this.deletedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -782,6 +808,9 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     map['key_spacing'] = Variable<double>(keySpacing);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt);
+    }
     return map;
   }
 
@@ -805,6 +834,9 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
       keySpacing: Value(keySpacing),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
     );
   }
 
@@ -826,6 +858,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
       keySpacing: serializer.fromJson<double>(json['keySpacing']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
     );
   }
   @override
@@ -844,6 +877,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
       'keySpacing': serializer.toJson<double>(keySpacing),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'deletedAt': serializer.toJson<DateTime?>(deletedAt),
     };
   }
 
@@ -860,6 +894,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     double? keySpacing,
     DateTime? createdAt,
     DateTime? updatedAt,
+    Value<DateTime?> deletedAt = const Value.absent(),
   }) => RemoteRow(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -873,6 +908,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     keySpacing: keySpacing ?? this.keySpacing,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
   );
   RemoteRow copyWithCompanion(RemotesCompanion data) {
     return RemoteRow(
@@ -894,6 +930,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
           : this.keySpacing,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
     );
   }
 
@@ -911,7 +948,8 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
           ..write('gridColumns: $gridColumns, ')
           ..write('keySpacing: $keySpacing, ')
           ..write('createdAt: $createdAt, ')
-          ..write('updatedAt: $updatedAt')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt')
           ..write(')'))
         .toString();
   }
@@ -930,6 +968,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     keySpacing,
     createdAt,
     updatedAt,
+    deletedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -946,7 +985,8 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
           other.gridColumns == this.gridColumns &&
           other.keySpacing == this.keySpacing &&
           other.createdAt == this.createdAt &&
-          other.updatedAt == this.updatedAt);
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt);
 }
 
 class RemotesCompanion extends UpdateCompanion<RemoteRow> {
@@ -962,6 +1002,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
   final Value<double> keySpacing;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
+  final Value<DateTime?> deletedAt;
   final Value<int> rowid;
   const RemotesCompanion({
     this.id = const Value.absent(),
@@ -976,6 +1017,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     this.keySpacing = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   RemotesCompanion.insert({
@@ -991,6 +1033,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     this.keySpacing = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
+    this.deletedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -1009,6 +1052,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     Expression<double>? keySpacing,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
+    Expression<DateTime>? deletedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1024,6 +1068,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
       if (keySpacing != null) 'key_spacing': keySpacing,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1041,6 +1086,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     Value<double>? keySpacing,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
+    Value<DateTime?>? deletedAt,
     Value<int>? rowid,
   }) {
     return RemotesCompanion(
@@ -1056,6 +1102,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
       keySpacing: keySpacing ?? this.keySpacing,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1099,6 +1146,9 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1120,6 +1170,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
           ..write('keySpacing: $keySpacing, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3601,6 +3652,7 @@ typedef $$RemotesTableCreateCompanionBuilder = RemotesCompanion Function({
   Value<double> keySpacing,
   required DateTime createdAt,
   required DateTime updatedAt,
+  Value<DateTime?> deletedAt,
   Value<int> rowid,
 });
 typedef $$RemotesTableUpdateCompanionBuilder = RemotesCompanion Function({
@@ -3616,6 +3668,7 @@ typedef $$RemotesTableUpdateCompanionBuilder = RemotesCompanion Function({
   Value<double> keySpacing,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
+  Value<DateTime?> deletedAt,
   Value<int> rowid,
 });
 
@@ -3721,6 +3774,11 @@ class $$RemotesTableFilterComposer
 
   ColumnFilters<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3837,6 +3895,11 @@ class $$RemotesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$RoomsTableOrderingComposer get roomId {
     final $$RoomsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -3908,6 +3971,9 @@ class $$RemotesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
 
   $$RoomsTableAnnotationComposer get roomId {
     final $$RoomsTableAnnotationComposer composer = $composerBuilder(
@@ -3998,6 +4064,7 @@ class $$RemotesTableTableManager
                 Value<double> keySpacing = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RemotesCompanion(
                 id: id,
@@ -4012,6 +4079,7 @@ class $$RemotesTableTableManager
                 keySpacing: keySpacing,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
+                deletedAt: deletedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -4028,6 +4096,7 @@ class $$RemotesTableTableManager
                 Value<double> keySpacing = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
+                Value<DateTime?> deletedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RemotesCompanion.insert(
                 id: id,
@@ -4042,6 +4111,7 @@ class $$RemotesTableTableManager
                 keySpacing: keySpacing,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
+                deletedAt: deletedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

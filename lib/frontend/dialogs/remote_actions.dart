@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../backend/exchange/ultraremote_service.dart';
 import '../../backend/models/remote_device.dart';
 import '../providers/app_providers.dart';
+import '../providers/trash_providers.dart';
 import '../utils/export_files.dart';
 import '../utils/feedback.dart';
 import '../utils/haptics.dart';
@@ -115,7 +116,9 @@ Future<void> moveRemoteToRoomFlow(
   showAppSnackBar(context, '„${remote.name}“ verschoben nach $target.');
 }
 
-/// Löscht eine Fernbedienung nach Rückfrage.
+/// Verschiebt eine Fernbedienung nach Rückfrage in den Papierkorb
+/// (Soft-Delete, kein endgültiges Löschen) und liefert `true`, wenn sie
+/// verschoben wurde. Endgültiges Löschen erfolgt nur im Papierkorb.
 Future<bool> deleteRemoteFlow(
   BuildContext context,
   WidgetRef ref,
@@ -124,13 +127,41 @@ Future<bool> deleteRemoteFlow(
   final confirmed = await showConfirmDialog(
     context,
     title: 'Fernbedienung löschen?',
-    message: '„${remote.name}“ und alle ihre Tasten werden endgültig gelöscht. '
+    message: '„${remote.name}“ und alle ihre Tasten werden in den Papierkorb '
+        'verschoben und können dort wiederhergestellt oder endgültig '
+        'gelöscht werden. '
         'Makros, die Befehle dieser Fernbedienung enthalten, bleiben erhalten.',
   );
   if (!confirmed || !context.mounted) return false;
-  await ref.read(remoteRepositoryProvider).deleteRemote(remote.id);
+  final repository = ref.read(remoteRepositoryProvider);
+  await repository.softDeleteRemote(remote.id);
+  invalidateTrashProviders(ref);
   if (context.mounted) {
-    showAppSnackBar(context, '„${remote.name}“ gelöscht.');
+    showAppSnackBar(
+      context,
+      '„${remote.name}“ in den Papierkorb verschoben.',
+      action: SnackBarAction(
+        label: 'Rückgängig',
+        onPressed: () async {
+          try {
+            await repository.restoreRemote(remote.id);
+          } catch (_) {
+            if (context.mounted) {
+              showAppSnackBar(
+                context,
+                'Die Fernbedienung konnte nicht wiederhergestellt werden.',
+                error: true,
+              );
+            }
+            return;
+          }
+          invalidateTrashProviders(ref);
+          if (context.mounted) {
+            showAppSnackBar(context, '„${remote.name}“ wiederhergestellt.');
+          }
+        },
+      ),
+    );
   }
   return true;
 }

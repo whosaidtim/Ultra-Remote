@@ -55,6 +55,9 @@ class RemoteRepository {
         keySpacing: clampKeySpacing(row.keySpacing),
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
+        // Papierkorb: `null` bei aktiven Fernbedienungen (auch für
+        // Zeilen, die vor der Migration ohne `deleted_at` angelegt wurden).
+        deletedAt: row.deletedAt,
       );
 
   static IrKey mapKeyRow(IrKeyRow row) => IrKey(
@@ -117,31 +120,40 @@ class RemoteRepository {
   // Fernbedienungen lesen
   // ---------------------------------------------------------------------
 
-  Stream<List<RemoteDevice>> watchRemotes() => _db
-      .select(_db.remotes)
+  // Alle normalen Lese-Queries filtern gelöschte (Papierkorb-)Zeilen
+  // aus (`deletedAt IS NULL`); der Papierkorb selbst wird ausschließlich
+  // über [getTrashedRemotesWithKeys] gelesen.
+  Stream<List<RemoteDevice>> watchRemotes() => (_db.select(_db.remotes)
+        ..where((t) => t.deletedAt.isNull()))
       .watch()
       .map((rows) => rows.map(mapRemoteRow).toList());
 
   Stream<List<RemoteDevice>> watchRemotesInRoom(String roomId) =>
-      (_db.select(_db.remotes)..where((t) => t.roomId.equals(roomId)))
+      (_db.select(_db.remotes)
+            ..where((t) => t.roomId.equals(roomId) & t.deletedAt.isNull()))
           .watch()
           .map((rows) => rows.map(mapRemoteRow).toList());
 
   Stream<List<RemoteDevice>> watchFavorites() =>
-      (_db.select(_db.remotes)..where((t) => t.isFavorite.equals(true)))
+      (_db.select(_db.remotes)
+            ..where((t) => t.isFavorite.equals(true) & t.deletedAt.isNull()))
           .watch()
           .map((rows) => rows.map(mapRemoteRow).toList());
 
   Future<List<RemoteDevice>> getRemotes() async =>
-      (await _db.select(_db.remotes).get()).map(mapRemoteRow).toList();
+      (await (_db.select(_db.remotes)..where((t) => t.deletedAt.isNull())).get())
+          .map(mapRemoteRow)
+          .toList();
 
   Stream<RemoteDevice?> watchRemote(String id) =>
-      (_db.select(_db.remotes)..where((t) => t.id.equals(id)))
+      (_db.select(_db.remotes)
+            ..where((t) => t.id.equals(id) & t.deletedAt.isNull()))
           .watchSingleOrNull()
           .map((row) => row == null ? null : mapRemoteRow(row));
 
   Future<RemoteDevice?> getRemote(String id) async {
-    final row = await (_db.select(_db.remotes)..where((t) => t.id.equals(id)))
+    final row = await (_db.select(_db.remotes)
+          ..where((t) => t.id.equals(id) & t.deletedAt.isNull()))
         .getSingleOrNull();
     return row == null ? null : mapRemoteRow(row);
   }
@@ -162,11 +174,12 @@ class RemoteRepository {
   }
 
   /// Beobachtet eine Fernbedienung samt Tasten (reaktiv).
+  /// Im Papierkorb liegende Fernbedienungen liefern `null`.
   Stream<RemoteWithKeys?> watchRemoteWithKeys(String id) {
     final query = _db.select(_db.remotes).join(<Join<HasResultSet, dynamic>>[
       leftOuterJoin(_db.irKeys, _db.irKeys.remoteId.equalsExp(_db.remotes.id)),
     ])
-      ..where(_db.remotes.id.equals(id))
+      ..where(_db.remotes.id.equals(id) & _db.remotes.deletedAt.isNull())
       ..orderBy(<OrderingTerm>[
         OrderingTerm.asc(_db.irKeys.gridRow),
         OrderingTerm.asc(_db.irKeys.gridColumn),
@@ -175,11 +188,12 @@ class RemoteRepository {
     return query.watch().map(_rowsToRemoteWithKeys);
   }
 
+  /// Liefert eine Fernbedienung samt Tasten; im Papierkorb → `null`.
   Future<RemoteWithKeys?> getRemoteWithKeys(String id) async {
     final query = _db.select(_db.remotes).join(<Join<HasResultSet, dynamic>>[
       leftOuterJoin(_db.irKeys, _db.irKeys.remoteId.equalsExp(_db.remotes.id)),
     ])
-      ..where(_db.remotes.id.equals(id))
+      ..where(_db.remotes.id.equals(id) & _db.remotes.deletedAt.isNull())
       ..orderBy(<OrderingTerm>[
         OrderingTerm.asc(_db.irKeys.gridRow),
         OrderingTerm.asc(_db.irKeys.gridColumn),
@@ -188,13 +202,44 @@ class RemoteRepository {
     return _rowsToRemoteWithKeys(await query.get());
   }
 
-  /// Liefert alle Fernbedienungen samt Tasten (für Export und Sicherung).
+  /// Liefert alle aktiven Fernbedienungen samt Tasten (für Export und
+  /// Sicherung; Papierkorb-Zeilen sind ausgeschlossen).
   Future<List<RemoteWithKeys>> getAllRemotesWithKeys() async {
     final query = _db.select(_db.remotes).join(<Join<HasResultSet, dynamic>>[
       leftOuterJoin(_db.irKeys, _db.irKeys.remoteId.equalsExp(_db.remotes.id)),
     ])
+      ..where(_db.remotes.deletedAt.isNull())
       ..orderBy(<OrderingTerm>[
         OrderingTerm.asc(_db.remotes.createdAt),
+        OrderingTerm.asc(_db.irKeys.gridRow),
+        OrderingTerm.asc(_db.irKeys.gridColumn),
+        OrderingTerm.asc(_db.irKeys.position),
+      ]);
+    final rows = await query.get();
+    final result = <String, RemoteWithKeys>{};
+    for (final row in rows) {
+      final device = mapRemoteRow(row.readTable(_db.remotes));
+      final entry = result.putIfAbsent(
+        device.id,
+        () => RemoteWithKeys(device: device, keys: <IrKey>[]),
+      );
+      final keyRow = row.readTableOrNull(_db.irKeys);
+      if (keyRow != null) {
+        entry.keys.add(mapKeyRow(keyRow));
+      }
+    }
+    return result.values.toList(growable: false);
+  }
+
+  /// Liefert alle im Papierkorb liegenden Fernbedienungen samt Tasten,
+  /// neueste (zuletzt gelöschte) zuerst.
+  Future<List<RemoteWithKeys>> getTrashedRemotesWithKeys() async {
+    final query = _db.select(_db.remotes).join(<Join<HasResultSet, dynamic>>[
+      leftOuterJoin(_db.irKeys, _db.irKeys.remoteId.equalsExp(_db.remotes.id)),
+    ])
+      ..where(_db.remotes.deletedAt.isNotNull())
+      ..orderBy(<OrderingTerm>[
+        OrderingTerm.desc(_db.remotes.deletedAt),
         OrderingTerm.asc(_db.irKeys.gridRow),
         OrderingTerm.asc(_db.irKeys.gridColumn),
         OrderingTerm.asc(_db.irKeys.position),
@@ -261,6 +306,8 @@ class RemoteRepository {
             keySpacing: Value(device.keySpacing),
             createdAt: now,
             updatedAt: now,
+            // Neue Fernbedienungen starten aktiv (nicht im Papierkorb).
+            deletedAt: const Value(null),
           ),
         );
     return device;
@@ -281,6 +328,9 @@ class RemoteRepository {
         gridColumns: Value(clampGridColumns(device.gridColumns)),
         keySpacing: Value(clampKeySpacing(device.keySpacing)),
         updatedAt: Value(DateTime.now()),
+        // Papierkorb-Status aus dem Modell übernehmen, damit ein
+        // Bearbeiten den Soft-Delete nicht versehentlich aufhebt/setzt.
+        deletedAt: Value(device.deletedAt),
       ),
     );
   }
@@ -313,9 +363,44 @@ class RemoteRepository {
     );
   }
 
-  /// Löscht eine Fernbedienung samt ihrer Tasten.
+  /// Löscht eine Fernbedienung endgültig samt ihrer Tasten
+  /// (Fremdschlüssel-Kaskade auf `ir_keys`, wie bisher).
   Future<void> deleteRemote(String id) async {
     await (_db.delete(_db.remotes)..where((t) => t.id.equals(id))).go();
+  }
+
+  /// Verschiebt eine Fernbedienung in den Papierkorb (Soft-Delete):
+  /// `deletedAt` = jetzt, die Zeile und ihre Tasten bleiben erhalten.
+  Future<void> softDeleteRemote(String id) async {
+    final now = DateTime.now();
+    await (_db.update(_db.remotes)..where((t) => t.id.equals(id))).write(
+      RemotesCompanion(
+        deletedAt: Value(now),
+        updatedAt: Value(now),
+      ),
+    );
+  }
+
+  /// Stellt eine im Papierkorb liegende Fernbedienung wieder her:
+  /// `deletedAt` = null.
+  Future<void> restoreRemote(String id) async {
+    final now = DateTime.now();
+    await (_db.update(_db.remotes)..where((t) => t.id.equals(id))).write(
+      RemotesCompanion(
+        deletedAt: const Value(null),
+        updatedAt: Value(now),
+      ),
+    );
+  }
+
+  /// Leert den Papierkorb: Löscht alle gelöschten Fernbedienungen hart
+  /// (Fremdschlüssel-Kaskade auf `ir_keys`, wie bei [deleteRemote]).
+  Future<void> emptyTrash() async {
+    await _db.transaction(() async {
+      await (_db.delete(_db.remotes)
+            ..where((t) => t.deletedAt.isNotNull()))
+          .go();
+    });
   }
 
   /// Heftet eine Fernbedienung an bzw. löst die Anheftung.
@@ -687,7 +772,9 @@ class RemoteRepository {
 
   /// Fügt eine vollständige Fernbedienung ein oder ersetzt sie, falls die ID
   /// bereits existiert. Räume werden dabei nicht verändert; eine unbekannte
-  /// Raumzuordnung wird entfernt (`roomId = null`).
+  /// Raumzuordnung wird entfernt (`roomId = null`). Eine im Papierkorb
+  /// liegende Fernbedienung mit gleicher ID wird dabei zurück ins Leben
+  /// geholt (`deletedAt` wird explizit auf `null` gesetzt).
   Future<void> upsertRemoteWithKeys(RemoteWithKeys remote) async {
     final device = remote.device;
     await _db.transaction(() async {
@@ -709,6 +796,9 @@ class RemoteRepository {
               keySpacing: Value(clampKeySpacing(device.keySpacing)),
               createdAt: device.createdAt,
               updatedAt: device.updatedAt,
+              // Import holt eine im Papierkorb liegende Remote mit
+              // gleicher ID zurück ins Leben.
+              deletedAt: const Value(null),
             ),
           );
       await (_db.delete(_db.irKeys)

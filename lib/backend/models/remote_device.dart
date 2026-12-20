@@ -72,6 +72,15 @@ class RemoteDevice {
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  /// Zeitpunkt des Papierkorb-Löschens (Soft-Delete); `null` = aktiv.
+  /// Gelöschte Fernbedienungen erscheinen in den normalen Lese-Queries
+  /// des Repository nicht mehr, sind aber wiederherstellbar.
+  final DateTime? deletedAt;
+
+  /// Sentinel für [RemoteDevice.copyWith]: „Parameter nicht übergeben“
+  /// von „explizit `null` übergeben“ unterscheiden zu können.
+  static const Object _deletedAtUnchanged = Object();
+
   const RemoteDevice({
     required this.id,
     required this.name,
@@ -85,6 +94,7 @@ class RemoteDevice {
     this.model,
     this.gridColumns = 4,
     this.keySpacing = defaultKeySpacing,
+    this.deletedAt,
   });
 
   RemoteDevice copyWith({
@@ -101,6 +111,11 @@ class RemoteDevice {
     int? gridColumns,
     double? keySpacing,
     DateTime? updatedAt,
+    // `deletedAt` explizit auf `null` setzen ist möglich: Aufruf mit
+    // `clearDeletedAt: true` (Muster wie `clearRoom`) ODER mit
+    // `deletedAt: null` (Sentinel unterscheidet „nicht übergeben“).
+    Object? deletedAt = _deletedAtUnchanged,
+    bool clearDeletedAt = false,
   }) {
     return RemoteDevice(
       id: id,
@@ -115,6 +130,11 @@ class RemoteDevice {
       keySpacing: keySpacing ?? this.keySpacing,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: clearDeletedAt
+          ? null
+          : identical(deletedAt, _deletedAtUnchanged)
+              ? this.deletedAt
+              : deletedAt as DateTime?,
     );
   }
 }

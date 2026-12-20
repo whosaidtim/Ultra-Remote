@@ -9,6 +9,7 @@ import '../../../backend/platform/ir_transmitter.dart';
 import '../../../backend/tv_killer/tv_kill_data.dart';
 import '../../../backend/util/formatting.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/trash_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/haptics.dart';
 import '../../widgets/ir_hardware_banner.dart';
@@ -24,6 +25,7 @@ class SettingsScreen extends ConsumerWidget {
     final controller = ref.read(settingsProvider.notifier);
     final hardwareAsync = ref.watch(hardwareInfoProvider);
     final catalog = ref.watch(catalogRepositoryProvider);
+    final trashCount = ref.watch(trashedRemotesCountProvider).value;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Einstellungen')),
@@ -164,6 +166,34 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () {
                   Haptics.tap();
                   context.push('/exchange');
+                },
+              ),
+            ],
+          ),
+
+          // -------------------------------------------------------------
+          // Papierkorb
+          // -------------------------------------------------------------
+          _SectionCard(
+            title: 'Papierkorb',
+            children: <Widget>[
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                minVerticalPadding: 4,
+                minTileHeight: 52,
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Papierkorb'),
+                subtitle: Text(
+                  trashCount == null || trashCount == 0
+                      ? 'Leer'
+                      : trashCount == 1
+                          ? '1 gelöschte Fernbedienung'
+                          : '$trashCount gelöschte Fernbedienungen',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Haptics.tap();
+                  context.push('/trash');
                 },
               ),
             ],

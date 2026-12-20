@@ -41,6 +41,9 @@ class Remotes extends Table {
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 
+  /// Papierkorb-Zeitpunkt (Soft-Delete); `null` = aktiv.
+  DateTimeColumn get deletedAt => dateTime().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }

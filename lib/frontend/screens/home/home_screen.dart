@@ -67,6 +67,14 @@ class HomeScreen extends ConsumerWidget {
         title: const Text('Ultra Remote'),
         actions: <Widget>[
           IconButton(
+            tooltip: 'Papierkorb',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () {
+              Haptics.tap();
+              context.push('/trash');
+            },
+          ),
+          IconButton(
             tooltip: 'Makros',
             icon: const Icon(Icons.playlist_play),
             onPressed: () {

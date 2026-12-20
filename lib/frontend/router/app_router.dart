@@ -13,6 +13,7 @@ import '../screens/remote/remote_screen.dart';
 import '../screens/room/room_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/shell/app_shell.dart';
+import '../screens/trash/trash_screen.dart';
 import '../screens/tv_killer/tv_killer_screen.dart';
 
 /// Navigator-Schlüssel der obersten Ebene (für Dialoge und Vollbild-Routen).
@@ -67,6 +68,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/macros',
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) => const MacrosScreen(),
+      ),
+      GoRoute(
+        path: '/trash',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const TrashScreen(),
       ),
       GoRoute(
         path: '/room/:roomId',
