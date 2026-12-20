@@ -8,6 +8,7 @@ import '../../../backend/models/sort_mode.dart';
 import '../../../backend/models/sort_setting.dart';
 import '../../../backend/repositories/sort_repository.dart';
 import '../../dialogs/remote_actions.dart';
+import '../../dialogs/remote_source_picker.dart';
 import '../../dialogs/room_actions.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/home_providers.dart';
@@ -111,7 +112,7 @@ class HomeScreen extends ConsumerWidget {
             heroTag: 'fab_new_remote',
             onPressed: () {
               Haptics.press();
-              createRemoteFlow(context, ref);
+              showAddRemoteSourceFlow(context, ref);
             },
             // Fernbedienungs-Gerät mit Signalbögen oben.
             icon: const Icon(Icons.settings_remote),

@@ -12,6 +12,7 @@ import '../../../backend/exchange/ultraremote_service.dart';
 import '../../../backend/flipper/flipper_signal_converter.dart';
 import '../../../backend/models/ir_key.dart';
 import '../../../backend/models/remote_device.dart';
+import '../../dialogs/add_key_source.dart';
 import '../../dialogs/remote_actions.dart';
 import '../../dialogs/signal_editor_dialog.dart';
 import '../../providers/app_providers.dart';
@@ -318,9 +319,16 @@ class RemoteScreen extends ConsumerWidget {
       ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'fab_add_key',
+        // Neue Taste über den geteilten Flow anlegen (eigenes Signal,
+        // eigene Fernbedienung oder Datenbank); der Bearbeiten-Pfad
+        // für bestehende Tasten bleibt [_openSignalEditor].
         onPressed: () {
-          Haptics.press();
-          _openSignalEditor(context, ref);
+          showAddKeySourceFlow(
+            context,
+            ref,
+            remoteId: remoteId,
+            openManual: () => _openSignalEditor(context, ref),
+          );
         },
         icon: const Icon(Icons.add),
         label: const Text('Taste'),
@@ -335,9 +343,14 @@ class RemoteScreen extends ConsumerWidget {
                 title: 'Noch keine Tasten',
                 message: 'Lege die erste Taste an – per Protokoll (z. B. NEC), Pronto-HEX oder Raw-Timings. Du kannst jedes Signal vor dem Speichern testen.',
                 action: FilledButton.icon(
+                  // Wie der FAB: erste Taste über den geteilten Flow.
                   onPressed: () {
-                    Haptics.press();
-                    _openSignalEditor(context, ref);
+                    showAddKeySourceFlow(
+                      context,
+                      ref,
+                      remoteId: remoteId,
+                      openManual: () => _openSignalEditor(context, ref),
+                    );
                   },
                   icon: const Icon(Icons.add),
                   label: const Text('Erste Taste anlegen'),

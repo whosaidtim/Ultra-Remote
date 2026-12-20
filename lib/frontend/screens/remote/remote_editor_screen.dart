@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../backend/ir/ir_code_describer.dart';
 import '../../../backend/models/ir_key.dart';
 import '../../../backend/models/remote_device.dart';
+import '../../dialogs/add_key_source.dart';
 import '../../dialogs/button_source_picker.dart';
 import '../../dialogs/common_dialogs.dart';
 import '../../dialogs/signal_editor_dialog.dart';
@@ -804,59 +805,19 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   }
 
   /// Herkunfts-Auswahl beim Hinzufügen einer neuen Taste (Plus in
-  /// der Werkzeugleiste): erst Quelle wählen – „Eigenes Signal
-  /// eingeben“ (bisheriger Weg über den Signal-Editor), „Aus eigener
-  /// Fernbedienung“ oder „Aus Datenbank“ (beide über den
-  /// Auswahl-Dialog `showButtonSourcePicker`, der selbst beide
-  /// Quellen anbietet). Abbruch = nichts tun. Kein Textfeld wird
-  /// hier (oder im Panel) automatisch fokussiert.
+  /// der Werkzeugleiste) über den geteilten Flow
+  /// (`showAddKeySourceFlow` in `dialogs/add_key_source.dart`):
+  /// „Eigenes Signal eingeben“ über [_openSignalEditor], eine
+  /// übernommene Taste über [_addKeyFromPickedSource]. Kein
+  /// Textfeld wird hier (oder im Panel) automatisch fokussiert.
   Future<void> _openAddKeySourceChoice() async {
-    Haptics.tap();
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Text(
-                'Neue Taste hinzufügen',
-                style: Theme.of(sheetContext).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.sensors_outlined),
-              title: const Text('Eigenes Signal eingeben'),
-              subtitle: const Text('Protokoll, Pronto-HEX oder Raw-Timings'),
-              onTap: () => Navigator.of(sheetContext).pop('signal'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.settings_remote_outlined),
-              title: const Text('Aus eigener Fernbedienung'),
-              subtitle: const Text('Signal einer vorhandenen Taste übernehmen'),
-              onTap: () => Navigator.of(sheetContext).pop('own'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.library_books_outlined),
-              title: const Text('Aus Datenbank'),
-              subtitle: const Text('Signal aus dem Gerätekatalog übernehmen'),
-              onTap: () => Navigator.of(sheetContext).pop('catalog'),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
+    await showAddKeySourceFlow(
+      context,
+      ref,
+      remoteId: widget.remoteId,
+      openManual: _openSignalEditor,
+      onPicked: _addKeyFromPickedSource,
     );
-    if (!mounted || choice == null) return;
-    if (choice == 'signal') {
-      _openSignalEditor();
-      return;
-    }
-    await _addKeyFromButtonSourcePicker();
   }
 
   /// Übernimmt eine per Auswahl-Dialog gewählte Taste (eigene
@@ -864,9 +825,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   /// Fernbedienung: `addKey` vergibt die freie Zelle am unteren
   /// Rand, danach ist die neue Taste selektiert (Panel bleibt
   /// geschlossen, kein Auto-Fokus) und im Canvas sichtbar.
-  Future<void> _addKeyFromButtonSourcePicker() async {
-    final picked = await showButtonSourcePicker(context, ref);
-    if (!mounted || picked == null) return;
+  Future<void> _addKeyFromPickedSource(PickedButtonSource picked) async {
     _captureHistory();
     final repository = ref.read(remoteRepositoryProvider);
     try {

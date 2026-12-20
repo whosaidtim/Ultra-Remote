@@ -172,6 +172,8 @@ void main() {
       (tester) async {
     await runAppTest(tester, (harness) async {
       await tapVisible(tester, find.widgetWithText(FloatingActionButton, 'Fernbedienung'));
+      // Herkunfts-Sheet: erst „Neu erstellen“ wählen.
+      await tapVisible(tester, find.text('Neu erstellen'));
       expect(find.text('Neue Fernbedienung'), findsOneWidget);
 
       await tester.enterText(dialogTextField(0), 'Wohnzimmer-TV');
@@ -182,6 +184,8 @@ void main() {
       expect(find.text('Noch keine Tasten'), findsOneWidget);
 
       await tapVisible(tester, find.widgetWithText(FilledButton, 'Erste Taste anlegen'));
+      // Herkunfts-Sheet: „Eigenes Signal eingeben“ öffnet den Editor.
+      await tapVisible(tester, find.text('Eigenes Signal eingeben'));
       expect(find.text('Neue Taste'), findsOneWidget);
 
       // 0 = Bezeichnung, 1 = Adresse (NEC), 2 = Kommando (NEC).
@@ -219,11 +223,13 @@ void main() {
       (tester) async {
     await runAppTest(tester, (_) async {
       await tapVisible(tester, find.widgetWithText(FloatingActionButton, 'Fernbedienung'));
+      await tapVisible(tester, find.text('Neu erstellen'));
       await tester.enterText(dialogTextField(0), 'TV');
       await tester.tap(find.widgetWithText(FilledButton, 'Anlegen'));
       await tester.pumpAndSettle();
 
       await tapVisible(tester, find.widgetWithText(FilledButton, 'Erste Taste anlegen'));
+      await tapVisible(tester, find.text('Eigenes Signal eingeben'));
       await tester.enterText(dialogTextField(0), 'Power'); // 1 = Protokoll-Dropdown
       await tester.enterText(dialogTextField(2), 'ZZ');
       await tester.pump();

@@ -11,6 +11,7 @@ import '../../backend/models/remote_device.dart';
 import '../../backend/repositories/remote_repository.dart';
 import '../../backend/util/button_naming.dart';
 import '../providers/app_providers.dart';
+import '../utils/feedback.dart';
 import '../utils/haptics.dart';
 import '../utils/icon_catalog.dart';
 
@@ -58,11 +59,13 @@ Future<PickedButtonSource?> showButtonSourcePicker(
 ) {
   final remoteRepository = ref.read(remoteRepositoryProvider);
   final catalogRepository = ref.read(catalogRepositoryProvider);
+  final irSendService = ref.read(irSendServiceProvider);
   return showDialog<PickedButtonSource>(
     context: context,
     builder: (context) => _ButtonSourcePickerDialog(
       remoteRepository: remoteRepository,
       catalogRepository: catalogRepository,
+      irSendService: irSendService,
     ),
   );
 }
@@ -76,9 +79,14 @@ class _ButtonSourcePickerDialog extends StatefulWidget {
   final RemoteRepository remoteRepository;
   final CatalogRepository? catalogRepository;
 
+  /// Dienst zum Testen eines Signals direkt im Picker (ohne die
+  /// Auswahl zu übernehmen).
+  final IrSendService irSendService;
+
   const _ButtonSourcePickerDialog({
     required this.remoteRepository,
     required this.catalogRepository,
+    required this.irSendService,
   });
 
   @override
@@ -88,6 +96,10 @@ class _ButtonSourcePickerDialog extends StatefulWidget {
 
 class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
   _PickerTab _tab = _PickerTab.ownRemotes;
+
+  /// `true`, während ein Signal-Test über den Sende-Button läuft –
+  /// deaktiviert alle Test-Buttons, damit nicht mehrfach gesendet wird.
+  bool _testing = false;
 
   // --- Eigene Fernbedienungen -----------------------------------------
   final TextEditingController _ownSearchController = TextEditingController();
@@ -142,6 +154,33 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
     Haptics.tap();
     Navigator.of(context).pop(
       PickedButtonSource(label: label, iconKey: iconKey, code: code),
+    );
+  }
+
+  /// Sendet ein Signal nur zum Testen (ohne die Auswahl zu verändern):
+  /// Das Ergebnis wird wie überall über [showSendOutcome] angezeigt.
+  /// Der Test-Button liegt als eigenes Gesture-Widget in der Zeile,
+  /// sein Tippen löst daher nicht das `onTap` der Zeile aus.
+  Future<void> _testSignal(IrCode code) async {
+    if (_testing) return;
+    Haptics.tap();
+    setState(() => _testing = true);
+    try {
+      final outcome = await widget.irSendService.sendCode(code);
+      if (!mounted) return;
+      showSendOutcome(context, outcome);
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  /// Sende-Button als `trailing` jeder wählbaren Taste; während eines
+  /// laufenden Tests deaktiviert.
+  Widget _buildTestButton(IrCode code) {
+    return IconButton(
+      tooltip: 'Signal testen',
+      icon: const Icon(Icons.send_outlined),
+      onPressed: _testing ? null : () => unawaited(_testSignal(code)),
     );
   }
 
@@ -521,6 +560,7 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
                               color: scheme.onSurfaceVariant,
                             ),
                           ),
+                          trailing: _buildTestButton(key.code),
                           onTap: () =>
                               _pick(key.label, key.iconKey, key.code),
                         ),
@@ -819,6 +859,7 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
           ),
+          trailing: _buildTestButton(signal.code),
           onTap: () => _pick(naming.label, naming.iconKey, signal.code),
         );
       },
