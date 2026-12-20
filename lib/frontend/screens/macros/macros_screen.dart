@@ -96,7 +96,9 @@ class MacrosScreen extends ConsumerWidget {
                           final entry = macros[index];
                           final macro = entry.macro;
                           final stepCount = entry.steps.length;
-                          return Card(
+                          return RepaintBoundary(
+                            key: ValueKey<String>('macro-${macro.id}'),
+                            child: Card(
                             margin: const EdgeInsets.symmetric(vertical: 4),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(20),
@@ -195,6 +197,7 @@ class MacrosScreen extends ConsumerWidget {
                                   ],
                                 ),
                               ),
+                            ),
                             ),
                           );
                         },

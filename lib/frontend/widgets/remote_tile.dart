@@ -49,7 +49,9 @@ class RemoteTile extends StatelessWidget {
     final icon = IconCatalog.deviceIcon(remote.iconKey);
     final hasActions = onMenu != null || onToggleFavorite != null || trailing != null;
 
-    return Card(
+    // RepaintBoundary isoliert das Neuzeichnen einzelner Zeilen beim Scrollen.
+    return RepaintBoundary(
+      child: Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
       color: selected ? scheme.secondaryContainer : null,
       child: InkWell(
@@ -132,6 +134,7 @@ class RemoteTile extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

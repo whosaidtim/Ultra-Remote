@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,12 +23,37 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
   final ScrollController _scrollController = ScrollController();
   String _search = '';
   double? _intervalDraft;
+  Timer? _searchDebounce;
+
+  // Cache für teure Aggregation (Coderlisten/Zusammenfassungen): wird nur
+  // neu berechnet, wenn sich Katalog, Modus, Auswahl oder Einstellungen
+  // ändern – nicht bei jedem Rebuild (z. B. Fortschritts-Updates).
+  TvKillerCatalog? _cachedCatalog;
+  TvKillerMode? _cachedMode;
+  Set<String>? _cachedSelection;
+  bool? _cachedIncludeCatalog;
+  List<TvKillerCode> _cachedCodes = const <TvKillerCode>[];
+  int _cachedCuratedCount = 0;
+  int _cachedCuratedCodeCount = 0;
+  int _cachedCatalogCodeCount = 0;
+  List<TvKillerBrand> _cachedBrandList = const <TvKillerBrand>[];
+  String _cachedQuery = '__initial__';
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _brandSearch.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  // Debounce: erst nach 200 ms ruhiger Eingabe neu filtern.
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 200), () {
+      if (!mounted) return;
+      setState(() => _search = value);
+    });
   }
 
   void _start(List<TvKillerCode> codes) {
@@ -50,25 +77,45 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
     final catalog = ref.watch(tvKillerCatalogProvider);
     final settings = ref.watch(effectiveSettingsProvider);
     final settingsController = ref.read(settingsProvider.notifier);
-    final codes = plannedTvKillerCodes(catalog, state, settings);
+    final query = _search.trim().toLowerCase();
 
-    final curatedBrands = catalog.brands.where((b) => b.curated).toList();
-    final tvkillOnlyCount = curatedBrands.fold<int>(
-      0,
-      (sum, brand) =>
-          sum + brand.codes.where((c) => c.source == TvKillerCodeSource.tvkill).length,
-    );
-    final catalogCodeCount = catalog.universalCodes
-        .where((c) => c.source == TvKillerCodeSource.catalog)
-        .length;
+    // Nur bei relevanten Änderungen neu aggregieren; Fortschritts-Updates
+    // (laufender TV-Killer) lösen sonst alle 114+ Marken neu aus.
+    final selectionChanged = !identical(_cachedSelection, state.selectedBrandIds) &&
+        _cachedSelection != state.selectedBrandIds;
+    if (!identical(_cachedCatalog, catalog) ||
+        _cachedMode != state.mode ||
+        selectionChanged ||
+        _cachedIncludeCatalog != settings.tvKillerIncludeCatalog ||
+        _cachedQuery != query) {
+      _cachedCatalog = catalog;
+      _cachedMode = state.mode;
+      _cachedSelection = state.selectedBrandIds;
+      _cachedIncludeCatalog = settings.tvKillerIncludeCatalog;
+      _cachedQuery = query;
+      _cachedCodes = plannedTvKillerCodes(catalog, state, settings);
+      final curated = catalog.brands.where((b) => b.curated).toList();
+      _cachedCuratedCount = curated.length;
+      _cachedCuratedCodeCount = curated.fold<int>(
+        0,
+        (sum, brand) =>
+            sum + brand.codes.where((c) => c.source == TvKillerCodeSource.tvkill).length,
+      );
+      _cachedCatalogCodeCount = catalog.universalCodes
+          .where((c) => c.source == TvKillerCodeSource.catalog)
+          .length;
+      _cachedBrandList = catalog.brands
+          .where((b) => query.isEmpty || b.name.toLowerCase().contains(query))
+          .toList();
+    }
+    final codes = _cachedCodes;
+    final curatedBrandsCount = _cachedCuratedCount;
+    final tvkillOnlyCount = _cachedCuratedCodeCount;
+    final catalogCodeCount = _cachedCatalogCodeCount;
+    final brandList = _cachedBrandList;
 
     final intervalMs =
         (_intervalDraft ?? settings.tvKillerIntervalMs.toDouble()).clamp(200.0, 5000.0);
-
-    final query = _search.trim().toLowerCase();
-    final brandList = catalog.brands
-        .where((b) => query.isEmpty || b.name.toLowerCase().contains(query))
-        .toList();
 
     return Scaffold(
       appBar: AppBar(title: const Text('TV-Killer')),
@@ -162,7 +209,7 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '$tvkillOnlyCount kuratierte TV-Kill-Muster aus ${curatedBrands.length} Marken · '
+                        '$tvkillOnlyCount kuratierte TV-Kill-Muster aus $curatedBrandsCount Marken · '
                         '$catalogCodeCount Datenbank-Codes',
                         style: TextStyle(
                           fontSize: 12.5,
@@ -174,7 +221,7 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Datenbank-Codes mitsenden'),
                         subtitle: Text(
-                          'Aus: nur die ${curatedBrands.length} kuratierten TV-Kill-Marken '
+                          'Aus: nur die $curatedBrandsCount kuratierten TV-Kill-Marken '
                           '($tvkillOnlyCount Codes).',
                         ),
                         value: settings.tvKillerIncludeCatalog,
@@ -207,12 +254,13 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                                   tooltip: 'Suche löschen',
                                   icon: const Icon(Icons.clear),
                                   onPressed: () {
+                                    _searchDebounce?.cancel();
                                     _brandSearch.clear();
                                     setState(() => _search = '');
                                   },
                                 ),
                         ),
-                        onChanged: (value) => setState(() => _search = value),
+                        onChanged: _onSearchChanged,
                       ),
                       const SizedBox(height: 6),
                       Row(
@@ -250,25 +298,45 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                           ),
                         )
                       else
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: <Widget>[
-                            for (final brand in brandList)
-                              FilterChip(
-                                label: Text(brand.name),
-                                avatar: brand.curated
-                                    ? const Icon(Icons.verified, size: 16)
-                                    : null,
-                                selected: state.selectedBrandIds.contains(brand.id),
-                                onSelected: state.running
-                                    ? null
-                                    : (_) {
-                                        Haptics.tap();
-                                        controller.toggleBrand(brand.id);
-                                      },
-                              ),
-                          ],
+                        // Begrenzte Höhe + GridView.builder: nur sichtbare
+                        // Chips werden gebaut statt aller 114+ Marken.
+                        SizedBox(
+                          height: 280,
+                          child: GridView.builder(
+                            padding: EdgeInsets.zero,
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              mainAxisSpacing: 8,
+                              crossAxisSpacing: 8,
+                              mainAxisExtent: 44,
+                            ),
+                            itemCount: brandList.length,
+                            itemBuilder: (context, index) {
+                              final brand = brandList[index];
+                              return RepaintBoundary(
+                                key: ValueKey<String>('tvk-brand-${brand.id}'),
+                                child: FilterChip(
+                                  label: Text(
+                                    brand.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  avatar: brand.curated
+                                      ? const Icon(Icons.verified, size: 16)
+                                      : null,
+                                  selected:
+                                      state.selectedBrandIds.contains(brand.id),
+                                  onSelected: state.running
+                                      ? null
+                                      : (_) {
+                                          Haptics.tap();
+                                          controller.toggleBrand(brand.id);
+                                        },
+                                ),
+                              );
+                            },
+                          ),
                         ),
                       const SizedBox(height: 12),
                       Text(

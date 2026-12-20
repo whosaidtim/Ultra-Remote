@@ -102,34 +102,42 @@ class HomeScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 120),
-        children: <Widget>[
-          const IrHardwareBanner(),
+      // CustomScrollView mit Slivers: lange Listen werden lazy gebaut
+      // statt als Column-/ListView-Kinder vollständig layoutet.
+      body: CustomScrollView(
+        slivers: <Widget>[
+          const SliverToBoxAdapter(child: IrHardwareBanner()),
 
           // -------------------------------------------------------------
           // Favoriten (angeheftete Fernbedienungen)
           // -------------------------------------------------------------
           if (favorites.isNotEmpty) ...<Widget>[
-            SectionHeader(title: 'Favoriten', count: favorites.length),
-            SizedBox(
-              height: 112,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: favorites.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 10),
-                itemBuilder: (context, index) => _FavoriteCard(
-                  remote: favorites[index],
-                  onTap: () => openRemote(favorites[index]),
-                  onUnpin: () {
-                    Haptics.tap();
-                    remoteRepo.setFavorite(favorites[index].id, false);
-                    showAppSnackBar(
-                      context,
-                      'Anheftung von „${favorites[index].name}“ gelöst.',
-                    );
-                  },
+            SliverToBoxAdapter(
+              child: SectionHeader(title: 'Favoriten', count: favorites.length),
+            ),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 112,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: favorites.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 10),
+                  itemBuilder: (context, index) => RepaintBoundary(
+                    key: ValueKey<String>('favorite-${favorites[index].id}'),
+                    child: _FavoriteCard(
+                      remote: favorites[index],
+                      onTap: () => openRemote(favorites[index]),
+                      onUnpin: () {
+                        Haptics.tap();
+                        remoteRepo.setFavorite(favorites[index].id, false);
+                        showAppSnackBar(
+                          context,
+                          'Anheftung von „${favorites[index].name}“ gelöst.',
+                        );
+                      },
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -138,169 +146,190 @@ class HomeScreen extends ConsumerWidget {
           // -------------------------------------------------------------
           // Fernbedienungen direkt auf dem Startbildschirm
           // -------------------------------------------------------------
-          SectionHeader(
-            title: 'Fernbedienungen',
-            count: homeRemotes.length,
-            trailing: SortMenuButton(
-              scopeKey: remotesScope,
-              currentOrder: () => homeRemotes.map((r) => r.id).toList(),
+          SliverToBoxAdapter(
+            child: SectionHeader(
+              title: 'Fernbedienungen',
+              count: homeRemotes.length,
+              trailing: SortMenuButton(
+                scopeKey: remotesScope,
+                currentOrder: () => homeRemotes.map((r) => r.id).toList(),
+              ),
             ),
           ),
           if (homeRemotesLoading && homeRemotes.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator()),
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              ),
             )
           else if (homeRemotes.isEmpty)
-            _InlineHint(
-              icon: Icons.settings_remote,
-              title: 'Noch keine Fernbedienungen hier',
-              message:
-                  'Lege unten mit „Fernbedienung“ eine neue an – oder verschiebe eine aus einem Raum auf den Startbildschirm.',
+            const SliverToBoxAdapter(
+              child: _InlineHint(
+                icon: Icons.settings_remote,
+                title: 'Noch keine Fernbedienungen hier',
+                message:
+                    'Lege unten mit „Fernbedienung“ eine neue an – oder verschiebe eine aus einem Raum auf den Startbildschirm.',
+              ),
             )
           else if (remotesSetting.mode == SortMode.custom)
-            ReorderableListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              buildDefaultDragHandles: false,
-              itemCount: homeRemotes.length,
-              onReorderItem: reorderRemotes,
-              itemBuilder: (context, index) {
-                final remote = homeRemotes[index];
-                return Padding(
-                  key: ValueKey<String>('remote-${remote.id}'),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: RemoteTile(
-                    remote: remote,
-                    onTap: () => openRemote(remote),
-                    onToggleFavorite: () => remoteRepo
-                        .setFavorite(remote.id, !remote.isFavorite),
-                    onMenu: () => showRemoteActionsSheet(context, ref, remote),
-                    trailing: ReorderableDragStartListener(
-                      index: index,
-                      child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: Icon(
-                          Icons.drag_handle,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+            // Benutzerdefinierte Reihenfolge (Drag & Drop): begrenzte,
+            // nutzerkuratierte Liste als geschrumpftes ReorderableListView.
+            SliverToBoxAdapter(
+              child: ReorderableListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                itemCount: homeRemotes.length,
+                onReorderItem: reorderRemotes,
+                itemBuilder: (context, index) {
+                  final remote = homeRemotes[index];
+                  return Padding(
+                    key: ValueKey<String>('remote-${remote.id}'),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: RemoteTile(
+                      remote: remote,
+                      onTap: () => openRemote(remote),
+                      onToggleFavorite: () => remoteRepo
+                          .setFavorite(remote.id, !remote.isFavorite),
+                      onMenu: () => showRemoteActionsSheet(context, ref, remote),
+                      trailing: ReorderableDragStartListener(
+                        index: index,
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Icon(
+                            Icons.drag_handle,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             )
           else
-            for (final remote in homeRemotes)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: RemoteTile(
-                  remote: remote,
-                  onTap: () => openRemote(remote),
-                  onToggleFavorite: () =>
-                      remoteRepo.setFavorite(remote.id, !remote.isFavorite),
-                  onMenu: () => showRemoteActionsSheet(context, ref, remote),
-                ),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverList.builder(
+                itemCount: homeRemotes.length,
+                itemBuilder: (context, index) {
+                  final remote = homeRemotes[index];
+                  return RepaintBoundary(
+                    key: ValueKey<String>('remote-${remote.id}'),
+                    child: RemoteTile(
+                      remote: remote,
+                      onTap: () => openRemote(remote),
+                      onToggleFavorite: () =>
+                          remoteRepo.setFavorite(remote.id, !remote.isFavorite),
+                      onMenu: () => showRemoteActionsSheet(context, ref, remote),
+                    ),
+                  );
+                },
               ),
+            ),
 
           // -------------------------------------------------------------
           // Räume
           // -------------------------------------------------------------
-          SectionHeader(
-            title: 'Räume',
-            count: rooms.length,
-            trailing: SortMenuButton(
-              scopeKey: roomsScope,
-              currentOrder: () => rooms.map((r) => r.id).toList(),
+          SliverToBoxAdapter(
+            child: SectionHeader(
+              title: 'Räume',
+              count: rooms.length,
+              trailing: SortMenuButton(
+                scopeKey: roomsScope,
+                currentOrder: () => rooms.map((r) => r.id).toList(),
+              ),
             ),
           ),
           if (roomsLoading && rooms.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator()),
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              ),
             )
           else if (rooms.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Card(
-                child: EmptyState(
-                  icon: Icons.meeting_room_outlined,
-                  title: 'Noch keine Räume',
-                  message:
-                      'Lege Räume wie Wohnzimmer, Schlafzimmer oder Küche an, um deine Fernbedienungen zu ordnen.',
-                  action: OutlinedButton.icon(
-                    onPressed: () {
-                      Haptics.press();
-                      createOrEditRoomFlow(context, ref);
-                    },
-                    icon: const Icon(Icons.add),
-                    label: const Text('Raum anlegen'),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Card(
+                  child: EmptyState(
+                    icon: Icons.meeting_room_outlined,
+                    title: 'Noch keine Räume',
+                    message:
+                        'Lege Räume wie Wohnzimmer, Schlafzimmer oder Küche an, um deine Fernbedienungen zu ordnen.',
+                    action: OutlinedButton.icon(
+                      onPressed: () {
+                        Haptics.press();
+                        createOrEditRoomFlow(context, ref);
+                      },
+                      icon: const Icon(Icons.add),
+                      label: const Text('Raum anlegen'),
+                    ),
                   ),
                 ),
               ),
             )
           else if (roomsSetting.mode == SortMode.custom)
-            Padding(
+            SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: ReorderableListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                buildDefaultDragHandles: false,
+              sliver: SliverToBoxAdapter(
+                child: ReorderableListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  buildDefaultDragHandles: false,
+                  itemCount: rooms.length,
+                  onReorderItem: reorderRooms,
+                  itemBuilder: (context, index) {
+                    final room = rooms[index];
+                    return RoomTile(
+                      key: ValueKey<String>('room-${room.id}'),
+                      room: room,
+                      remoteCount: counts[room.id] ?? 0,
+                      onTap: () => openRoom(room),
+                      onEdit: () => createOrEditRoomFlow(context, ref, existing: room),
+                      onDelete: () => deleteRoomFlow(context, ref, room),
+                      trailing: ReorderableDragStartListener(
+                        index: index,
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Icon(
+                            Icons.drag_handle,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverGrid.builder(
                 itemCount: rooms.length,
-                onReorderItem: reorderRooms,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: (MediaQuery.sizeOf(context).width / 180).floor().clamp(2, 5),
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  mainAxisExtent: 132,
+                ),
                 itemBuilder: (context, index) {
                   final room = rooms[index];
-                  return RoomTile(
-                    key: ValueKey<String>('room-${room.id}'),
+                  return RoomCard(
+                    key: ValueKey<String>('room-card-${room.id}'),
                     room: room,
                     remoteCount: counts[room.id] ?? 0,
                     onTap: () => openRoom(room),
                     onEdit: () => createOrEditRoomFlow(context, ref, existing: room),
                     onDelete: () => deleteRoomFlow(context, ref, room),
-                    trailing: ReorderableDragStartListener(
-                      index: index,
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Icon(
-                          Icons.drag_handle,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final columns = (constraints.maxWidth / 180).floor().clamp(2, 5);
-                  return GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: rooms.length,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: columns,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      mainAxisExtent: 132,
-                    ),
-                    itemBuilder: (context, index) {
-                      final room = rooms[index];
-                      return RoomCard(
-                        room: room,
-                        remoteCount: counts[room.id] ?? 0,
-                        onTap: () => openRoom(room),
-                        onEdit: () => createOrEditRoomFlow(context, ref, existing: room),
-                        onDelete: () => deleteRoomFlow(context, ref, room),
-                      );
-                    },
                   );
                 },
               ),
             ),
+          const SliverToBoxAdapter(child: SizedBox(height: 120)),
         ],
       ),
     );

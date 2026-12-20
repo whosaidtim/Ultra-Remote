@@ -36,7 +36,8 @@ class RoomCard extends StatelessWidget {
         ? Color(room.colorValue!).withValues(alpha: 0.18)
         : scheme.tertiaryContainer;
 
-    return Card(
+    return RepaintBoundary(
+      child: Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
         onTap: () {
@@ -116,6 +117,7 @@ class RoomCard extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }
@@ -146,7 +148,8 @@ class RoomTile extends StatelessWidget {
     final containerColor = room.colorValue != null
         ? Color(room.colorValue!).withValues(alpha: 0.18)
         : scheme.tertiaryContainer;
-    return Card(
+    return RepaintBoundary(
+      child: Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
@@ -217,6 +220,7 @@ class RoomTile extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

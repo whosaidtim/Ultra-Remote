@@ -94,12 +94,16 @@ final finderCategoriesProvider = Provider<List<CatalogCategory>>((ref) {
 });
 
 /// Marken der gewählten Kategorie (gefiltert nach Suchbegriff).
+/// Nur Kategorie/Suche werden beobachtet, damit ein Gerätewechsel die
+/// Markenliste nicht neu berechnet; [CatalogRepository] cached zusätzlich.
 final finderBrandsProvider = Provider<List<CatalogBrand>>((ref) {
   final catalog = ref.watch(catalogRepositoryProvider);
-  final state = ref.watch(signalFinderProvider);
+  final (category, search) = ref.watch(
+    signalFinderProvider.select((s) => (s.category, s.search)),
+  );
   if (catalog == null) return const <CatalogBrand>[];
   try {
-    return catalog.getBrands(category: state.category, search: state.search);
+    return catalog.getBrands(category: category, search: search);
   } catch (_) {
     return const <CatalogBrand>[];
   }
@@ -108,11 +112,12 @@ final finderBrandsProvider = Provider<List<CatalogBrand>>((ref) {
 /// Alle Geräte der gewählten Marke (in der Kategorie).
 final finderDevicesProvider = Provider<List<CatalogDevice>>((ref) {
   final catalog = ref.watch(catalogRepositoryProvider);
-  final state = ref.watch(signalFinderProvider);
-  final brandId = state.brandId;
+  final (category, brandId) = ref.watch(
+    signalFinderProvider.select((s) => (s.category, s.brandId)),
+  );
   if (catalog == null || brandId == null) return const <CatalogDevice>[];
   try {
-    return catalog.getDevices(brandId: brandId, category: state.category);
+    return catalog.getDevices(brandId: brandId, category: category);
   } catch (_) {
     return const <CatalogDevice>[];
   }
@@ -146,7 +151,8 @@ class FinderDeviceSelection {
 final finderCurrentDeviceProvider = Provider<FinderDeviceSelection?>((ref) {
   final devices = ref.watch(finderDevicesProvider);
   if (devices.isEmpty) return null;
-  final wanted = ref.watch(signalFinderProvider).deviceId;
+  final wanted =
+      ref.watch(signalFinderProvider.select((s) => s.deviceId));
   var index = 0;
   if (wanted != null) {
     final found = devices.indexWhere((device) => device.id == wanted);

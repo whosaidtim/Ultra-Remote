@@ -8,6 +8,10 @@ import 'app_providers.dart';
 
 /// Kombinierter TV-Killer-Katalog: kuratierte tvkill-Muster zuerst, danach
 /// alle Power-Codes der gebündelten Gerätedatenbank.
+///
+/// Bewusst ein normaler (nicht auto-disposender) [Provider]: Er bleibt über
+/// Tab-Wechsel hinweg erhalten und wird nur neu gebaut, wenn das Katalog-
+/// Repository wechselt. Die Power-Codes selbst cached [CatalogRepository].
 final tvKillerCatalogProvider = Provider<TvKillerCatalog>((ref) {
   final catalog = ref.watch(catalogRepositoryProvider);
   var powerCodes = const <CatalogPowerCode>[];

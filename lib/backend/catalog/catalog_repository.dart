@@ -8,10 +8,46 @@ import '../util/button_naming.dart';
 import 'catalog_database.dart';
 
 /// Lesender Zugriff auf die gebündelte Gerätedatenbank.
+///
+/// Die Datenbank ist schreibgeschützt und ändert sich zur Laufzeit nicht.
+/// Deshalb werden alle Ergebnisse gecacht (Signale/Finder-Tasten begrenzt
+/// als LRU, damit der Speicher bei vielen Geräten klein bleibt), sodass
+/// identische Anfragen – etwa bei Tab-Wechseln – keine neue SQLite-Abfrage
+/// und kein erneutes JSON-Dekodieren auslösen.
 class CatalogRepository {
   final CatalogDatabase _catalog;
 
   CatalogRepository(this._catalog);
+
+  static const int _maxSignalEntries = 32;
+
+  List<CatalogCategory>? _categoriesCache;
+  CatalogStats? _statsCache;
+  List<CatalogPowerCode>? _tvPowerCodesCache;
+  final Map<String, List<CatalogBrand>> _brandsCache =
+      <String, List<CatalogBrand>>{};
+  final Map<String, List<CatalogDevice>> _devicesCache =
+      <String, List<CatalogDevice>>{};
+  final Map<int, CatalogDevice> _deviceByIdCache = <int, CatalogDevice>{};
+  final Map<int, List<CatalogSignal>> _signalsCache =
+      <int, List<CatalogSignal>>{};
+  final Map<int, Map<String, CatalogSignal>> _finderButtonsCache =
+      <int, Map<String, CatalogSignal>>{};
+
+  /// Fügt einen Eintrag ein und wirft bei Bedarf den ältesten Eintrag heraus.
+  void _putBounded<K, V>(Map<K, V> cache, K key, V value, int maxEntries) {
+    cache.remove(key);
+    cache[key] = value;
+    while (cache.length > maxEntries) {
+      cache.remove(cache.keys.first);
+    }
+  }
+
+  V? _getBounded<K, V>(Map<K, V> cache, K key) {
+    final value = cache.remove(key);
+    if (value != null) cache[key] = value; // Zuletzt genutzt ans Ende.
+    return value;
+  }
 
   /// Reihenfolge und deutsche Bezeichnungen der bekannten Kategorien.
   static const Map<String, String> categoryLabels = <String, String>{
@@ -55,13 +91,37 @@ class CatalogRepository {
   static String labelForCategory(String slug) =>
       categoryLabels[slug] ?? slug.replaceAll('_', ' ');
 
-  void dispose() => _catalog.dispose();
+  void dispose() {
+    _categoriesCache = null;
+    _statsCache = null;
+    _tvPowerCodesCache = null;
+    _brandsCache.clear();
+    _devicesCache.clear();
+    _deviceByIdCache.clear();
+    _signalsCache.clear();
+    _finderButtonsCache.clear();
+    _catalog.dispose();
+  }
+
+  /// Cache leeren (z. B. nach einem Katalog-Neuaufbau in Tests).
+  void clearCaches() {
+    _categoriesCache = null;
+    _statsCache = null;
+    _tvPowerCodesCache = null;
+    _brandsCache.clear();
+    _devicesCache.clear();
+    _deviceByIdCache.clear();
+    _signalsCache.clear();
+    _finderButtonsCache.clear();
+  }
 
   // ---------------------------------------------------------------------
   // Kategorien, Marken, Geräte
   // ---------------------------------------------------------------------
 
   List<CatalogCategory> getCategories() {
+    final cached = _categoriesCache;
+    if (cached != null) return cached;
     final rows = _catalog.db.select(
       'SELECT category, COUNT(*) AS anzahl FROM devices GROUP BY category',
     );
@@ -86,12 +146,15 @@ class CatalogRepository {
       if (b.slug == 'Miscellaneous') return -1;
       return a.label.toLowerCase().compareTo(b.label.toLowerCase());
     });
-    return categories;
+    return _categoriesCache = List<CatalogCategory>.unmodifiable(categories);
   }
 
   /// Liefert Marken, optional gefiltert nach Kategorie und Suchbegriff.
   List<CatalogBrand> getBrands({String? category, String? search}) {
     final like = (search ?? '').trim().toLowerCase();
+    final cacheKey = '$category\u0000$like';
+    final cached = _brandsCache[cacheKey];
+    if (cached != null) return cached;
     final rows = _catalog.db.select(
       '''
       SELECT b.id AS id, b.name AS name, COUNT(d.id) AS anzahl
@@ -104,18 +167,23 @@ class CatalogRepository {
       ''',
       <Object?>[category, like, '%$like%'],
     );
-    return <CatalogBrand>[
+    final result = List<CatalogBrand>.unmodifiable(<CatalogBrand>[
       for (final row in rows)
         CatalogBrand(
           id: row['id'] as int,
           name: row['name'] as String,
           deviceCount: row['anzahl'] as int,
         ),
-    ];
+    ]);
+    _brandsCache[cacheKey] = result;
+    return result;
   }
 
   /// Geräte einer Marke, optional auf eine Kategorie eingeschränkt.
   List<CatalogDevice> getDevices({required int brandId, String? category}) {
+    final cacheKey = '$brandId\u0000$category';
+    final cached = _devicesCache[cacheKey];
+    if (cached != null) return cached;
     final rows = _catalog.db.select(
       '''
       SELECT id, brand_id, name, category
@@ -125,7 +193,7 @@ class CatalogRepository {
       ''',
       <Object?>[brandId, category],
     );
-    return <CatalogDevice>[
+    final result = List<CatalogDevice>.unmodifiable(<CatalogDevice>[
       for (final row in rows)
         CatalogDevice(
           id: row['id'] as int,
@@ -133,22 +201,31 @@ class CatalogRepository {
           name: row['name'] as String,
           category: row['category'] as String,
         ),
-    ];
+    ]);
+    _devicesCache[cacheKey] = result;
+    for (final device in result) {
+      _deviceByIdCache[device.id] = device;
+    }
+    return result;
   }
 
   CatalogDevice? getDevice(int id) {
+    final cachedDevice = _deviceByIdCache[id];
+    if (cachedDevice != null) return cachedDevice;
     final rows = _catalog.db.select(
       'SELECT id, brand_id, name, category FROM devices WHERE id = ?1',
       <Object?>[id],
     );
     if (rows.isEmpty) return null;
     final row = rows.first;
-    return CatalogDevice(
+    final device = CatalogDevice(
       id: row['id'] as int,
       brandId: row['brand_id'] as int,
       name: row['name'] as String,
       category: row['category'] as String,
     );
+    _deviceByIdCache[id] = device;
+    return device;
   }
 
   // ---------------------------------------------------------------------
@@ -168,6 +245,8 @@ class CatalogRepository {
       );
 
   List<CatalogSignal> getSignals(int deviceId) {
+    final cached = _getBounded(_signalsCache, deviceId);
+    if (cached != null) return cached;
     final rows = _catalog.db.select(
       '''
       SELECT id, device_id, name, canonical, code_json
@@ -177,9 +256,11 @@ class CatalogRepository {
       ''',
       <Object?>[deviceId],
     );
-    return <CatalogSignal>[
+    final result = List<CatalogSignal>.unmodifiable(<CatalogSignal>[
       for (final row in rows) ?_trySignal(row),
-    ];
+    ]);
+    _putBounded(_signalsCache, deviceId, result, _maxSignalEntries);
+    return result;
   }
 
   CatalogSignal? _trySignal(Row row) {
@@ -193,6 +274,8 @@ class CatalogRepository {
   /// Liefert die Pflicht-Testtasten für den Signal-Finder: pro kanonischer
   /// Funktion das erste passende Signal des Geräts.
   Map<String, CatalogSignal> getFinderButtons(int deviceId) {
+    final cached = _getBounded(_finderButtonsCache, deviceId);
+    if (cached != null) return cached;
     final result = <String, CatalogSignal>{};
     for (final signal in getSignals(deviceId)) {
       final canonical = signal.canonical;
@@ -200,11 +283,15 @@ class CatalogRepository {
       if (!ButtonNaming.finderCanonicalKeys.contains(canonical)) continue;
       result.putIfAbsent(canonical, () => signal);
     }
-    return result;
+    final frozen = Map<String, CatalogSignal>.unmodifiable(result);
+    _putBounded(_finderButtonsCache, deviceId, frozen, _maxSignalEntries);
+    return frozen;
   }
 
   /// Ein Power-Signal je TV-Marke (aus der Kategorie Fernseher).
   List<CatalogPowerCode> getTvPowerCodes() {
+    final cached = _tvPowerCodesCache;
+    if (cached != null) return cached;
     final rows = _catalog.db.select('''
       SELECT b.name AS brand, d.name AS device, s.code_json AS code_json, s.id AS signal_id
       FROM devices d
@@ -235,17 +322,20 @@ class CatalogRepository {
         continue;
       }
     }
-    return result;
+    return _tvPowerCodesCache =
+        List<CatalogPowerCode>.unmodifiable(result);
   }
 
   /// Kennzahlen aus der `meta`-Tabelle.
   CatalogStats getStats() {
+    final cached = _statsCache;
+    if (cached != null) return cached;
     final rows = _catalog.db.select('SELECT key, value FROM meta');
     final meta = <String, String>{
       for (final row in rows) row['key'] as String: row['value'] as String,
     };
     int number(String key) => int.tryParse(meta[key] ?? '') ?? 0;
-    return CatalogStats(
+    return _statsCache = CatalogStats(
       sourceCommit: meta['source_commit'] ?? 'unbekannt',
       builtAt: meta['built_at'] ?? 'unbekannt',
       brandCount: number('brand_count'),

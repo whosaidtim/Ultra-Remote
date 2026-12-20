@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -198,146 +200,212 @@ class SignalFinderScreen extends ConsumerWidget {
 // Markenauswahl
 // ---------------------------------------------------------------------
 
-class _BrandSelectionView extends ConsumerWidget {
+class _BrandSelectionView extends ConsumerStatefulWidget {
   final CatalogRepository catalog;
 
   const _BrandSelectionView({required this.catalog});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_BrandSelectionView> createState() => _BrandSelectionViewState();
+}
+
+class _BrandSelectionViewState extends ConsumerState<_BrandSelectionView> {
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _debounce;
+
+  // Zuletzt an den Finder-Controller gemeldeter Suchbegriff (fürs Löschen).
+  String _appliedSearch = '';
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  // Debounce: erst nach 200 ms ruhiger Eingabe filtern, damit nicht bei
+  // jedem Zeichen die komplette Markenliste neu abgefragt wird.
+  void _onSearchChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 200), () {
+      if (!mounted) return;
+      _appliedSearch = value;
+      ref.read(signalFinderProvider.notifier).setSearch(value);
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _clearSearch() {
+    _debounce?.cancel();
+    _searchController.clear();
+    _appliedSearch = '';
+    ref.read(signalFinderProvider.notifier).setSearch('');
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(signalFinderProvider);
     final controller = ref.read(signalFinderProvider.notifier);
     final categories = ref.watch(finderCategoriesProvider);
     final brands = ref.watch(finderBrandsProvider);
     final scheme = Theme.of(context).colorScheme;
+    final categoryIcon = SignalFinderScreen._categoryIcon(state.category);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-      children: <Widget>[
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    // Gefilterte Liste wird lazy als Sliver gebaut (kein Voll-Layout).
+    return CustomScrollView(
+      slivers: <Widget>[
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Icon(Icons.lightbulb_outline, color: scheme.primary),
-                const SizedBox(width: 12),
-                Expanded(
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Icon(Icons.lightbulb_outline, color: scheme.primary),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Modell unbekannt? Wähle die Marke und probiere die passenden '
+                            'Fernbedienungen aus der Datenbank durch – am besten mit '
+                            'Lauter/Leiser oder Stumm, ohne das Gerät auszuschalten.',
+                            style: TextStyle(color: scheme.onSurfaceVariant, height: 1.4),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<String?>(
+                  key: ValueKey<String>('finder-category-${state.category ?? 'alle'}'),
+                  initialValue: state.category,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Geräteart',
+                    prefixIcon: Icon(Icons.category_outlined),
+                  ),
+                  items: <DropdownMenuItem<String?>>[
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Alle Kategorien'),
+                    ),
+                    for (final category in categories)
+                      DropdownMenuItem<String?>(
+                        value: category.slug,
+                        child: Text(
+                          '${category.label} (${category.deviceCount})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    Haptics.tap();
+                    controller.setCategory(value);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    labelText: 'Marke suchen',
+                    hintText: 'z. B. Samsung, LG, Sony',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _searchController.text.isEmpty && _appliedSearch.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Suche löschen',
+                            icon: const Icon(Icons.clear),
+                            onPressed: _clearSearch,
+                          ),
+                  ),
+                  onChanged: _onSearchChanged,
+                ),
+                const SizedBox(height: 14),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 4),
                   child: Text(
-                    'Modell unbekannt? Wähle die Marke und probiere die passenden '
-                    'Fernbedienungen aus der Datenbank durch – am besten mit '
-                    'Lauter/Leiser oder Stumm, ohne das Gerät auszuschalten.',
-                    style: TextStyle(color: scheme.onSurfaceVariant, height: 1.4),
+                    brands.isEmpty
+                        ? 'Keine Marke gefunden'
+                        : '${brands.length} ${brands.length == 1 ? 'Marke' : 'Marken'}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        DropdownButtonFormField<String?>(
-          key: ValueKey<String>('finder-category-${state.category ?? 'alle'}'),
-          initialValue: state.category,
-          isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'Geräteart',
-            prefixIcon: Icon(Icons.category_outlined),
-          ),
-          items: <DropdownMenuItem<String?>>[
-            const DropdownMenuItem<String?>(
-              value: null,
-              child: Text('Alle Kategorien'),
-            ),
-            for (final category in categories)
-              DropdownMenuItem<String?>(
-                value: category.slug,
-                child: Text(
-                  '${category.label} (${category.deviceCount})',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-          ],
-          onChanged: (value) {
-            Haptics.tap();
-            controller.setCategory(value);
-          },
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          decoration: InputDecoration(
-            labelText: 'Marke suchen',
-            hintText: 'z. B. Samsung, LG, Sony',
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: state.search.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: 'Suche löschen',
-                    icon: const Icon(Icons.clear),
-                    onPressed: () => controller.setSearch(''),
-                  ),
-          ),
-          onChanged: controller.setSearch,
-        ),
-        const SizedBox(height: 14),
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 4),
-          child: Text(
-            brands.isEmpty
-                ? 'Keine Marke gefunden'
-                : '${brands.length} ${brands.length == 1 ? 'Marke' : 'Marken'}',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurfaceVariant,
             ),
           ),
         ),
         if (brands.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Text(
-              'Für diese Auswahl gibt es keine Treffer. Ändere die Geräteart oder den Suchbegriff.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: scheme.onSurfaceVariant),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+              child: Text(
+                'Für diese Auswahl gibt es keine Treffer. Ändere die Geräteart oder den Suchbegriff.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              ),
             ),
           )
         else
-          Card(
-            child: Column(
-              children: <Widget>[
-                for (var i = 0; i < brands.length; i++) ...<Widget>[
-                  if (i > 0) const Divider(indent: 64),
-                  ListTile(
-                    leading: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: scheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        SignalFinderScreen._categoryIcon(state.category),
-                        size: 20,
-                        color: scheme.onSecondaryContainer,
-                      ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+            sliver: SliverList.builder(
+              itemCount: brands.length,
+              itemBuilder: (context, index) {
+                final brand = brands[index];
+                final isFirst = index == 0;
+                final isLast = index == brands.length - 1;
+                return RepaintBoundary(
+                  key: ValueKey<String>('finder-brand-${brand.id}'),
+                  child: Card(
+                    margin: EdgeInsets.only(bottom: isLast ? 0 : 2),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        if (!isFirst) const Divider(height: 1, indent: 64),
+                        ListTile(
+                          leading: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: scheme.secondaryContainer,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              categoryIcon,
+                              size: 20,
+                              color: scheme.onSecondaryContainer,
+                            ),
+                          ),
+                          title: Text(
+                            brand.name,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            brand.deviceCount == 1
+                                ? '1 Gerät'
+                                : '${brand.deviceCount} Geräte',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            Haptics.tap();
+                            controller.selectBrand(brand);
+                          },
+                        ),
+                      ],
                     ),
-                    title: Text(
-                      brands[i].name,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: Text(
-                      brands[i].deviceCount == 1
-                          ? '1 Gerät'
-                          : '${brands[i].deviceCount} Geräte',
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
-                      Haptics.tap();
-                      controller.selectBrand(brands[i]);
-                    },
                   ),
-                ],
-              ],
+                );
+              },
             ),
           ),
       ],
@@ -349,13 +417,31 @@ class _BrandSelectionView extends ConsumerWidget {
 // Test-Fernbedienung
 // ---------------------------------------------------------------------
 
-class _TestRemoteView extends ConsumerWidget {
+class _TestRemoteView extends ConsumerStatefulWidget {
   final CatalogRepository catalog;
 
   const _TestRemoteView({required this.catalog});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_TestRemoteView> createState() => _TestRemoteViewState();
+}
+
+class _TestRemoteViewState extends ConsumerState<_TestRemoteView> {
+  // Cache der Pflicht-Tasten je Gerät: getFinderButtons() läuft nur beim
+  // Gerätewechsel, nicht bei jedem Rebuild (z. B. nach dem Senden).
+  int? _cachedDeviceId;
+  Map<String, CatalogSignal> _cachedButtons = const <String, CatalogSignal>{};
+
+  Map<String, CatalogSignal> _buttonsFor(int deviceId) {
+    if (_cachedDeviceId != deviceId) {
+      _cachedDeviceId = deviceId;
+      _cachedButtons = widget.catalog.getFinderButtons(deviceId);
+    }
+    return _cachedButtons;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(signalFinderProvider);
     final controller = ref.read(signalFinderProvider.notifier);
     final devices = ref.watch(finderDevicesProvider);
@@ -376,7 +462,7 @@ class _TestRemoteView extends ConsumerWidget {
     }
 
     final device = selection.device;
-    final buttons = catalog.getFinderButtons(device.id);
+    final buttons = _buttonsFor(device.id);
     final brandName = state.brandName ?? '';
 
     Future<void> send(String canonical) async {

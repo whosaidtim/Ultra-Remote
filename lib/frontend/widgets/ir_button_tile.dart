@@ -138,6 +138,8 @@ class _IrButtonTileState extends State<IrButtonTile> {
         ),
       ),
     );
-    return widget.compact ? Tooltip(message: widget.label, child: tile) : tile;
+    final result = widget.compact ? Tooltip(message: widget.label, child: tile) : tile;
+    // Einzelne Tasten beim Tippen/Scrollen isoliert neu zeichnen.
+    return RepaintBoundary(child: result);
   }
 }

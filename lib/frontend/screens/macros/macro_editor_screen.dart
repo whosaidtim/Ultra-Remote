@@ -334,8 +334,11 @@ class MacroEditorScreen extends ConsumerWidget {
               onReorderItem: reorder,
               itemBuilder: (context, index) {
                 final step = steps[index];
-                return Card(
+                // RepaintBoundary: Schritte einzeln neu zeichnen; der
+                // Schlüssel bleibt auf dem äußersten Widget (Reorderable).
+                return RepaintBoundary(
                   key: ValueKey<String>('macro-step-${step.id}'),
+                  child: Card(
                   margin: const EdgeInsets.symmetric(vertical: 4),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
@@ -439,6 +442,7 @@ class MacroEditorScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
+                  ),
                 );
               },
             ),
@@ -530,6 +534,7 @@ class _RemoteKeyPickerSheetState extends State<_RemoteKeyPickerSheet> {
                     children: <Widget>[
                       for (final key in remote.keys)
                         ListTile(
+                          key: ValueKey<String>('picker-key-${key.id}'),
                           leading: Icon(IconCatalog.keyIcon(key.iconKey) ?? Icons.touch_app),
                           title: Text(key.label),
                           subtitle: Text(
