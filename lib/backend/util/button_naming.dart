@@ -59,6 +59,16 @@ class ButtonNaming {
     'green': <String>['green', 'f2'],
     'yellow': <String>['yellow', 'f3'],
     'blue': <String>['blue', 'f4'],
+    'color_temp_up': <String>['k+', 'k_plus', 'kelvin+', 'kelvin_up', 'ct_up', 'farbtemperatur+', 'farbtemperatur_erhoehen'],
+    'color_temp_down': <String>['k-', 'k_minus', 'kelvin-', 'kelvin_down', 'ct_down', 'farbtemperatur-'],
+    'warmer': <String>['warmer', 'warm_up', 'wärmer', 'waermer', 'warm'],
+    'cooler': <String>['cooler', 'cold_up', 'kälter', 'kaelter', 'kalt'],
+    'timer': <String>['timer', 'sleep_timer', 'sleeptimer', 'timer_on', 'timer_off'],
+    'clock': <String>['clock', 'uhr', 'uhrzeit', 'time', 'zeit'],
+    'brightness_up': <String>['brightness_up', 'bright_up', 'heller', 'helligkeit+', 'brightness+'],
+    'brightness_down': <String>['brightness_down', 'bright_down', 'dunkler', 'helligkeit-', 'brightness-'],
+    'night_light': <String>['night_light', 'nachtlicht', 'schlaflicht', 'nightlight'],
+    'flashlight': <String>['flashlight', 'taschenlampe', 'torch'],
   };
 
   static const Map<String, ButtonNaming> _canonicalNaming = <String, ButtonNaming>{
@@ -93,6 +103,16 @@ class ButtonNaming {
     'green': ButtonNaming(label: 'Grün', canonical: 'green'),
     'yellow': ButtonNaming(label: 'Gelb', canonical: 'yellow'),
     'blue': ButtonNaming(label: 'Blau', canonical: 'blue'),
+    'color_temp_up': ButtonNaming(label: 'Farbtemperatur wärmer (K+)', iconKey: 'color_temp_warmer', canonical: 'color_temp_up'),
+    'color_temp_down': ButtonNaming(label: 'Farbtemperatur kälter (K−)', iconKey: 'color_temp_colder', canonical: 'color_temp_down'),
+    'warmer': ButtonNaming(label: 'Wärmer', iconKey: 'warmer', canonical: 'warmer'),
+    'cooler': ButtonNaming(label: 'Kälter', iconKey: 'cooler', canonical: 'cooler'),
+    'timer': ButtonNaming(label: 'Timer', iconKey: 'timer', canonical: 'timer'),
+    'clock': ButtonNaming(label: 'Uhr', iconKey: 'clock', canonical: 'clock'),
+    'brightness_up': ButtonNaming(label: 'Heller', iconKey: 'brightness_up', canonical: 'brightness_up'),
+    'brightness_down': ButtonNaming(label: 'Dunkler', iconKey: 'brightness_down', canonical: 'brightness_down'),
+    'night_light': ButtonNaming(label: 'Schlaflicht', iconKey: 'sleep_light', canonical: 'night_light'),
+    'flashlight': ButtonNaming(label: 'Taschenlampe', iconKey: 'flashlight', canonical: 'flashlight'),
   };
 
   static final Map<String, String> _aliasToCanonical = () {

@@ -407,6 +407,19 @@ class IconCatalog {
     IconOption('subtitle_off', Icons.closed_caption_off, 'Untertitel aus'),
     IconOption('play_pause', Icons.play_circle_outline, 'Wiedergabe/Pause'),
     IconOption('quiet', Icons.volume_mute, 'Leise'),
+    // Beleuchtung: Farbtemperatur, Warm-/Kaltweiß und Schlaflicht.
+    IconOption('color_temp_warmer', Icons.wb_sunny, 'Farbtemperatur wärmer (K+)'),
+    IconOption('color_temp_colder', Icons.ac_unit_outlined, 'Farbtemperatur kälter (K−)'),
+    IconOption('warmer', Icons.device_thermostat_outlined, 'Wärmer'),
+    IconOption('cooler', Icons.snowing, 'Kälter'),
+    IconOption('warm_white', Icons.wb_incandescent_outlined, 'Warmweiß'),
+    IconOption('cold_white', Icons.sunny_snowing, 'Kaltweiß'),
+    IconOption('night_light', Icons.nightlight_round_outlined, 'Nachtlicht'),
+    IconOption('sleep_light', Icons.bedtime_outlined, 'Schlaflicht'),
+    IconOption('flashlight', Icons.flashlight_on_outlined, 'Taschenlampe'),
+    IconOption('bulb', Icons.lightbulb_outline, 'Glühbirne'),
+    IconOption('color_tone', Icons.color_lens_outlined, 'Farbton'),
+    IconOption('color_gradient', Icons.gradient_outlined, 'Farbverlauf'),
   ];
 
   static const List<IconOption> macroIcons = <IconOption>[
