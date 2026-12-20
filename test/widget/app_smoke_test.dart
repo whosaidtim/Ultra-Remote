@@ -143,10 +143,12 @@ void main() {
       expect(find.textContaining('Kein IR-Blaster gefunden'), findsOneWidget);
       expect(find.textContaining('Demo'), findsNothing);
       expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('Start')), findsOneWidget);
-      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('Makros')), findsOneWidget);
+      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('Makros')), findsNothing);
       expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('Finder')), findsOneWidget);
       expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('TV-Killer')), findsOneWidget);
       expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('Einstellungen')), findsOneWidget);
+      expect(find.byTooltip('Makros'), findsOneWidget);
+      expect(find.byTooltip('Import & Export'), findsNothing);
     });
   });
 
@@ -235,7 +237,8 @@ void main() {
 
   testWidgets('Makro anlegen und manuellen Schritt hinzufügen', (tester) async {
     await runAppTest(tester, (harness) async {
-      await tapTab(tester, 'Makros');
+      await tester.tap(find.byTooltip('Makros'));
+      await tester.pumpAndSettle();
       expect(find.text('Noch keine Makros'), findsOneWidget);
 
       await tapVisible(tester, find.widgetWithText(FloatingActionButton, 'Neues Makro'));

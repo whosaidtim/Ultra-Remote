@@ -11,16 +11,18 @@ Diese Datei beschreibt alles Wichtige rund um **Ultra Remote** für KI-Agenten u
 - **Repository:** `https://github.com/whosaidtim/Ultra-Remote` (privat, Branch `main`)
 - **Lizenz:** GPL-3.0 (`LICENSE`). Übernahmen aus `iodn/android-ir-blaster` und `42sk/tvkill` (beide GPL-3.0) sind erlaubt; Flipper-IRDB ist CC0-1.0.
 - **Sprache:** Deutsch ist verbindlich – UI-Texte, Dokumentation, Code-Kommentare und Commit-Messages immer auf Deutsch mit echten Umlauten (ä, ö, ü, ß), niemals `ae`/`oe`/`ue`/`ss` als Ersatz. Bezeichner im Code (Klassen, Methoden, Variablen) bleiben englisch, wie in Dart/Flutter üblich.
-- **Navigation & Theme:** 5 Tabs (Start, Makros, Finder, TV-Killer, Einstellungen) über `go_router` (`StatefulShellRoute.indexedStack`), Material 3 / Material You mit Dynamic Colors und AMOLED-Dunkelmodus.
+- **Navigation & Theme:** 4 Tabs (Start, Finder, TV-Killer, Einstellungen) über `go_router` (`StatefulShellRoute.indexedStack`); Makros wird über den Button oben rechts auf dem Startbildschirm geöffnet (Push auf `/macros` über den Root-Navigator). Material 3 / Material You mit Dynamic Colors und AMOLED-Dunkelmodus.
 
 ## 2. Arbeitsregeln
 
-1. Jeder Arbeitsschritt wird einzeln, sauber und auf Deutsch (mit Umlauten) committet und gepusht (`git push`).
+1. Jeder Arbeitsschritt wird einzeln, sauber und auf Deutsch (mit Umlauten) lokal committet. Gepusht (`git push`) wird ausschließlich auf ausdrückliche Anweisung des Nutzers – niemals automatisch.
 2. Bei unklaren Anforderungen oder architektonischen Fragen wird nachgefragt, statt zu raten.
 3. `agents.md` wird bei strukturellen Änderungen laufend aktualisiert.
 4. Vor jedem Commit: `flutter analyze` und `flutter test` grün.
 5. Keine Geheimnisse oder großen temporären Dateien ins Repository aufnehmen (Flipper-IRDB selbst wird nicht eingecheckt, nur die erzeugte Katalogdatenbank; `tool/bin/sqlite3.dll` ist lokal und ignoriert).
 6. Commit-Messages mit Umlauten sicher über eine UTF-8-Datei und `git commit -F <datei>` übergeben (Windows-PowerShell-Kodierung).
+7. Die App niemals eigenständig beenden, bauen, installieren oder starten (kein `flutter build`, kein `adb install/start/force-stop`); Restart und Hot Reload macht der Nutzer selbst in der IDE. `flutter analyze` und `flutter test` sind erlaubt.
+8. Wo sinnvoll, Arbeit an Subagents delegieren (mehrere parallel, klar getrennte Dateien/Aufgaben), statt alles selbst nacheinander zu machen.
 
 ## 3. Technologie-Entscheidungen
 
@@ -84,7 +86,7 @@ Das Flutter-Projekt liegt im Repository-Root. Die fachliche Trennung erfolgt üb
 │       ├── providers/            app_ (Infrastruktur, Settings, IrSendService),
 │       │                         home_, remote_, macro_, finder_, tv_killer_providers
 │       ├── screens/
-│       │   ├── shell/            app_shell.dart – NavigationBar + Empfang eingehender .ultraremote-Dateien
+│       │   ├── shell/            app_shell.dart – NavigationBar (4 Tabs) + Empfang eingehender .ultraremote-Dateien
 │       │   ├── home/             home_screen.dart – Favoriten, Fernbedienungen, Räume, Sortierung
 │       │   ├── room/             room_screen.dart – Raum mit eigener Sortierung
 │       │   ├── remote/           remote_screen.dart (Tastenraster), remote_editor_screen.dart
@@ -212,7 +214,7 @@ $env:JAVA_HOME = "C:\Users\whosaidtim\jdk21"
 - [x] Gerätekatalog aus Flipper-IRDB (`tool/build_catalog.dart`, `assets/catalog/flipper_irdb.db`, `CatalogRepository`, `CatalogLoader`)
 - [x] Makro-Engine, TV-Killer-Daten/-Katalog/-Runner, AppSettings + SettingsRepository
 - [x] Natives Android: IR-Blaster-Kanal, Datei-Intent-Kanal, Manifest-Filter, FileProvider
-- [x] Theme, Dynamic Colors, Router, App-Shell (5 Tabs) inkl. Empfang eingehender `.ultraremote`-Dateien
+- [x] Theme, Dynamic Colors, Router, App-Shell (4 Tabs) inkl. Makros-Button oben rechts auf dem Startbildschirm und Empfang eingehender `.ultraremote`-Dateien
 - [x] Startbildschirm, Räume, Favoriten, Sortierung (A–Z, Z–A, Drag & Drop, persistent)
 - [x] Fernbedienungs-Ansicht & Editor, Signal-Editor mit Validierung und „Signal testen“
 - [x] Makros (Übersicht, Editor, Ausführung mit Fortschritt/Stopp)

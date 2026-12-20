@@ -19,7 +19,7 @@ import '../screens/tv_killer/tv_killer_screen.dart';
 final GlobalKey<NavigatorState> rootNavigatorKey =
     GlobalKey<NavigatorState>(debugLabel: 'root');
 
-/// Router der App: fünf Tabs in einer Shell plus Vollbild-Unterseiten.
+/// Router der App: vier Tabs in einer Shell plus Vollbild-Unterseiten.
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     navigatorKey: rootNavigatorKey,
@@ -34,14 +34,6 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/',
                 builder: (context, state) => const HomeScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: <RouteBase>[
-              GoRoute(
-                path: '/macros',
-                builder: (context, state) => const MacrosScreen(),
               ),
             ],
           ),
@@ -70,6 +62,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: '/macros',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const MacrosScreen(),
       ),
       GoRoute(
         path: '/room/:roomId',

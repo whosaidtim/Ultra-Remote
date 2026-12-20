@@ -7,11 +7,12 @@ import '../../dialogs/import_dialog.dart';
 import '../../providers/app_providers.dart';
 import '../../utils/haptics.dart';
 
-/// Rahmen der App mit der unteren Navigationsleiste (5 Hauptbereiche).
+/// Rahmen der App mit der unteren Navigationsleiste (4 Hauptbereiche).
 ///
-/// Kümmert sich außerdem um eingehende `.ultraremote`-Dateien: Beim Start und
-/// bei neuen Intents (Datei angetippt oder geteilt) wird die Importvorschau
-/// angezeigt.
+/// Makros ist kein eigener Tab mehr und wird über den Startbildschirm als
+/// Root-Route geöffnet. Kümmert sich außerdem um eingehende
+/// `.ultraremote`-Dateien: Beim Start und bei neuen Intents (Datei angetippt
+/// oder geteilt) wird die Importvorschau angezeigt.
 class AppShell extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
@@ -27,11 +28,6 @@ class _AppShellState extends ConsumerState<AppShell> {
       icon: Icon(Icons.home_outlined),
       selectedIcon: Icon(Icons.home),
       label: 'Start',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.playlist_play_outlined),
-      selectedIcon: Icon(Icons.playlist_play),
-      label: 'Makros',
     ),
     NavigationDestination(
       icon: Icon(Icons.sensors_outlined),
