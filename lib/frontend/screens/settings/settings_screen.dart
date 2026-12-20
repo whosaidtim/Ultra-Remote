@@ -328,9 +328,15 @@ class _FlipperDatabaseTileState extends ConsumerState<_FlipperDatabaseTile> {
                     '(${formatCount(deviceCount)} Geräte).',
           );
         case CatalogUpdateStatus.upToDate:
+          final builtAt = DateTime.tryParse(
+            repository.getStats().builtAt,
+          );
           showAppSnackBar(
             context,
-            'Gerätedatenbank ist bereits aktuell (Version ${outcome.version}).',
+            builtAt == null
+                ? 'Gerätedatenbank ist bereits aktuell (Version ${outcome.version}).'
+                : 'Gerätedatenbank ist bereits aktuell '
+                      '(Stand vom ${_formatDate(builtAt)}).',
           );
       }
     } on CatalogUpdateException catch (error) {
