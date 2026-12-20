@@ -81,12 +81,20 @@ class CatalogUpdateService {
   /// (wird durch die Commit-Kennung ersetzt; überschreibbar für Tests).
   final String archiveUrlTemplate;
 
+  /// Optionaler Ersatz für den Isolate-Start; nur für Tests, um einen
+  /// fehlschlagenden Isolate-Aufbau und damit den Fallback im
+  /// Haupt-Isolate zu erzwingen. `null` startet das echte Isolate
+  /// ([_runCatalogIsolate]).
+  final Future<Map<String, Object?>> Function(Map<String, Object?> args)?
+  isolateStarter;
+
   CatalogUpdateService(
     this.supportDirectory, {
     this.commitsUrl =
         'https://api.github.com/repos/Lucaslhm/Flipper-IRDB/commits/main',
     this.archiveUrlTemplate =
         'https://github.com/Lucaslhm/Flipper-IRDB/archive/{sha}.zip',
+    this.isolateStarter,
   });
 
   /// Lädt das Upstream-Archiv herunter und baut daraus die
@@ -102,10 +110,14 @@ class CatalogUpdateService {
   ///
   /// Der Download läuft im Haupt-Isolate; der eigentliche Neuaufbau
   /// (Zip dekodieren, `.ir`-Dateien parsen/konvertieren, SQLite
-  /// schreiben) läuft komplett in einem eigenen Isolate, damit die
-  /// Oberfläche nicht einfriert. Fortschrittsmeldungen des Isolates
-  /// kommen über einen [SendPort] zurück und werden an [onProgress]
-  /// weitergereicht.
+  /// schreiben) läuft normalerweise komplett in einem eigenen
+  /// Isolate, damit die Oberfläche nicht einfriert.
+  /// Fortschrittsmeldungen des Isolates kommen über einen [SendPort]
+  /// zurück und werden an [onProgress] weitergereicht. Scheitert das
+  /// Isolate (z. B. kein Child-Isolate auf dem Gerät möglich), wird
+  /// derselbe Aufbau als Fallback im Haupt-Isolate wiederholt – dort
+  /// in Tranchen mit Event-Loop-Yield, damit auch er die Oberfläche
+  /// nicht einfriert (siehe [_buildInIsolateWithFallback]).
   Future<({String sha, File file})> downloadAndBuildUpstream({
     String? sha,
     void Function(String stage)? onProgress,
@@ -132,7 +144,7 @@ class CatalogUpdateService {
       // build_catalog.dart): Zip dekodieren, `.ir`-Dateien
       // parsen/konvertieren und SQLite schreiben – komplett außerhalb
       // des Haupt-Isolates, Fortschritt über SendPort.
-      await _buildInIsolate(
+      await _buildInIsolateWithFallback(
         zipFile: tempZipFile,
         dbFile: tempDbFile,
         commitSha: commitSha,
@@ -154,8 +166,9 @@ class CatalogUpdateService {
     }
   }
 
-  /// Baut die Katalogdatenbank aus der heruntergeladenen
-  /// [zipFile] in einem eigenen Isolate in [dbFile] auf.
+  /// Baut die Katalogdatenbank aus der heruntergeladenen [zipFile] in
+  /// [dbFile] auf – normalerweise in einem eigenen Isolate, bei einem
+  /// Isolate-Fehler als Fallback im Haupt-Isolate.
   ///
   /// Dem Isolate werden nur transferierbare Werte übergeben
   /// (Dateipfade, Commit-SHA und der [SendPort] für Fortschritt);
@@ -164,10 +177,17 @@ class CatalogUpdateService {
   /// die SQLite-Datenbank komplett eigenständig. Deren
   /// Stufenmeldungen werden hier an [onProgress] weitergereicht.
   ///
-  /// Fehler aus dem Isolate werden als [CatalogUpdateException] mit
-  /// deutscher Meldung gemeldet – ein roher Isolate-Fehler gelangt
-  /// nie zum Aufrufer.
-  Future<void> _buildInIsolate({
+  /// Gelingt der Isolate-Aufbau nicht (Isolate-Start schlägt fehl –
+  /// z. B. wenn auf dem Gerät kein Child-Isolate gestartet werden
+  /// kann oder die native SQLite-Bibliothek dort nicht lädt – oder
+  /// das Isolate meldet `ok: false` zurück), wird dieselbe Routine
+  /// stattdessen im Haupt-Isolate ausgeführt ([_buildInMainIsolate]);
+  /// deren Verarbeitung gibt zwischen Tranchen an die Event-Loop
+  /// zurück, damit auch der Fallback die Oberfläche nicht einfriert.
+  /// Scheitern beide Wege, enthält die [CatalogUpdateException] die
+  /// gekürzten Fehlerdetails beider Versuche, statt die Ursache zu
+  /// anonymisieren.
+  Future<void> _buildInIsolateWithFallback({
     required File zipFile,
     required File dbFile,
     required String commitSha,
@@ -196,26 +216,19 @@ class CatalogUpdateService {
       if (progressPort != null) 'progressPort': progressPort.sendPort,
     };
 
+    String? isolateDetail;
     try {
-      final result = await Isolate.run(() => _buildCatalogIsolateEntry(args));
-      if (result['ok'] != true) {
-        final message = result['message'];
-        stderr.writeln(
-          'Katalog-Aufbau im Isolate fehlgeschlagen: '
-          '${result['detail'] ?? message}',
-        );
-        throw CatalogUpdateException(
-          message is String && message.isNotEmpty
-              ? message
-              : 'Die heruntergeladene Datenbank ist ungültig.',
-        );
-      }
-    } on CatalogUpdateException {
-      rethrow;
+      final starter = isolateStarter ?? _runCatalogIsolate;
+      final result = await starter(args);
+      if (result['ok'] == true) return;
+      isolateDetail = _isolateDetail(result);
+      stderr.writeln(
+        'Katalog-Aufbau im Isolate fehlgeschlagen: $isolateDetail',
+      );
     } catch (error) {
-      stderr.writeln('Katalog-Aufbau im Isolate fehlgeschlagen: $error');
-      throw const CatalogUpdateException(
-        'Die heruntergeladene Datenbank ist ungültig.',
+      isolateDetail = _shortenDetail(error.toString());
+      stderr.writeln(
+        'Katalog-Aufbau im Isolate fehlgeschlagen: $isolateDetail',
       );
     } finally {
       // Kurz auf ausstehende Fortschrittsmeldungen warten, damit die
@@ -224,6 +237,117 @@ class CatalogUpdateService {
       await subscription?.cancel();
       progressPort?.close();
     }
+
+    // Fallback: gleiches Zip, gleiche Routine – jetzt im
+    // Haupt-Isolate. Die Verarbeitung yieldet tranchenweise (siehe
+    // _buildCatalogDatabase), die Oberfläche bleibt also auch hier
+    // bedienbar/fortschrittsfähig.
+    final detail = isolateDetail;
+    stderr.writeln(
+      'Katalog-Aufbau: Fallback im Haupt-Isolate '
+      '(Isolate-Ursache: $detail)',
+    );
+    onProgress?.call('Wird aufgebaut …');
+    try {
+      await _buildInMainIsolate(
+        zipFile: zipFile,
+        dbFile: dbFile,
+        commitSha: commitSha,
+        onProgress: onProgress,
+      );
+    } catch (error) {
+      final message = _invalidMessageWithDetails(detail, error);
+      stderr.writeln(
+        'Katalog-Aufbau im Haupt-Isolate ebenfalls fehlgeschlagen: '
+        '$message',
+      );
+      throw CatalogUpdateException(message);
+    }
+  }
+
+  /// Startet den Neuaufbau in einem eigenen Isolate.
+  static Future<Map<String, Object?>> _runCatalogIsolate(
+    Map<String, Object?> args,
+  ) => Isolate.run(() => _buildCatalogIsolateEntry(args));
+
+  /// Baut die Katalogdatenbank im Haupt-Isolate aus der bereits
+  /// heruntergeladenen [zipFile] auf (Fallback-Pfad).
+  ///
+  /// Zip-Dekodierung und Eintragssammlung laufen kurz synchron (das
+  /// `archive`-Paket kennt kein Async-Decode); die eigentliche
+  /// Verarbeitung – Parsen/Konvertieren aller `.ir`-Dateien und
+  /// SQLite-Schreiben – läuft über dieselbe async Routine wie im
+  /// Isolate und gibt zwischen Tranchen per
+  /// `Future.delayed(Duration.zero)` an die Event-Loop zurück.
+  Future<void> _buildInMainIsolate({
+    required File zipFile,
+    required File dbFile,
+    required String commitSha,
+    void Function(String stage)? onProgress,
+  }) async {
+    onProgress?.call('Wird entpackt …');
+    final archive = _decodeZip(zipFile);
+    await _buildCatalogDatabase(
+      tempDbFile: dbFile,
+      archive: archive,
+      commitSha: commitSha,
+      onProgress: onProgress,
+    );
+  }
+
+  /// Fehlerdetail aus einer Isolate-Ergebnis-Karte: bevorzugt das
+  /// `detail`-Feld, sonst die `message`, sonst ein Platzhalter –
+  /// jeweils gekürzt, damit die Meldung handlich bleibt.
+  static String _isolateDetail(Map<String, Object?> result) {
+    final detail = result['detail'];
+    if (detail is String && detail.trim().isNotEmpty) {
+      return _shortenDetail(detail);
+    }
+    final message = result['message'];
+    if (message is String && message.trim().isNotEmpty) {
+      return _shortenDetail(message);
+    }
+    return 'Isolate lieferte kein verwertbares Ergebnis.';
+  }
+
+  /// Baut die Nutzermeldung für einen doppelt gescheiterten Aufbau:
+  /// Basis ist die Meldung des Haupt-Isolate-Versuchs (bei einer
+  /// [CatalogUpdateException] deren Meldung, sonst der allgemeine
+  /// Satz „Die heruntergeladene Datenbank ist ungültig.“); die
+  /// gekürzten Details beider Versuche werden – soweit nicht schon
+  /// in der Basis enthalten – als `(Isolate: …; Haupt-Isolate: …)`
+  /// angehängt.
+  static String _invalidMessageWithDetails(
+    String isolateDetail,
+    Object fallbackError,
+  ) {
+    final base = fallbackError is CatalogUpdateException
+        ? fallbackError.message
+        : 'Die heruntergeladene Datenbank ist ungültig.';
+    final parts = <String>[];
+
+    void addPart(String label, String detail) {
+      if (detail.isEmpty || detail == base || base.contains(detail)) return;
+      if (parts.any((part) => part.contains(detail))) return;
+      parts.add('$label: $detail');
+    }
+
+    addPart('Isolate', isolateDetail);
+    addPart('Haupt-Isolate', _shortenDetail(fallbackError.toString()));
+    if (parts.isEmpty) return base;
+    return '$base (${parts.join('; ')})';
+  }
+
+  /// Kürzt eine Fehlerbeschreibung für Anzeige und Log: Whitespace
+  /// wird zu Leerzeichen geglättet, lange Texte auf 180 Zeichen
+  /// begrenzt (mit „…“ am Ende).
+  static String _shortenDetail(String detail) {
+    var text = detail.replaceAll(RegExp(r'\s+'), ' ').trim();
+    const maxLength = 180;
+    if (text.length > maxLength) {
+      text = '${text.substring(0, maxLength)}…';
+    }
+    return text;
   }
 
   /// Kopiert eine fertig gebaute Datenbankdatei [builtFile] an die
@@ -546,12 +670,22 @@ class CatalogUpdateService {
   /// zum Ende – deutsche Stufen-Texte mit echten Zählerständen
   /// („Verarbeite Signale … 1.234/8.901 Dateien“); im Isolate werden
   /// sie über den SendPort an das Haupt-Isolate weitergereicht.
-  static CatalogStats _buildCatalogDatabase({
+  ///
+  /// Diese eine Routine läuft in beiden Kontexten: im Child-Isolate
+  /// (Normalpfad) und – bei einem Isolate-Fehler – im Haupt-Isolate
+  /// (Fallback). Deshalb ist sie async und verarbeitet die Einträge
+  /// in Tranchen: Alle 100 Dateien meldet sie Fortschritt und gibt
+  /// per `Future.delayed(Duration.zero)` an die Event-Loop zurück.
+  /// Im Isolate ist dieses Yielden unschädlich (die Event-Loop des
+  /// Child-Isolates ist ohnehin frei), im Haupt-Isolate hält es die
+  /// Oberfläche flüssig – eine einzige Codebasis statt einer
+  /// synchronen und einer async Variante.
+  static Future<CatalogStats> _buildCatalogDatabase({
     required File tempDbFile,
     required Archive archive,
     required String commitSha,
     void Function(String stage)? onProgress,
-  }) {
+  }) async {
     // .ir-Einträge sammeln: Endung `.ir` (Groß-/Kleinschreibung egal),
     // keine `_Converted_`- oder `.git`-Segmente – wie build_catalog.dart.
     final entries = <_IrArchiveEntry>[];
@@ -624,6 +758,10 @@ class CatalogUpdateService {
               '${_formatGermanCount(entryIndex)}/'
               '${_formatGermanCount(totalFiles)} Dateien',
             );
+            // Tranche beendet: an die Event-Loop zurückgeben, damit
+            // die Oberfläche (besonders im Haupt-Isolate-Fallback)
+            // Fortschritt zeichnen und Eingaben verarbeiten kann.
+            await Future<void>.delayed(Duration.zero);
           }
           final entry = entries[entryIndex];
           final parts = entry.segments;
@@ -790,10 +928,14 @@ class CatalogUpdateService {
 /// frei.
 ///
 /// Rückgabe ist eine übertragbare Ergebnis-Karte: `{'ok': true}` bei
-/// Erfolg oder `{'ok': false, 'message': …}` mit deutscher Meldung
-/// bei einem Fehler. So gelangt kein roher Isolate-Fehler nach außen;
-/// der Aufrufer macht daraus eine [CatalogUpdateException].
-Map<String, Object?> _buildCatalogIsolateEntry(Map<String, Object?> args) {
+/// Erfolg oder `{'ok': false, 'message': …, 'detail': …}` mit
+/// deutscher Meldung und gekürzter Fehlerursache bei einem Fehler.
+/// Der Aufrufer protokolliert die Ursache und versucht den Aufbau im
+/// Haupt-Isolate erneut; erst wenn auch das scheitert, wird daraus
+/// eine [CatalogUpdateException] mit beiden Details.
+Future<Map<String, Object?>> _buildCatalogIsolateEntry(
+  Map<String, Object?> args,
+) async {
   final zipPath = args['zipPath'] as String;
   final outDbPath = args['outDbPath'] as String;
   final commitSha = args['commitSha'] as String;
@@ -806,7 +948,7 @@ Map<String, Object?> _buildCatalogIsolateEntry(Map<String, Object?> args) {
   try {
     progress('Wird entpackt …');
     final archive = CatalogUpdateService._decodeZip(File(zipPath));
-    CatalogUpdateService._buildCatalogDatabase(
+    await CatalogUpdateService._buildCatalogDatabase(
       tempDbFile: File(outDbPath),
       archive: archive,
       commitSha: commitSha,
@@ -820,12 +962,11 @@ Map<String, Object?> _buildCatalogIsolateEntry(Map<String, Object?> args) {
       'detail': error.message,
     };
   } catch (error) {
-    final detail = error.toString();
+    final detail = CatalogUpdateService._shortenDetail(error.toString());
+    stderr.writeln('Katalog-Aufbau im Isolate fehlgeschlagen: $detail');
     return <String, Object?>{
       'ok': false,
-      'message':
-          'Die heruntergeladene Datenbank ist ungültig. '
-          '(${detail.length > 160 ? '${detail.substring(0, 160)}…' : detail})',
+      'message': 'Die heruntergeladene Datenbank ist ungültig. ($detail)',
       'detail': detail,
     };
   }

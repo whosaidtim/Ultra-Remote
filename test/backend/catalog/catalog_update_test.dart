@@ -105,12 +105,19 @@ void main() {
   }
 
   /// Update-Dienst gegen den lokalen Test-Server unter [basisUrl].
-  CatalogUpdateService updateService(Directory dir, String basisUrl) =>
-      CatalogUpdateService(
-        dir,
-        commitsUrl: '$basisUrl/commits/main',
-        archiveUrlTemplate: '$basisUrl/archive/{sha}.zip',
-      );
+  /// [isolateStarter] wird nur für die Fallback-Tests gesetzt, um
+  /// einen fehlschlagenden Isolate-Start zu erzwingen.
+  CatalogUpdateService updateService(
+    Directory dir,
+    String basisUrl, {
+    Future<Map<String, Object?>> Function(Map<String, Object?> args)?
+    isolateStarter,
+  }) => CatalogUpdateService(
+    dir,
+    commitsUrl: '$basisUrl/commits/main',
+    archiveUrlTemplate: '$basisUrl/archive/{sha}.zip',
+    isolateStarter: isolateStarter,
+  );
 
   test('CatalogLoader wirft ohne eingerichtete Datenbank', () async {
     final tempDir = await Directory.systemTemp.createTemp(
@@ -449,6 +456,122 @@ command: 08 00 00 00
       await Future<void>.delayed(const Duration(milliseconds: 50));
     },
   );
+
+  test('CatalogUpdateService baut im Haupt-Isolate neu auf, wenn das '
+      'Isolate scheitert', () async {
+    final tempDir = await Directory.systemTemp.createTemp(
+      'ultra_remote_update_test',
+    );
+    addTearDown(() async {
+      if (await tempDir.exists()) await tempDir.delete(recursive: true);
+    });
+
+    const wurzel = 'Flipper-IRDB-$neuerSha';
+    final zip = zipBytes(<String, String>{
+      '$wurzel/TVs/Samsung/samsung_tv.ir': '''
+Filetype: IR signals file
+Version: 1
+#
+name: Power
+type: parsed
+protocol: NEC
+address: 04 00 00 00
+command: 08 00 00 00
+''',
+    });
+    final (server, basis) = await startUpstreamServer(sha: neuerSha, zip: zip);
+
+    // Isolate-Start erzwingen, der scheitert (wie auf dem Gerät, wo
+    // kein Child-Isolate bzw. die native SQLite-Bibliothek fehlt).
+    Future<Map<String, Object?>> kaputterStarter(
+      Map<String, Object?> args,
+    ) async => throw StateError('Test-Isolate startet nicht (erzwungen)');
+
+    final stufen = <String>[];
+    final repo = await updateService(
+      tempDir,
+      basis,
+      isolateStarter: kaputterStarter,
+    ).downloadAndInstall(onProgress: stufen.add);
+
+    // Fallback-Stufe und Fortschritt aus dem Haupt-Isolate-Aufbau.
+    expect(stufen, contains('Wird aufgebaut …'));
+    expect(stufen, contains('Wird entpackt …'));
+    expect(stufen, contains('Verarbeite Signale … 0/1 Dateien'));
+    expect(stufen, contains('Verarbeite Signale … 1/1 Dateien'));
+    expect(repo.getStats().sourceCommit, neuerSha);
+    expect(repo.getStats().signalCount, 1);
+    expect(CatalogLoader.databaseFileIn(tempDir).existsSync(), isTrue);
+    expect(
+      File(p.join(tempDir.path, 'catalog', 'update_tmp.zip')).existsSync(),
+      isFalse,
+      reason: 'Temp-Zip muss aufgeräumt sein',
+    );
+    expect(
+      File(p.join(tempDir.path, 'catalog', 'update_tmp.db')).existsSync(),
+      isFalse,
+      reason: 'Temp-Datenbank muss aufgeräumt sein',
+    );
+
+    repo.dispose();
+    await server.close(force: true);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  });
+
+  test('CatalogUpdateService nennt beide Ursachen, wenn Isolate und '
+      'Fallback scheitern', () async {
+    final tempDir = await Directory.systemTemp.createTemp(
+      'ultra_remote_update_test',
+    );
+    addTearDown(() async {
+      if (await tempDir.exists()) await tempDir.delete(recursive: true);
+    });
+
+    // Ungültiges Zip: Auch der Haupt-Isolate-Fallback scheitert.
+    final (server, basis) = await startUpstreamServer(
+      sha: neuerSha,
+      zip: utf8.encode('das ist kein Zip-Archiv'),
+    );
+
+    Future<Map<String, Object?>> kaputterStarter(
+      Map<String, Object?> args,
+    ) async => throw StateError('Test-Isolate startet nicht (erzwungen)');
+
+    final repo = await ausgangsRepository(tempDir, alterSha);
+    await expectLater(
+      updateService(
+        tempDir,
+        basis,
+        isolateStarter: kaputterStarter,
+      ).checkAndUpdate(repo),
+      throwsA(
+        isA<CatalogUpdateException>().having(
+          (e) => e.message,
+          'message',
+          allOf(
+            startsWith('Die heruntergeladene Datenbank ist ungültig.'),
+            contains('Test-Isolate startet nicht (erzwungen)'),
+          ),
+        ),
+      ),
+    );
+    expect(repo.getStats().sourceCommit, alterSha);
+    expect(CatalogLoader.databaseFileIn(tempDir).existsSync(), isFalse);
+    expect(
+      File(p.join(tempDir.path, 'catalog', 'update_tmp.zip')).existsSync(),
+      isFalse,
+      reason: 'Temp-Zip muss aufgeräumt sein',
+    );
+    expect(
+      File(p.join(tempDir.path, 'catalog', 'update_tmp.db')).existsSync(),
+      isFalse,
+      reason: 'Temp-Datenbank muss aufgeräumt sein',
+    );
+
+    repo.dispose();
+    await server.close(force: true);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  });
 
   test('CatalogUpdateService lehnt ein ungültiges Zip ab', () async {
     final tempDir = await Directory.systemTemp.createTemp(
