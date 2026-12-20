@@ -24,6 +24,13 @@ class IrButtonTile extends StatefulWidget {
   /// `false` blendet die Taste aus (deaktiviert, z. B. wenn das Signal fehlt).
   final bool enabled;
 
+  /// Ob die Bezeichnung sichtbar gezeigt wird. `false` zeigt nur das Symbol
+  /// (kein Label-Text) – unabhängig von der Zellgröße; eine Taste ohne Symbol
+  /// bleibt dann leer. Die Semantics-Bezeichnung bleibt davon unberührt und
+  /// nennt immer den Label-Text (Barrierefreiheit). Standard `true` = wie
+  /// bisher Symbol + Bezeichnung (kleine Zellen nur Symbol).
+  final bool showLabel;
+
   /// Eigene Hintergrundfarbe als ARGB-Wert (z. B. aus dem WYSIWYG-Editor);
   /// `null` = Standardfarbe (bzw. Akzentfarbe für die Power-Taste). Eine
   /// gesetzte Farbe schlägt die Akzentdarstellung.
@@ -31,7 +38,11 @@ class IrButtonTile extends StatefulWidget {
 
   /// Form der Taste als String-Schlüssel (Backend-API `buttonShape`):
   /// `'rounded'` (Standard), `'rect'`, `'pill'`, `'circle'`, `'semi'`,
-  /// `'triangle'`, `'diamond'` oder `'wedge'`. Unbekannte Werte fallen auf
+  /// `'triangle'`, `'diamond'` oder `'wedge'`. Für Steuerkreuz-Segmente, die
+  /// zur Mitte zeigen, gibt es zusätzlich die orientierten Dreiecke
+  /// `'tri_up'` (Spitze oben), `'tri_down'` (Spitze unten), `'tri_left'`
+  /// (Spitze links) und `'tri_right'` (Spitze rechts); `'triangle'` bleibt
+  /// als Alias für `'tri_up'` bestehen. Unbekannte Werte fallen auf
   /// `'rounded'` zurück.
   final String buttonShape;
 
@@ -44,6 +55,7 @@ class IrButtonTile extends StatefulWidget {
     this.accent = false,
     this.compact = false,
     this.enabled = true,
+    this.showLabel = true,
     this.colorValue,
     this.buttonShape = 'rounded',
   });
@@ -100,6 +112,10 @@ class _IrButtonTileState extends State<IrButtonTile> {
       'circle' => const CircleBorder(),
       'semi' ||
       'triangle' ||
+      'tri_up' ||
+      'tri_down' ||
+      'tri_left' ||
+      'tri_right' ||
       'diamond' ||
       'wedge' => _IrButtonShapeBorder(shape),
       _ => RoundedRectangleBorder(
@@ -111,7 +127,7 @@ class _IrButtonTileState extends State<IrButtonTile> {
     // Silhouette bleibt.
     final double compactDy = switch (shape) {
       'wedge' => -12,
-      'triangle' => 6,
+      'triangle' || 'tri_up' => 6,
       _ => 0,
     };
 
@@ -180,7 +196,21 @@ class _IrButtonTileState extends State<IrButtonTile> {
                               ? foreground
                               : foreground.withValues(alpha: 0.4);
                           final Widget content;
-                          if (icon != null && onlyIcon) {
+                          if (!widget.showLabel) {
+                            // Bezeichnung ausgeblendet: nur das Symbol zeigen
+                            // (unabhängig von der Zellgröße); ohne Symbol
+                            // bleibt die Taste leer. Das Label steht weiterhin
+                            // in der Semantics oben (Barrierefreiheit).
+                            content = icon != null
+                                ? Icon(
+                                    icon,
+                                    size: iconSize,
+                                    color: widget.enabled
+                                        ? iconColor
+                                        : foreground.withValues(alpha: 0.35),
+                                  )
+                                : const SizedBox.shrink();
+                          } else if (icon != null && onlyIcon) {
                             content = Icon(
                               icon,
                               size: iconSize,
@@ -244,14 +274,29 @@ class _IrButtonTileState extends State<IrButtonTile> {
                             );
                           }
                           // Inhalt in den sicheren Innenbereich der Form
-                          // rücken: beim Dreieck nach unten zum Schwerpunkt,
+                          // rücken: bei den Dreieck-Segmenten zur Basis hin
+                          // (tri_up/'triangle' nach unten, tri_down nach
+                          // oben, tri_left nach rechts, tri_right nach
+                          // links – jeweils zum Schwerpunkt der Fläche),
                           // beim Sektor nach oben zur Ring-/Sektorfläche
-                          // (die Mitte ist Spitze bzw. Loch), bei Raute,
-                          // Halbkreis und Kreis die Breite begrenzen, damit
-                          // nichts über die Silhouette hinausragt.
+                          // (die Mitte ist Spitze bzw. Loch). Bei Raute,
+                          // Halbkreis und Kreis nur die Breite begrenzen,
+                          // damit nichts über die Silhouette hinausragt.
                           final Widget shiftedContent = switch (shape) {
-                            'triangle' => Transform.translate(
+                            'triangle' || 'tri_up' => Transform.translate(
                               offset: Offset(0, constraints.maxHeight * 0.10),
+                              child: content,
+                            ),
+                            'tri_down' => Transform.translate(
+                              offset: Offset(0, -constraints.maxHeight * 0.10),
+                              child: content,
+                            ),
+                            'tri_left' => Transform.translate(
+                              offset: Offset(constraints.maxWidth * 0.12, 0),
+                              child: content,
+                            ),
+                            'tri_right' => Transform.translate(
+                              offset: Offset(-constraints.maxWidth * 0.12, 0),
                               child: content,
                             ),
                             'wedge' => Transform.translate(
@@ -261,7 +306,11 @@ class _IrButtonTileState extends State<IrButtonTile> {
                             _ => content,
                           };
                           final double? widthFactor = switch (shape) {
-                            'triangle' || 'wedge' => 0.62,
+                            'triangle' ||
+                            'tri_up' ||
+                            'tri_down' ||
+                            'wedge' => 0.62,
+                            'tri_left' || 'tri_right' => 0.58,
                             'diamond' => 0.60,
                             'semi' => 0.84,
                             'circle' => 0.72,
@@ -291,7 +340,8 @@ class _IrButtonTileState extends State<IrButtonTile> {
   }
 }
 
-/// ShapeBorder für die Sonderformen einer Taste (`semi`, `triangle`,
+/// ShapeBorder für die Sonderformen einer Taste (`semi`, die Dreieck-
+/// Segmente `triangle`/`tri_up`/`tri_down`/`tri_left`/`tri_right`,
 /// `diamond`, `wedge`).
 ///
 /// Die Border trägt keine Linienkontur (`BorderSide` gibt es hier nicht);
@@ -303,7 +353,8 @@ class _IrButtonTileState extends State<IrButtonTile> {
 class _IrButtonShapeBorder extends ShapeBorder {
   const _IrButtonShapeBorder(this.shape);
 
-  /// Form-Schlüssel: `'semi'`, `'triangle'`, `'diamond'` oder `'wedge'`.
+  /// Form-Schlüssel: `'semi'`, `'triangle'`/`'tri_up'`/`'tri_down'`/
+  /// `'tri_left'`/`'tri_right'`, `'diamond'` oder `'wedge'`.
   final String shape;
 
   @override
@@ -339,9 +390,15 @@ class _IrButtonShapeBorder extends ShapeBorder {
 
 /// Silhouette einer Sonderform für das Rechteck [rect].
 ///
-/// - `triangle`: Dreieck mit Spitze oben und Basis unten.
-/// - `diamond`: Raute (um 45° gedrehte quadratische Silhouette); der Inhalt
-///   bleibt aufrecht, nur der Hintergrund wird zur Raute geclippt.
+/// - `tri_up` (Alias `triangle`): Dreieck mit Spitze oben, Basis unten.
+/// - `tri_down`: Dreieck mit Spitze unten, Basis oben.
+/// - `tri_left`/`tri_right`: Dreiecke mit Spitze links/rechts, Basis an der
+///   gegenüberliegenden Zellkante – als Segmente eines Steuerkreuzes, die
+///   zur Mitte zeigen.
+/// - `diamond`: Raute als Polygon über die Kantenmitten der Zelle
+///   (oben-Mitte → rechts-Mitte → unten-Mitte → links-Mitte, keine Ecken
+///   und keine Rundung); der Inhalt bleibt aufrecht und zentriert, nur der
+///   Hintergrund wird zur Raute geclippt.
 /// - `semi`: Halbkapsel/Halbkreis-Silhouette – die obere Hälfte ist eine
 ///   halbe Ellipse (Bogen über die volle Breite), die Seiten laufen bis zur
 ///   Grundlinie mit gerader Unterkante. So füllt die Taste ihre Zelle wie
@@ -351,10 +408,33 @@ Path _irButtonShapePath(Rect rect, String shape) {
   final center = rect.center;
   switch (shape) {
     case 'triangle':
+    case 'tri_up':
+      // Spitze an der oberen Kantenmitte, Basis entlang der Unterkante.
       return Path()
         ..moveTo(center.dx, rect.top)
         ..lineTo(rect.right, rect.bottom)
         ..lineTo(rect.left, rect.bottom)
+        ..close();
+    case 'tri_down':
+      // Spitze an der unteren Kantenmitte, Basis entlang der Oberkante.
+      return Path()
+        ..moveTo(center.dx, rect.bottom)
+        ..lineTo(rect.left, rect.top)
+        ..lineTo(rect.right, rect.top)
+        ..close();
+    case 'tri_left':
+      // Spitze an der linken Kantenmitte, Basis entlang der rechten Kante.
+      return Path()
+        ..moveTo(rect.left, center.dy)
+        ..lineTo(rect.right, rect.top)
+        ..lineTo(rect.right, rect.bottom)
+        ..close();
+    case 'tri_right':
+      // Spitze an der rechten Kantenmitte, Basis entlang der linken Kante.
+      return Path()
+        ..moveTo(rect.right, center.dy)
+        ..lineTo(rect.left, rect.bottom)
+        ..lineTo(rect.left, rect.top)
         ..close();
     case 'diamond':
       return Path()

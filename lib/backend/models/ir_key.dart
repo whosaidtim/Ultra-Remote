@@ -21,8 +21,20 @@ enum IrButtonShape {
   /// Horizontaler Halbkreis (oben oder unten).
   semi('semi', 'Halbkreis'),
 
-  /// Dreieck.
+  /// Dreieck (Spitze oben; `tri_up` ist dasselbe Segment).
   triangle('triangle', 'Dreieck'),
+
+  /// Dreieck mit Spitze oben.
+  triUp('tri_up', 'Dreieck oben'),
+
+  /// Dreieck mit Spitze unten (Segment zeigt zur Mitte unten).
+  triDown('tri_down', 'Dreieck unten'),
+
+  /// Dreieck mit Spitze links.
+  triLeft('tri_left', 'Dreieck links'),
+
+  /// Dreieck mit Spitze rechts (Segment zeigt zur Mitte rechts).
+  triRight('tri_right', 'Dreieck rechts'),
 
   /// Raute.
   diamond('diamond', 'Raute'),
@@ -86,12 +98,48 @@ class IrKey {
   /// auf diesen Wert anwenden.
   final String buttonShape;
 
+  /// Freiform-Position: linke Kante in Spalten-Einheiten (Ursprung
+  /// (0, 0) oben links des Rasters, z. B. 1.5 = anderthalb Spalten von
+  /// links); `null` = kein Freiform-Layout, das ganzzahlige Raster aus
+  /// [gridColumn]/[gridRow] gilt.
+  final double? freeX;
+
+  /// Freiform-Position: obere Kante in Zeilen-Einheiten; `null` = kein
+  /// Freiform-Layout (siehe [freeX]).
+  final double? freeY;
+
+  /// Freiform-Breite in Spalten-Einheiten (z. B. 1.25); `null` = aus
+  /// [colSpan] ableiten.
+  final double? freeW;
+
+  /// Freiform-Höhe in Zeilen-Einheiten; `null` = aus [rowSpan] ableiten.
+  final double? freeH;
+
+  /// Ob die Bezeichnung der Taste angezeigt wird (Standard `true`).
+  final bool showLabel;
+
   /// Das gesendete IR-Signal.
   final IrCode code;
   final DateTime createdAt;
 
   /// Form als Enum-Wert (äquivalent zu `IrButtonShape.fromId(buttonShape)`).
   IrButtonShape get shape => IrButtonShape.fromId(buttonShape);
+
+  /// `true`, wenn eine Freiform-Position gesetzt ist (`freeX` und
+  /// `freeY` beide nicht `null`).
+  bool get hasFreeformLayout => freeX != null && freeY != null;
+
+  /// Effektive linke Kante: [freeX], sonst [gridColumn] als Wert.
+  double get effectiveX => freeX ?? gridColumn.toDouble();
+
+  /// Effektive obere Kante: [freeY], sonst [gridRow] als Wert.
+  double get effectiveY => freeY ?? gridRow.toDouble();
+
+  /// Effektive Breite: [freeW], sonst [colSpan] als Wert.
+  double get effectiveW => freeW ?? colSpan.toDouble();
+
+  /// Effektive Höhe: [freeH], sonst [rowSpan] als Wert.
+  double get effectiveH => freeH ?? rowSpan.toDouble();
 
   const IrKey({
     required this.id,
@@ -107,8 +155,16 @@ class IrKey {
     this.rowSpan = 1,
     this.colorValue,
     this.buttonShape = 'rounded',
+    this.freeX,
+    this.freeY,
+    this.freeW,
+    this.freeH,
+    this.showLabel = true,
   });
 
+  /// Kopie mit Änderungen. Mit [clearFreeform] = `true` werden
+  /// `freeX`/`freeY`/`freeW`/`freeH` auf `null` zurückgesetzt (ganzzahliges
+  /// Raster gilt wieder); das hat Vorrang vor den `free*`-Parametern.
   IrKey copyWith({
     String? label,
     String? iconKey,
@@ -121,6 +177,12 @@ class IrKey {
     int? colorValue,
     bool clearColor = false,
     String? buttonShape,
+    double? freeX,
+    double? freeY,
+    double? freeW,
+    double? freeH,
+    bool clearFreeform = false,
+    bool? showLabel,
     IrCode? code,
   }) {
     return IrKey(
@@ -136,6 +198,11 @@ class IrKey {
       colorValue: clearColor ? null : (colorValue ?? this.colorValue),
       buttonShape:
           IrButtonShape.normalize(buttonShape ?? this.buttonShape),
+      freeX: clearFreeform ? null : (freeX ?? this.freeX),
+      freeY: clearFreeform ? null : (freeY ?? this.freeY),
+      freeW: clearFreeform ? null : (freeW ?? this.freeW),
+      freeH: clearFreeform ? null : (freeH ?? this.freeH),
+      showLabel: showLabel ?? this.showLabel,
       code: code ?? this.code,
       createdAt: createdAt,
     );

@@ -207,7 +207,8 @@ class RemoteScreen extends ConsumerWidget {
     final device = data.device;
     final keys = data.keys;
     // Echtes Raster aus dem Modell (Spaltenzahl + Position/Spans je Taste);
-    // überlappende/unvollständige Layouts werden defensiv aufgelöst.
+    // überlappende/unvollständige Raster-Layouts werden defensiv aufgelöst,
+    // Freiform-Tasten behalten ihre exakten effektiven Werte.
     final columns = _effectiveGridColumns(device.gridColumns);
     final placements = _resolveKeyPlacements(keys, columns);
 
@@ -341,9 +342,10 @@ class RemoteScreen extends ConsumerWidget {
             )
           else
             Expanded(
-              // Lazy SliverGrid mit eigenem Delegate: jede Taste sitzt an
-              // ihrer gespeicherten Zelle und überspannt ggf. mehrere
-              // Zeilen/Spalten; leere Zellen bleiben leer.
+              // Lazy SliverGrid mit eigenem Delegate: Raster-Tasten sitzen
+              // an ihrer gespeicherten Zelle (ggf. mehrere Zeilen/Spalten
+              // überspannend, leere Zellen bleiben leer); Freiform-Tasten
+              // sitzen an ihrer exakten Position und dürfen überlappen.
               child: CustomScrollView(
                 slivers: <Widget>[
                   SliverPadding(
@@ -366,6 +368,7 @@ class RemoteScreen extends ConsumerWidget {
                           accent: key.iconKey == 'power',
                           colorValue: key.colorValue,
                           buttonShape: key.buttonShape,
+                          showLabel: key.showLabel,
                           onTap: () => _pressKey(context, ref, key),
                           onLongPress: () {
                             Haptics.press();
@@ -395,40 +398,61 @@ class RemoteScreen extends ConsumerWidget {
   }
 }
 
-/// Effektive Spaltenzahl des Rasters: ungültige Werte (≤ 0) fallen auf den
-/// Standard 4 zurück, übermäßige Werte werden gedeckelt.
+/// Effektive Spaltenzahl des Rasters (`RemoteDevice.gridColumns`, 2–12):
+/// ungültige Werte (≤ 0) fallen auf den Standard 4 zurück, zu kleine Werte
+/// werden auf 2 angehoben und übermäßige Werte auf 12 gedeckelt.
 int _effectiveGridColumns(int raw) {
   if (raw <= 0) return 4;
+  if (raw < 2) return 2;
   return raw > 12 ? 12 : raw;
 }
 
-/// Eine Taste mit aufgelöster Rasterposition (nach Fallback-Auflösung).
+/// Eine Taste mit aufgelöster Position in Raster-Einheiten (als `double`).
+///
+/// Raster-Tasten tragen ihre ganzzahlige Zelle aus der Fallback-Auflösung
+/// (siehe [_resolveKeyPlacements]) als double; Freiform-Tasten tragen ihre
+/// exakten effektiven Werte (`effectiveX/Y/W/H` aus dem Backend), ohne
+/// Einrasten auf ganze Zellen.
 class _PlacedKey {
   final IrKey key;
-  final int row;
-  final int column;
-  final int colSpan;
-  final int rowSpan;
+
+  /// Linke Kante in Raster-Einheiten (Spalten) bzw. Raster-Zelle.
+  final double x;
+
+  /// Obere Kante in Raster-Einheiten (Zeilen) bzw. Raster-Zelle.
+  final double y;
+
+  /// Breite in Raster-Einheiten bzw. Spalten-Spanne.
+  final double width;
+
+  /// Höhe in Raster-Einheiten bzw. Zeilen-Spanne.
+  final double height;
+
+  /// `true`, wenn die Taste ein Freiform-Layout (`hasFreeformLayout`) hat
+  /// und ihre Werte unverändert aus `effectiveX/Y/W/H` stammen.
+  final bool isFreeform;
 
   const _PlacedKey({
     required this.key,
-    required this.row,
-    required this.column,
-    required this.colSpan,
-    required this.rowSpan,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+    required this.isFreeform,
   });
 
   @override
   bool operator ==(Object other) =>
       other is _PlacedKey &&
       other.key.id == key.id &&
-      other.row == row &&
-      other.column == column &&
-      other.colSpan == colSpan &&
-      other.rowSpan == rowSpan;
+      other.x == x &&
+      other.y == y &&
+      other.width == width &&
+      other.height == height &&
+      other.isFreeform == isFreeform;
 
   @override
-  int get hashCode => Object.hash(key.id, row, column, colSpan, rowSpan);
+  int get hashCode => Object.hash(key.id, x, y, width, height, isFreeform);
 }
 
 int _normalizedSpan(int raw, int max) {
@@ -469,18 +493,58 @@ bool _cellsFree(
   }
 }
 
-/// Löst die gespeicherten Positionen aller Tasten zu einer überlappungsfreien
-/// Belegung auf, sortiert nach Zeile/Spalte (für das SliverGrid).
+/// Defensive Bereinigung einer Freiform-Koordinate: nur endliche,
+/// nicht-negative Werte sind brauchbar (die Backend-Getter liefern bereits
+/// bereinigte Werte; dies schützt zusätzlich vor defekten Alt-Daten).
+double _sanitizedCoordinate(double value) =>
+    value.isFinite && value > 0 ? value : 0.0;
+
+/// Defensive Bereinigung einer Freiform-Ausdehnung: nur endliche, positive
+/// Werte sind brauchbar, sonst eine Rasterzelle als Ausdehnung.
+double _sanitizedExtent(double value) =>
+    value.isFinite && value > 0 ? value : 1.0;
+
+/// Löst die gespeicherten Positionen aller Tasten auf (für das SliverGrid).
 ///
-/// Die gespeicherte Zelle wird übernommen, wenn sie im Raster liegt und kein
+/// Raster-Tasten (ohne Freiform-Layout) behalten die bisherige Logik: Die
+/// gespeicherte Zelle wird übernommen, wenn sie im Raster liegt und kein
 /// bereits belegtes Feld schneidet. Sonst (Alt-Daten mit Standardwerten wie
 /// Zeile/Spalte 0/0 bei mehreren Tasten, ungültige Koordinaten oder
 /// Überlappungen) folgt die Taste sequenziell der ersten freien Zelle – so
-/// stapeln sich Tasten nie und keine Taste geht verloren.
+/// stapeln sich Raster-Tasten nie und keine Taste geht verloren.
+///
+/// Freiform-Tasten (`hasFreeformLayout`) behalten dagegen ihre exakte
+/// effektive Position/Größe (`effectiveX/Y/W/H` in Raster-Einheiten): kein
+/// Einrasten, keine Fallback-Umsiedlung und keine Belegungsprüfung – sie
+/// dürfen sich auch überlappen. Lediglich defensiv wird die Breite auf das
+/// Raster begrenzt, damit keine Taste breiter als die Sliver-Breite wird.
+///
+/// Die Reihenfolge der übergebenen Liste wird bewusst beibehalten (keine
+/// Sortierung nach Position): Überlappende Freiform-Tasten werden so in
+/// Listenreihenfolge gezeichnet, spätere Tasten liegen oben.
 List<_PlacedKey> _resolveKeyPlacements(List<IrKey> keys, int columns) {
   final occupied = <int>{};
   final placements = <_PlacedKey>[];
   for (final key in keys) {
+    if (key.hasFreeformLayout) {
+      var x = _sanitizedCoordinate(key.effectiveX);
+      var width = _sanitizedExtent(key.effectiveW);
+      // Nur bei defekten Daten greifen: Taste muss innerhalb der
+      // Spaltenzahl bleiben (gültige Editor-Daten erfüllen das bereits).
+      if (x >= columns) x = columns - 1.0;
+      if (x + width > columns) width = columns - x;
+      placements.add(
+        _PlacedKey(
+          key: key,
+          x: x,
+          y: _sanitizedCoordinate(key.effectiveY),
+          width: width,
+          height: _sanitizedExtent(key.effectiveH),
+          isFreeform: true,
+        ),
+      );
+      continue;
+    }
     final colSpan = _normalizedSpan(key.colSpan, columns);
     final rowSpan = _normalizedSpan(key.rowSpan, 24);
     final row = key.gridRow;
@@ -513,17 +577,14 @@ List<_PlacedKey> _resolveKeyPlacements(List<IrKey> keys, int columns) {
     placements.add(
       _PlacedKey(
         key: key,
-        row: placementRow,
-        column: placementColumn,
-        colSpan: colSpan,
-        rowSpan: rowSpan,
+        x: placementColumn.toDouble(),
+        y: placementRow.toDouble(),
+        width: colSpan.toDouble(),
+        height: rowSpan.toDouble(),
+        isFreeform: false,
       ),
     );
   }
-  placements.sort((a, b) {
-    final byRow = a.row.compareTo(b.row);
-    return byRow != 0 ? byRow : a.column.compareTo(b.column);
-  });
   return placements;
 }
 
@@ -583,9 +644,15 @@ class _WysiwygGridDelegate extends SliverGridDelegate {
   }
 }
 
-/// Layout: Geometrie je Kind aus der aufgelösten Position (Zeile, Spalte,
-/// Spans). Die Platzierungen sind nach Zeile/Spalte sortiert und daher in
-/// Scrollrichtung monoton, was das SliverGrid für seine Bereichssuche nutzt.
+/// Layout: Geometrie je Kind aus der aufgelösten Position in
+/// Raster-Einheiten (double). Pixelgenau abgeleitet aus den Zellmaßen:
+/// führende Kante = Koordinate × (Zellmaß + Spacing), Ausdehnung =
+/// Spanne × Zellmaß + (Spanne − 1) × Spacing. Für ganzzahlige Rasterwerte
+/// ist das exakt die bisherige Rechnung; Freiform-Werte werden anteilig
+/// (nicht auf ganze Zellen eingerastet) umgesetzt. Die Kindreihenfolge ist
+/// die Listenreihenfolge der Platzierungen (Stapelreihenfolge bei
+/// Überlappungen) – `SliverGridLayout` erlaubt beliebige Platzierung, daher
+/// suchen `getMin…`/`getMax…` ohne Monotonie-Annahme in einem Vollscan.
 class _WysiwygGridLayout extends SliverGridLayout {
   final List<_PlacedKey> placements;
   final double cellMainAxisExtent;
@@ -608,27 +675,39 @@ class _WysiwygGridLayout extends SliverGridLayout {
   double get _mainAxisStride => cellMainAxisExtent + mainAxisSpacing;
   double get _crossAxisStride => cellCrossAxisExtent + crossAxisSpacing;
 
-  double _mainExtentOf(_PlacedKey placement) =>
-      placement.rowSpan * cellMainAxisExtent +
-      (placement.rowSpan - 1) * mainAxisSpacing;
+  // Ausdehnung einer Spanne (ganzzahlig oder frei) in Pixeln; bei sehr
+  // kleinen freien Spannen kann die Formel negativ werden (Spacing überwiegt)
+  // – dann auf 0 begrenzen, damit nie negative Extents entstehen.
+  double _mainExtentOf(_PlacedKey placement) {
+    final extent =
+        placement.height * cellMainAxisExtent +
+        (placement.height - 1) * mainAxisSpacing;
+    return extent > 0 ? extent : 0.0;
+  }
 
-  double _crossExtentOf(_PlacedKey placement) =>
-      placement.colSpan * cellCrossAxisExtent +
-      (placement.colSpan - 1) * crossAxisSpacing;
+  double _crossExtentOf(_PlacedKey placement) {
+    final extent =
+        placement.width * cellCrossAxisExtent +
+        (placement.width - 1) * crossAxisSpacing;
+    return extent > 0 ? extent : 0.0;
+  }
 
-  double _leadingOf(_PlacedKey placement) => placement.row * _mainAxisStride;
+  double _leadingOf(_PlacedKey placement) => placement.y * _mainAxisStride;
 
   double _trailingOf(_PlacedKey placement) =>
       _leadingOf(placement) + _mainExtentOf(placement);
 
   SliverGridGeometry _geometryOf(_PlacedKey placement) {
     final extent = _crossExtentOf(placement);
-    final start = placement.column * _crossAxisStride;
+    final start = placement.x * _crossAxisStride;
+    final crossOffset = reverseCrossAxis
+        ? crossAxisExtent - start - extent
+        : start;
     return SliverGridGeometry(
       scrollOffset: _leadingOf(placement),
-      crossAxisOffset: reverseCrossAxis
-          ? crossAxisExtent - start - extent
-          : start,
+      // Gegen Rundungsfehler bei der Umkehrung der Querrichtung absichern:
+      // der Offset darf nie negativ werden.
+      crossAxisOffset: crossOffset > 0 ? crossOffset : 0.0,
       mainAxisExtent: _mainExtentOf(placement),
       crossAxisExtent: extent,
     );
@@ -637,9 +716,11 @@ class _WysiwygGridLayout extends SliverGridLayout {
   @override
   int getMinChildIndexForScrollOffset(double scrollOffset) {
     if (placements.isEmpty) return 0;
-    // Erster Kindindex, dessen (ggf. mehrzeiliger) Bereich den Offset noch
-    // schneidet – ein zeilenüberspannendes Kind kann weit vor seiner
-    // Startzeile beginnen.
+    // Kleinster Kindindex, dessen (ggf. mehrzeiliger/freier) Bereich den
+    // Offset noch schneidet oder dahinter liegt: Ein zeilenüberspannendes
+    // Kind kann seinen Bereich weit vor seiner Startzeile beginnen lassen,
+    // und die Kindreihenfolge ist nicht nach Position sortiert (siehe oben)
+    // – daher Vollscan statt Abbruch bei der ersten „zu späten“ Taste.
     for (var i = 0; i < placements.length; i++) {
       if (_trailingOf(placements[i]) > scrollOffset) return i;
     }
@@ -649,11 +730,23 @@ class _WysiwygGridLayout extends SliverGridLayout {
   @override
   int getMaxChildIndexForScrollOffset(double scrollOffset) {
     if (placements.isEmpty) return 0;
+    // Größter Kindindex, der bei diesem Offset beginnt oder davor liegt.
+    // Ohne Sortierung kein Abbruch an der ersten späteren Taste: Eine
+    // weiter hinten gelistete Taste kann oben liegen (und umgekehrt).
     var result = 0;
     for (var i = 0; i < placements.length; i++) {
       if (_leadingOf(placements[i]) <= scrollOffset) {
         result = i;
-      } else {
+      }
+    }
+    // Sicherstellen, dass der Zielbereich den ersten noch sichtbaren Index
+    // (kleinster Index mit trailing > Offset, s. getMinChildIndex… für
+    // kleinere Offsets) nicht ausschließt: Enden alle früheren Tasten
+    // schon oberhalb und diese Taste beginnt erst hinter dem Cache-Ende
+    // (Lücke), würde RenderSliverGrid sonst einen leeren Bereich vorfinden.
+    for (var i = 0; i < placements.length; i++) {
+      if (_trailingOf(placements[i]) > scrollOffset) {
+        if (i > result) result = i;
         break;
       }
     }
@@ -678,6 +771,10 @@ class _WysiwygGridLayout extends SliverGridLayout {
 
   @override
   double computeMaxScrollOffset(int childCount) {
+    // Gesamthöhe = größtes trailing über alle Tasten – damit sind auch
+    // Freiform-Tasten am unteren Rand (effectiveY + effectiveH) und
+    // zeilenüberspannende Raster-Tasten vollständig eingeschlossen,
+    // unabhängig von ihrer Listenposition.
     if (placements.isEmpty || childCount <= 0) return 0;
     final count = childCount > placements.length
         ? placements.length

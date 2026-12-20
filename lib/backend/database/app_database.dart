@@ -21,35 +21,38 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.defaults() : super(driftDatabase(name: 'ultra_remote'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 1;
 
+  // Die App ist noch nicht veröffentlicht; es gibt keine Nutzerdatenbanken
+  // und keine alten `.ultraremote`-Dateien, die gelesen werden müssten.
+  // Daher wird bewusst kein Migrationspfad gepflegt: Eine Datenbank mit
+  // anderem Schema-Stand (z. B. aus der Entwicklung) wird beim Öffnen
+  // zurückgesetzt und mit dem aktuellen Schema neu angelegt.
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (migrator) => migrator.createAll(),
-        onUpgrade: (migrator, from, to) async {
-          if (from < 2) {
-            // Schema v1 → v2 (WYSIWYG-Layout): Neue Spalten mit ihren
-            // Standardwerten ergänzen. Vorhandene Tasten behalten ihre
-            // `position`; `grid_row`/`grid_column` stehen bei Altzeilen
-            // zunächst auf 0. Die Anzeige nutzt in diesem Fall einen
-            // Fallback (Position → Zelle), wenn alle Spalten 0 sind.
-            await migrator.addColumn(remotes, remotes.gridColumns);
-            await migrator.addColumn(irKeys, irKeys.gridRow);
-            await migrator.addColumn(irKeys, irKeys.gridColumn);
-            await migrator.addColumn(irKeys, irKeys.colSpan);
-            await migrator.addColumn(irKeys, irKeys.rowSpan);
-            await migrator.addColumn(irKeys, irKeys.colorValue);
-          }
-          if (from < 3) {
-            // Schema v2 → v3 (Button-Form): Spalte `button_shape` mit
-            // Standard 'rounded' ergänzen; vorhandene Tasten behalten
-            // damit das bisherige abgerundete Aussehen.
-            await migrator.addColumn(irKeys, irKeys.buttonShape);
-          }
-        },
+        // Drift ruft onUpgrade sowohl bei Up- als auch Downgrades auf.
+        onUpgrade: _resetSchema,
         beforeOpen: (details) async {
           // Fremdschlüssel (Kaskadieren, NULL setzen) aktivieren.
           await customStatement('PRAGMA foreign_keys = ON');
         },
       );
+
+  /// Setzt die Datenbank auf ein leeres Schema zurück (siehe [migration]).
+  /// Die Tabellen werden kind-zuerst gelöscht, damit die aktivierten
+  /// Fremdschlüssel beim Löschen nicht stören.
+  Future<void> _resetSchema(Migrator migrator, int from, int to) async {
+    for (final table in const <String>[
+      'macro_steps',
+      'ir_keys',
+      'sort_settings',
+      'macros',
+      'remotes',
+      'rooms',
+    ]) {
+      await migrator.deleteTable(table);
+    }
+    await migrator.createAll();
+  }
 }

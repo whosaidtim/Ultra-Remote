@@ -57,6 +57,11 @@ class RemoteRepository {
         colorValue: row.colorValue,
         // Unbekannte Form-Kennungen fallen auf 'rounded' zurück.
         buttonShape: IrButtonShape.normalize(row.buttonShape),
+        freeX: _sanitizeFreePosition(row.freeX),
+        freeY: _sanitizeFreePosition(row.freeY),
+        freeW: _sanitizeFreeSize(row.freeW),
+        freeH: _sanitizeFreeSize(row.freeH),
+        showLabel: row.showLabel,
         code: IrCode.fromJson(
           Map<String, dynamic>.from(jsonDecode(row.codeJson) as Map),
         ),
@@ -337,6 +342,16 @@ class RemoteRepository {
 
   static int _sanitizeSpan(int value) => value < 1 ? 1 : value;
 
+  /// Freiform-Position bereinigen: ungültig (NaN/∞) → `null` (Raster gilt),
+  /// negativ → 0.
+  static double? _sanitizeFreePosition(double? value) =>
+      value == null || !value.isFinite ? null : (value < 0 ? 0 : value);
+
+  /// Freiform-Größe bereinigen: ungültig oder ≤ 0 → `null`
+  /// (aus `colSpan`/`rowSpan` ableiten).
+  static double? _sanitizeFreeSize(double? value) =>
+      value == null || !value.isFinite || value <= 0 ? null : value;
+
   IrKeysCompanion _keyCompanion(IrKey key, {required int position}) =>
       IrKeysCompanion.insert(
         id: key.id,
@@ -350,6 +365,11 @@ class RemoteRepository {
         rowSpan: Value(_sanitizeSpan(key.rowSpan)),
         colorValue: Value(key.colorValue),
         buttonShape: Value(IrButtonShape.normalize(key.buttonShape)),
+        freeX: Value(_sanitizeFreePosition(key.freeX)),
+        freeY: Value(_sanitizeFreePosition(key.freeY)),
+        freeW: Value(_sanitizeFreeSize(key.freeW)),
+        freeH: Value(_sanitizeFreeSize(key.freeH)),
+        showLabel: Value(key.showLabel),
         codeJson: jsonEncode(key.code.toJson()),
         createdAt: key.createdAt,
       );
@@ -362,7 +382,9 @@ class RemoteRepository {
   /// fortlaufende `position` bleibt als Sortier-Fallback erhalten.
   /// Die optionalen Layout-Parameter erlauben das sofortige Anlegen mit
   /// Position, Größe, Farbe und Form ([buttonShape], Kennung aus
-  /// `IrButtonShape`, Standard `'rounded'`).
+  /// `IrButtonShape`, Standard `'rounded'`). Neue Tasten starten ohne
+  /// Freiform-Layout (`freeX`/`freeY`/`freeW`/`freeH` = `null`);
+  /// [showLabel] ist optional (Standard `true`).
   Future<IrKey> addKey({
     required String remoteId,
     required String label,
@@ -374,6 +396,7 @@ class RemoteRepository {
     int? rowSpan,
     int? colorValue,
     String buttonShape = 'rounded',
+    bool showLabel = true,
   }) async {
     final trimmed = validateKeyLabel(label);
     return _db.transaction(() async {
@@ -398,6 +421,7 @@ class RemoteRepository {
         rowSpan: _sanitizeSpan(rowSpan ?? 1),
         colorValue: colorValue,
         buttonShape: IrButtonShape.normalize(buttonShape),
+        showLabel: showLabel,
         code: code,
         createdAt: DateTime.now(),
       );
@@ -407,7 +431,8 @@ class RemoteRepository {
     });
   }
 
-  /// Speichert eine geänderte Taste inklusive Layout, Farbe und Form.
+  /// Speichert eine geänderte Taste inklusive Layout (ganzzahlig und
+  /// Freiform), Farbe, Form und Bezeichnungssichtbarkeit.
   Future<void> updateKey(IrKey key) async {
     await _db.transaction(() async {
       await (_db.update(_db.irKeys)..where((t) => t.id.equals(key.id))).write(
@@ -421,6 +446,11 @@ class RemoteRepository {
           rowSpan: Value(_sanitizeSpan(key.rowSpan)),
           colorValue: Value(key.colorValue),
           buttonShape: Value(IrButtonShape.normalize(key.buttonShape)),
+          freeX: Value(_sanitizeFreePosition(key.freeX)),
+          freeY: Value(_sanitizeFreePosition(key.freeY)),
+          freeW: Value(_sanitizeFreeSize(key.freeW)),
+          freeH: Value(_sanitizeFreeSize(key.freeH)),
+          showLabel: Value(key.showLabel),
           codeJson: Value(jsonEncode(key.code.toJson())),
         ),
       );
@@ -429,6 +459,10 @@ class RemoteRepository {
   }
 
   /// Speichert nur das Layout einer Taste (Position und Größe im Raster).
+  ///
+  /// Setzt dabei die Freiform-Felder (`freeX`/`freeY`/`freeW`/`freeH`)
+  /// auf `null` zurück, sodass anschließend wieder das ganzzahlige
+  /// Raster maßgeblich ist.
   ///
   /// Die Spannen müssen mindestens 1 sein. `colSpan` wird auf die
   /// Spaltenzahl der Fernbedienung begrenzt, soweit sie sich ermitteln
@@ -472,6 +506,63 @@ class RemoteRepository {
           gridColumn: Value(gridColumn),
           colSpan: Value(effectiveColSpan),
           rowSpan: Value(rowSpan),
+          // Raster-Modus ist wieder maßgeblich: Freiform zurücksetzen.
+          freeX: const Value(null),
+          freeY: const Value(null),
+          freeW: const Value(null),
+          freeH: const Value(null),
+        ),
+      );
+      await _touchRemote(row.remoteId);
+    });
+  }
+
+  /// Speichert nur das Freiform-Layout einer Taste (Position und Größe
+  /// in Raster-Einheiten, z. B. `freeX` 1.5 = anderthalb Spalten von
+  /// links). `null`-Werte sind erlaubt und bedeuten: Position/Größe aus
+  /// dem ganzzahligen Raster (`gridRow`/`gridColumn`/`colSpan`/`rowSpan`)
+  /// ableiten; alle `null` = zurück zum reinen Raster-Modus.
+  ///
+  /// Wirft [ArgumentError] (deutsche Meldung), wenn ein gesetzter
+  /// Wert ungültig ist: `freeX`/`freeY` müssen endlich und ≥ 0 sein,
+  /// `freeW`/`freeH` endlich und > 0.
+  Future<void> updateKeyFreeformLayout(
+    String keyId, {
+    required double? freeX,
+    required double? freeY,
+    double? freeW,
+    double? freeH,
+  }) async {
+    if (freeX != null && (!freeX.isFinite || freeX < 0)) {
+      throw ArgumentError(
+        'Die horizontale Position (freeX) der Taste darf nicht negativ sein.',
+      );
+    }
+    if (freeY != null && (!freeY.isFinite || freeY < 0)) {
+      throw ArgumentError(
+        'Die vertikale Position (freeY) der Taste darf nicht negativ sein.',
+      );
+    }
+    if (freeW != null && (!freeW.isFinite || freeW <= 0)) {
+      throw ArgumentError(
+        'Die Breite (freeW) der Taste muss größer als 0 sein.',
+      );
+    }
+    if (freeH != null && (!freeH.isFinite || freeH <= 0)) {
+      throw ArgumentError(
+        'Die Höhe (freeH) der Taste muss größer als 0 sein.',
+      );
+    }
+    await _db.transaction(() async {
+      final row = await (_db.select(_db.irKeys)..where((t) => t.id.equals(keyId)))
+          .getSingleOrNull();
+      if (row == null) return;
+      await (_db.update(_db.irKeys)..where((t) => t.id.equals(keyId))).write(
+        IrKeysCompanion(
+          freeX: Value(freeX),
+          freeY: Value(freeY),
+          freeW: Value(freeW),
+          freeH: Value(freeH),
         ),
       );
       await _touchRemote(row.remoteId);
@@ -595,6 +686,11 @@ class RemoteRepository {
                 colorValue: Value(key.colorValue),
                 buttonShape:
                     Value(IrButtonShape.normalize(key.buttonShape)),
+                freeX: Value(_sanitizeFreePosition(key.freeX)),
+                freeY: Value(_sanitizeFreePosition(key.freeY)),
+                freeW: Value(_sanitizeFreeSize(key.freeW)),
+                freeH: Value(_sanitizeFreeSize(key.freeH)),
+                showLabel: Value(key.showLabel),
                 codeJson: jsonEncode(key.code.toJson()),
                 createdAt: key.createdAt,
               ),

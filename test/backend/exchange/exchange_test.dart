@@ -108,7 +108,7 @@ void main() {
       final encoded = codec.encode(package);
       final json = jsonDecode(encoded) as Map<String, dynamic>;
       expect(json['format'], 'ultraremote');
-      expect(json['version'], 3);
+      expect(json['version'], 1);
       expect(json['app'], 'Ultra Remote');
       expect(json['scope'], 'full');
       expect(json['exportedAt'], '2026-12-19T10:30:00.000Z');

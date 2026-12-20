@@ -20,11 +20,13 @@ class UltraRemoteFormatException implements Exception {
 
 /// JSON-Codec für das `.ultraremote`-Dateiformat.
 ///
-/// Aufbau (Version 3, abwärtskompatibel zu Versionen 1 und 2):
+/// Aufbau (Version 1; die App ist noch nicht veröffentlicht, daher wird
+/// nur diese eine Version gelesen – ältere und neuere Dateien werden
+/// mit einer deutschen Meldung abgelehnt):
 /// ```json
 /// {
 ///   "format": "ultraremote",
-///   "version": 3,
+///   "version": 1,
 ///   "app": "Ultra Remote",
 ///   "exportedAt": "2026-12-19T12:00:00.000Z",
 ///   "scope": "full",
@@ -34,6 +36,9 @@ class UltraRemoteFormatException implements Exception {
 ///                              "colSpan": 1, "rowSpan": 1,
 ///                              "colorValue": 4278190080,
 ///                              "buttonShape": "rounded",
+///                              "freeX": 1.5, "freeY": 0.25,
+///                              "freeW": 1.25, "freeH": 1,
+///                              "showLabel": false,
 ///                              "code": {...} } ] } ],
 ///   "macros": [ { ..., "steps": [...] } ]
 /// }
@@ -41,20 +46,23 @@ class UltraRemoteFormatException implements Exception {
 ///
 /// Beim Schreiben mit `includeLayout: false` im Paket entfallen alle
 /// Layoutfelder (`gridColumns`, `gridRow`, `gridColumn`, `colSpan`,
-/// `rowSpan`, `colorValue`, `buttonShape`); die Tasten bleiben in
-/// Listenreihenfolge und erhalten beim Empfänger die Standardform
-/// `'rounded'`.
-/// Beim Lesen werden Versionen 1, 2 und 3 akzeptiert. Fehlen die
-/// Layoutfelder (Version 1 oder layoutfreier Export), werden Zeile und
-/// Spalte aus der Position abgeleitet (Spalte = Position % Spaltenzahl,
-/// Zeile = Position ~/ Spaltenzahl; Spaltenzahl aus `gridColumns`,
-/// sonst 4) – die Anzeige muss dafür keinen Sonderfall mehr behandeln.
-/// Fehlt `buttonShape` (Versionen 1/2 oder layoutfreier Export), wird
+/// `rowSpan`, `colorValue`, `buttonShape` sowie die Freiform-Felder
+/// `freeX`/`freeY`/`freeW`/`freeH` und `showLabel`); die Tasten bleiben
+/// in Listenreihenfolge und erhalten beim Empfänger die Standardform
+/// `'rounded'`, kein Freiform-Layout und `showLabel` = `true`.
+/// Fehlen die Layoutfelder in einer Datei (layoutfreier Export), werden
+/// Zeile und Spalte aus der Position abgeleitet (Spalte = Position %
+/// Spaltenzahl, Zeile = Position ~/ Spaltenzahl; Spaltenzahl aus
+/// `gridColumns`, sonst 4) – die Anzeige muss dafür keinen Sonderfall
+/// mehr behandeln. Fehlt `buttonShape` (layoutfreier Export), wird
 /// `'rounded'` angenommen; unbekannte Kennungen fallen ebenfalls auf
-/// `'rounded'` zurück.
+/// `'rounded'` zurück. Freiform-Felder werden nur geschrieben, wenn sie
+/// gesetzt sind, und `showLabel` nur, wenn es `false` ist (konsistent:
+/// Weglassen bedeutet Empfänger-Default `true` bzw. kein
+/// Freiform-Layout).
 class UltraRemoteCodec {
   static const String formatId = 'ultraremote';
-  static const int currentVersion = 3;
+  static const int currentVersion = 1;
   static const String appName = 'Ultra Remote';
   static const String fileExtension = '.ultraremote';
   static const String mimeType = 'application/x-ultraremote';
@@ -111,15 +119,15 @@ class UltraRemoteCodec {
         'Die Datei enthält keine gültige Versionsangabe.',
       );
     }
-    if (version > currentVersion) {
+    if (version != currentVersion) {
       throw UltraRemoteFormatException(
-        'Die Datei wurde mit einer neueren Version von Ultra Remote erstellt '
-        '(Version $version). Diese App unterstützt Version $currentVersion.',
-      );
-    }
-    if (version < 1) {
-      throw UltraRemoteFormatException(
-        'Die Versionsangabe $version ist ungültig.',
+        version > currentVersion
+            ? 'Die Datei wurde mit einer neueren Version von Ultra Remote '
+                'erstellt (Version $version). Diese App unterstützt '
+                'Version $currentVersion.'
+            : 'Die Datei im Format Version $version wird nicht unterstützt. '
+                'Bitte die Datei mit der aktuellen App erneut exportieren '
+                '(unterstützt wird Version $currentVersion).',
       );
     }
 
@@ -209,6 +217,13 @@ class UltraRemoteCodec {
                 'colorValue': keys[i].colorValue,
               'buttonShape':
                   IrButtonShape.normalize(keys[i].buttonShape),
+              // Freiform: nur schreiben, wenn gesetzt.
+              if (keys[i].freeX != null) 'freeX': keys[i].freeX,
+              if (keys[i].freeY != null) 'freeY': keys[i].freeY,
+              if (keys[i].freeW != null) 'freeW': keys[i].freeW,
+              if (keys[i].freeH != null) 'freeH': keys[i].freeH,
+              // Nur bei `false` schreiben; Weglassen = Default `true`.
+              if (!keys[i].showLabel) 'showLabel': false,
             },
             'code': keys[i].code.toJson(),
             'createdAt': keys[i].createdAt.toUtc().toIso8601String(),
@@ -279,6 +294,22 @@ class UltraRemoteCodec {
     }
   }
 
+  /// Freiform-Position: ungültig/fehlend → `null`
+  /// (ganzzahliges Raster gilt), negativ → `null`.
+  double? _readFreePosition(Object? raw) {
+    if (raw is! num) return null;
+    final value = raw.toDouble();
+    return value.isFinite && value >= 0 ? value : null;
+  }
+
+  /// Freiform-Größe: ungültig/fehlend/≤ 0 → `null`
+  /// (aus `colSpan`/`rowSpan` ableiten).
+  double? _readFreeSize(Object? raw) {
+    if (raw is! num) return null;
+    final value = raw.toDouble();
+    return value.isFinite && value > 0 ? value : null;
+  }
+
   DateTime _readDate(Map<String, dynamic> json, String key, DateTime fallback) {
     final raw = json[key];
     if (raw is String) {
@@ -308,10 +339,9 @@ class UltraRemoteCodec {
     final name = _requireString(json, 'name', 'Fernbedienung „$id“');
     final context = 'Fernbedienung „$name“';
     // Spaltenzahl vor den Tasten lesen: Sie wird für die Ableitung des
-    // Layouts bei Dateien ohne Layoutfelder (Version 1) benötigt.
+    // Layouts bei layoutfreien Exporten benötigt.
     final rawGridColumns = json['gridColumns'];
-    // Bereich 2–12 wie im Repository (feineres Raster); ältere Dateien
-    // mit kleineren Werten bleiben unverändert gültig.
+    // Bereich 2–12 wie im Repository (feineres Raster).
     final gridColumns = rawGridColumns is int
         ? rawGridColumns.clamp(2, 12)
         : 4;
@@ -341,13 +371,17 @@ class UltraRemoteCodec {
       final rawRowSpan = keyJson['rowSpan'];
       final rowSpan = rawRowSpan is int && rawRowSpan >= 1 ? rawRowSpan : 1;
       final rawColor = keyJson['colorValue'];
-      // Button-Form (Version 3): Fehlt das Feld (Versionen 1/2 oder
-      // layoutfreier Export) oder ist die Kennung unbekannt, gilt
-      // 'rounded'.
+      // Button-Form: Fehlt das Feld (layoutfreier Export) oder ist die
+      // Kennung unbekannt, gilt 'rounded'.
       final rawButtonShape = keyJson['buttonShape'];
       final buttonShape = rawButtonShape is String
           ? IrButtonShape.normalize(rawButtonShape)
           : 'rounded';
+      // Freiform + Bezeichnungssichtbarkeit: Fehlen die Felder
+      // (layoutfreier Export), gilt kein Freiform-Layout bzw.
+      // `showLabel` = `true`.
+      final rawShowLabel = keyJson['showLabel'];
+      final showLabel = rawShowLabel is bool ? rawShowLabel : true;
       keys.add(
         IrKey(
           id: keyId,
@@ -361,6 +395,11 @@ class UltraRemoteCodec {
           rowSpan: rowSpan,
           colorValue: rawColor is int ? rawColor : null,
           buttonShape: buttonShape,
+          freeX: _readFreePosition(keyJson['freeX']),
+          freeY: _readFreePosition(keyJson['freeY']),
+          freeW: _readFreeSize(keyJson['freeW']),
+          freeH: _readFreeSize(keyJson['freeH']),
+          showLabel: showLabel,
           code: _readCode(keyJson['code'], keyContext),
           createdAt: _readDate(keyJson, 'createdAt', now),
         ),

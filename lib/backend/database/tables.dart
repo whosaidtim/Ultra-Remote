@@ -32,7 +32,7 @@ class Remotes extends Table {
   TextColumn get iconKey => text().withDefault(const Constant('remote'))();
   BoolColumn get isFavorite => boolean().withDefault(const Constant(false))();
 
-  /// Anzahl der Spalten im Tastenraster des WYSIWYG-Editors (Schema v2).
+  /// Anzahl der Spalten im Tastenraster des WYSIWYG-Editors.
   IntColumn get gridColumns => integer().withDefault(const Constant(4))();
 
   DateTimeColumn get createdAt => dateTime()();
@@ -52,7 +52,7 @@ class IrKeys extends Table {
   TextColumn get iconKey => text().nullable()();
   IntColumn get position => integer()();
 
-  // Layout des WYSIWYG-Editors (Schema v2): Rasterposition und -größe
+  // Layout des WYSIWYG-Editors: Rasterposition und -größe
   // sowie eine optionale eigene Farbe (ARGB) je Taste.
   IntColumn get gridRow => integer().withDefault(const Constant(0))();
   IntColumn get gridColumn => integer().withDefault(const Constant(0))();
@@ -60,11 +60,23 @@ class IrKeys extends Table {
   IntColumn get rowSpan => integer().withDefault(const Constant(1))();
   IntColumn get colorValue => integer().nullable()();
 
-  // Form der Taste (Schema v3): Kennung aus `IrButtonShape`
+  // Form der Taste: Kennung aus `IrButtonShape`
   // (z. B. 'rounded', 'rect', 'pill', 'circle', 'semi', 'triangle',
-  // 'diamond', 'wedge'); Standard ist 'rounded'.
+  // 'tri_up'/'tri_down'/'tri_left'/'tri_right', 'diamond', 'wedge');
+  // Standard ist 'rounded'.
   TextColumn get buttonShape =>
       text().withDefault(const Constant('rounded'))();
+
+  // Freiform-Platzierung: Position/Größe in Raster-Einheiten
+  // (z. B. 1.5 Spalten von links, 1.25 Spalten breit); NULL = ganzzahliges
+  // Raster aus gridRow/gridColumn/colSpan/rowSpan gilt.
+  RealColumn get freeX => real().nullable()();
+  RealColumn get freeY => real().nullable()();
+  RealColumn get freeW => real().nullable()();
+  RealColumn get freeH => real().nullable()();
+
+  // Bezeichnung ein-/ausblendbar je Taste (Standard sichtbar).
+  BoolColumn get showLabel => boolean().withDefault(const Constant(true))();
 
   TextColumn get codeJson => text()();
   DateTimeColumn get createdAt => dateTime()();

@@ -717,7 +717,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
   final String iconKey;
   final bool isFavorite;
 
-  /// Anzahl der Spalten im Tastenraster des WYSIWYG-Editors (Schema v2).
+  /// Anzahl der Spalten im Tastenraster des WYSIWYG-Editors.
   final int gridColumns;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -1210,6 +1210,57 @@ class $IrKeysTable extends IrKeys with TableInfo<$IrKeysTable, IrKeyRow> {
     requiredDuringInsert: false,
     defaultValue: const Constant('rounded'),
   );
+  static const VerificationMeta _freeXMeta = const VerificationMeta('freeX');
+  @override
+  late final GeneratedColumn<double> freeX = GeneratedColumn<double>(
+    'free_x',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _freeYMeta = const VerificationMeta('freeY');
+  @override
+  late final GeneratedColumn<double> freeY = GeneratedColumn<double>(
+    'free_y',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _freeWMeta = const VerificationMeta('freeW');
+  @override
+  late final GeneratedColumn<double> freeW = GeneratedColumn<double>(
+    'free_w',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _freeHMeta = const VerificationMeta('freeH');
+  @override
+  late final GeneratedColumn<double> freeH = GeneratedColumn<double>(
+    'free_h',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _showLabelMeta = const VerificationMeta(
+    'showLabel',
+  );
+  @override
+  late final GeneratedColumn<bool> showLabel = GeneratedColumn<bool>(
+    'show_label',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("show_label" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   static const VerificationMeta _codeJsonMeta = const VerificationMeta(
     'codeJson',
   );
@@ -1245,6 +1296,11 @@ class $IrKeysTable extends IrKeys with TableInfo<$IrKeysTable, IrKeyRow> {
     rowSpan,
     colorValue,
     buttonShape,
+    freeX,
+    freeY,
+    freeW,
+    freeH,
+    showLabel,
     codeJson,
     createdAt,
   ];
@@ -1334,6 +1390,36 @@ class $IrKeysTable extends IrKeys with TableInfo<$IrKeysTable, IrKeyRow> {
         ),
       );
     }
+    if (data.containsKey('free_x')) {
+      context.handle(
+        _freeXMeta,
+        freeX.isAcceptableOrUnknown(data['free_x']!, _freeXMeta),
+      );
+    }
+    if (data.containsKey('free_y')) {
+      context.handle(
+        _freeYMeta,
+        freeY.isAcceptableOrUnknown(data['free_y']!, _freeYMeta),
+      );
+    }
+    if (data.containsKey('free_w')) {
+      context.handle(
+        _freeWMeta,
+        freeW.isAcceptableOrUnknown(data['free_w']!, _freeWMeta),
+      );
+    }
+    if (data.containsKey('free_h')) {
+      context.handle(
+        _freeHMeta,
+        freeH.isAcceptableOrUnknown(data['free_h']!, _freeHMeta),
+      );
+    }
+    if (data.containsKey('show_label')) {
+      context.handle(
+        _showLabelMeta,
+        showLabel.isAcceptableOrUnknown(data['show_label']!, _showLabelMeta),
+      );
+    }
     if (data.containsKey('code_json')) {
       context.handle(
         _codeJsonMeta,
@@ -1403,6 +1489,26 @@ class $IrKeysTable extends IrKeys with TableInfo<$IrKeysTable, IrKeyRow> {
         DriftSqlType.string,
         data['${effectivePrefix}button_shape'],
       )!,
+      freeX: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}free_x'],
+      ),
+      freeY: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}free_y'],
+      ),
+      freeW: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}free_w'],
+      ),
+      freeH: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}free_h'],
+      ),
+      showLabel: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}show_label'],
+      )!,
       codeJson: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}code_json'],
@@ -1432,6 +1538,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
   final int rowSpan;
   final int? colorValue;
   final String buttonShape;
+  final double? freeX;
+  final double? freeY;
+  final double? freeW;
+  final double? freeH;
+  final bool showLabel;
   final String codeJson;
   final DateTime createdAt;
   const IrKeyRow({
@@ -1446,6 +1557,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
     required this.rowSpan,
     this.colorValue,
     required this.buttonShape,
+    this.freeX,
+    this.freeY,
+    this.freeW,
+    this.freeH,
+    required this.showLabel,
     required this.codeJson,
     required this.createdAt,
   });
@@ -1467,6 +1583,19 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
       map['color_value'] = Variable<int>(colorValue);
     }
     map['button_shape'] = Variable<String>(buttonShape);
+    if (!nullToAbsent || freeX != null) {
+      map['free_x'] = Variable<double>(freeX);
+    }
+    if (!nullToAbsent || freeY != null) {
+      map['free_y'] = Variable<double>(freeY);
+    }
+    if (!nullToAbsent || freeW != null) {
+      map['free_w'] = Variable<double>(freeW);
+    }
+    if (!nullToAbsent || freeH != null) {
+      map['free_h'] = Variable<double>(freeH);
+    }
+    map['show_label'] = Variable<bool>(showLabel);
     map['code_json'] = Variable<String>(codeJson);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
@@ -1489,6 +1618,19 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
           ? const Value.absent()
           : Value(colorValue),
       buttonShape: Value(buttonShape),
+      freeX: freeX == null && nullToAbsent
+          ? const Value.absent()
+          : Value(freeX),
+      freeY: freeY == null && nullToAbsent
+          ? const Value.absent()
+          : Value(freeY),
+      freeW: freeW == null && nullToAbsent
+          ? const Value.absent()
+          : Value(freeW),
+      freeH: freeH == null && nullToAbsent
+          ? const Value.absent()
+          : Value(freeH),
+      showLabel: Value(showLabel),
       codeJson: Value(codeJson),
       createdAt: Value(createdAt),
     );
@@ -1511,6 +1653,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
       rowSpan: serializer.fromJson<int>(json['rowSpan']),
       colorValue: serializer.fromJson<int?>(json['colorValue']),
       buttonShape: serializer.fromJson<String>(json['buttonShape']),
+      freeX: serializer.fromJson<double?>(json['freeX']),
+      freeY: serializer.fromJson<double?>(json['freeY']),
+      freeW: serializer.fromJson<double?>(json['freeW']),
+      freeH: serializer.fromJson<double?>(json['freeH']),
+      showLabel: serializer.fromJson<bool>(json['showLabel']),
       codeJson: serializer.fromJson<String>(json['codeJson']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -1530,6 +1677,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
       'rowSpan': serializer.toJson<int>(rowSpan),
       'colorValue': serializer.toJson<int?>(colorValue),
       'buttonShape': serializer.toJson<String>(buttonShape),
+      'freeX': serializer.toJson<double?>(freeX),
+      'freeY': serializer.toJson<double?>(freeY),
+      'freeW': serializer.toJson<double?>(freeW),
+      'freeH': serializer.toJson<double?>(freeH),
+      'showLabel': serializer.toJson<bool>(showLabel),
       'codeJson': serializer.toJson<String>(codeJson),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -1547,6 +1699,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
     int? rowSpan,
     Value<int?> colorValue = const Value.absent(),
     String? buttonShape,
+    Value<double?> freeX = const Value.absent(),
+    Value<double?> freeY = const Value.absent(),
+    Value<double?> freeW = const Value.absent(),
+    Value<double?> freeH = const Value.absent(),
+    bool? showLabel,
     String? codeJson,
     DateTime? createdAt,
   }) => IrKeyRow(
@@ -1561,6 +1718,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
     rowSpan: rowSpan ?? this.rowSpan,
     colorValue: colorValue.present ? colorValue.value : this.colorValue,
     buttonShape: buttonShape ?? this.buttonShape,
+    freeX: freeX.present ? freeX.value : this.freeX,
+    freeY: freeY.present ? freeY.value : this.freeY,
+    freeW: freeW.present ? freeW.value : this.freeW,
+    freeH: freeH.present ? freeH.value : this.freeH,
+    showLabel: showLabel ?? this.showLabel,
     codeJson: codeJson ?? this.codeJson,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -1583,6 +1745,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
       buttonShape: data.buttonShape.present
           ? data.buttonShape.value
           : this.buttonShape,
+      freeX: data.freeX.present ? data.freeX.value : this.freeX,
+      freeY: data.freeY.present ? data.freeY.value : this.freeY,
+      freeW: data.freeW.present ? data.freeW.value : this.freeW,
+      freeH: data.freeH.present ? data.freeH.value : this.freeH,
+      showLabel: data.showLabel.present ? data.showLabel.value : this.showLabel,
       codeJson: data.codeJson.present ? data.codeJson.value : this.codeJson,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
@@ -1602,6 +1769,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
           ..write('rowSpan: $rowSpan, ')
           ..write('colorValue: $colorValue, ')
           ..write('buttonShape: $buttonShape, ')
+          ..write('freeX: $freeX, ')
+          ..write('freeY: $freeY, ')
+          ..write('freeW: $freeW, ')
+          ..write('freeH: $freeH, ')
+          ..write('showLabel: $showLabel, ')
           ..write('codeJson: $codeJson, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -1621,6 +1793,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
     rowSpan,
     colorValue,
     buttonShape,
+    freeX,
+    freeY,
+    freeW,
+    freeH,
+    showLabel,
     codeJson,
     createdAt,
   );
@@ -1639,6 +1816,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
           other.rowSpan == this.rowSpan &&
           other.colorValue == this.colorValue &&
           other.buttonShape == this.buttonShape &&
+          other.freeX == this.freeX &&
+          other.freeY == this.freeY &&
+          other.freeW == this.freeW &&
+          other.freeH == this.freeH &&
+          other.showLabel == this.showLabel &&
           other.codeJson == this.codeJson &&
           other.createdAt == this.createdAt);
 }
@@ -1655,6 +1837,11 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
   final Value<int> rowSpan;
   final Value<int?> colorValue;
   final Value<String> buttonShape;
+  final Value<double?> freeX;
+  final Value<double?> freeY;
+  final Value<double?> freeW;
+  final Value<double?> freeH;
+  final Value<bool> showLabel;
   final Value<String> codeJson;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
@@ -1670,6 +1857,11 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
     this.rowSpan = const Value.absent(),
     this.colorValue = const Value.absent(),
     this.buttonShape = const Value.absent(),
+    this.freeX = const Value.absent(),
+    this.freeY = const Value.absent(),
+    this.freeW = const Value.absent(),
+    this.freeH = const Value.absent(),
+    this.showLabel = const Value.absent(),
     this.codeJson = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1686,6 +1878,11 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
     this.rowSpan = const Value.absent(),
     this.colorValue = const Value.absent(),
     this.buttonShape = const Value.absent(),
+    this.freeX = const Value.absent(),
+    this.freeY = const Value.absent(),
+    this.freeW = const Value.absent(),
+    this.freeH = const Value.absent(),
+    this.showLabel = const Value.absent(),
     required String codeJson,
     required DateTime createdAt,
     this.rowid = const Value.absent(),
@@ -1707,6 +1904,11 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
     Expression<int>? rowSpan,
     Expression<int>? colorValue,
     Expression<String>? buttonShape,
+    Expression<double>? freeX,
+    Expression<double>? freeY,
+    Expression<double>? freeW,
+    Expression<double>? freeH,
+    Expression<bool>? showLabel,
     Expression<String>? codeJson,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
@@ -1723,6 +1925,11 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
       if (rowSpan != null) 'row_span': rowSpan,
       if (colorValue != null) 'color_value': colorValue,
       if (buttonShape != null) 'button_shape': buttonShape,
+      if (freeX != null) 'free_x': freeX,
+      if (freeY != null) 'free_y': freeY,
+      if (freeW != null) 'free_w': freeW,
+      if (freeH != null) 'free_h': freeH,
+      if (showLabel != null) 'show_label': showLabel,
       if (codeJson != null) 'code_json': codeJson,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
@@ -1741,6 +1948,11 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
     Value<int>? rowSpan,
     Value<int?>? colorValue,
     Value<String>? buttonShape,
+    Value<double?>? freeX,
+    Value<double?>? freeY,
+    Value<double?>? freeW,
+    Value<double?>? freeH,
+    Value<bool>? showLabel,
     Value<String>? codeJson,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
@@ -1757,6 +1969,11 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
       rowSpan: rowSpan ?? this.rowSpan,
       colorValue: colorValue ?? this.colorValue,
       buttonShape: buttonShape ?? this.buttonShape,
+      freeX: freeX ?? this.freeX,
+      freeY: freeY ?? this.freeY,
+      freeW: freeW ?? this.freeW,
+      freeH: freeH ?? this.freeH,
+      showLabel: showLabel ?? this.showLabel,
       codeJson: codeJson ?? this.codeJson,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
@@ -1799,6 +2016,21 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
     if (buttonShape.present) {
       map['button_shape'] = Variable<String>(buttonShape.value);
     }
+    if (freeX.present) {
+      map['free_x'] = Variable<double>(freeX.value);
+    }
+    if (freeY.present) {
+      map['free_y'] = Variable<double>(freeY.value);
+    }
+    if (freeW.present) {
+      map['free_w'] = Variable<double>(freeW.value);
+    }
+    if (freeH.present) {
+      map['free_h'] = Variable<double>(freeH.value);
+    }
+    if (showLabel.present) {
+      map['show_label'] = Variable<bool>(showLabel.value);
+    }
     if (codeJson.present) {
       map['code_json'] = Variable<String>(codeJson.value);
     }
@@ -1825,6 +2057,11 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
           ..write('rowSpan: $rowSpan, ')
           ..write('colorValue: $colorValue, ')
           ..write('buttonShape: $buttonShape, ')
+          ..write('freeX: $freeX, ')
+          ..write('freeY: $freeY, ')
+          ..write('freeW: $freeW, ')
+          ..write('freeH: $freeH, ')
+          ..write('showLabel: $showLabel, ')
           ..write('codeJson: $codeJson, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
@@ -3831,6 +4068,11 @@ typedef $$IrKeysTableCreateCompanionBuilder = IrKeysCompanion Function({
   Value<int> rowSpan,
   Value<int?> colorValue,
   Value<String> buttonShape,
+  Value<double?> freeX,
+  Value<double?> freeY,
+  Value<double?> freeW,
+  Value<double?> freeH,
+  Value<bool> showLabel,
   required String codeJson,
   required DateTime createdAt,
   Value<int> rowid,
@@ -3847,6 +4089,11 @@ typedef $$IrKeysTableUpdateCompanionBuilder = IrKeysCompanion Function({
   Value<int> rowSpan,
   Value<int?> colorValue,
   Value<String> buttonShape,
+  Value<double?> freeX,
+  Value<double?> freeY,
+  Value<double?> freeW,
+  Value<double?> freeH,
+  Value<bool> showLabel,
   Value<String> codeJson,
   Value<DateTime> createdAt,
   Value<int> rowid,
@@ -3930,6 +4177,31 @@ class $$IrKeysTableFilterComposer
 
   ColumnFilters<String> get buttonShape => $composableBuilder(
     column: $table.buttonShape,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get freeX => $composableBuilder(
+    column: $table.freeX,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get freeY => $composableBuilder(
+    column: $table.freeY,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get freeW => $composableBuilder(
+    column: $table.freeW,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get freeH => $composableBuilder(
+    column: $table.freeH,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get showLabel => $composableBuilder(
+    column: $table.showLabel,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4026,6 +4298,31 @@ class $$IrKeysTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get freeX => $composableBuilder(
+    column: $table.freeX,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get freeY => $composableBuilder(
+    column: $table.freeY,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get freeW => $composableBuilder(
+    column: $table.freeW,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get freeH => $composableBuilder(
+    column: $table.freeH,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get showLabel => $composableBuilder(
+    column: $table.showLabel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get codeJson => $composableBuilder(
     column: $table.codeJson,
     builder: (column) => ColumnOrderings(column),
@@ -4105,6 +4402,21 @@ class $$IrKeysTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<double> get freeX =>
+      $composableBuilder(column: $table.freeX, builder: (column) => column);
+
+  GeneratedColumn<double> get freeY =>
+      $composableBuilder(column: $table.freeY, builder: (column) => column);
+
+  GeneratedColumn<double> get freeW =>
+      $composableBuilder(column: $table.freeW, builder: (column) => column);
+
+  GeneratedColumn<double> get freeH =>
+      $composableBuilder(column: $table.freeH, builder: (column) => column);
+
+  GeneratedColumn<bool> get showLabel =>
+      $composableBuilder(column: $table.showLabel, builder: (column) => column);
+
   GeneratedColumn<String> get codeJson =>
       $composableBuilder(column: $table.codeJson, builder: (column) => column);
 
@@ -4174,6 +4486,11 @@ class $$IrKeysTableTableManager
                 Value<int> rowSpan = const Value.absent(),
                 Value<int?> colorValue = const Value.absent(),
                 Value<String> buttonShape = const Value.absent(),
+                Value<double?> freeX = const Value.absent(),
+                Value<double?> freeY = const Value.absent(),
+                Value<double?> freeW = const Value.absent(),
+                Value<double?> freeH = const Value.absent(),
+                Value<bool> showLabel = const Value.absent(),
                 Value<String> codeJson = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -4189,6 +4506,11 @@ class $$IrKeysTableTableManager
                 rowSpan: rowSpan,
                 colorValue: colorValue,
                 buttonShape: buttonShape,
+                freeX: freeX,
+                freeY: freeY,
+                freeW: freeW,
+                freeH: freeH,
+                showLabel: showLabel,
                 codeJson: codeJson,
                 createdAt: createdAt,
                 rowid: rowid,
@@ -4206,6 +4528,11 @@ class $$IrKeysTableTableManager
                 Value<int> rowSpan = const Value.absent(),
                 Value<int?> colorValue = const Value.absent(),
                 Value<String> buttonShape = const Value.absent(),
+                Value<double?> freeX = const Value.absent(),
+                Value<double?> freeY = const Value.absent(),
+                Value<double?> freeW = const Value.absent(),
+                Value<double?> freeH = const Value.absent(),
+                Value<bool> showLabel = const Value.absent(),
                 required String codeJson,
                 required DateTime createdAt,
                 Value<int> rowid = const Value.absent(),
@@ -4221,6 +4548,11 @@ class $$IrKeysTableTableManager
                 rowSpan: rowSpan,
                 colorValue: colorValue,
                 buttonShape: buttonShape,
+                freeX: freeX,
+                freeY: freeY,
+                freeW: freeW,
+                freeH: freeH,
+                showLabel: showLabel,
                 codeJson: codeJson,
                 createdAt: createdAt,
                 rowid: rowid,

@@ -15,21 +15,21 @@ const int kMinKeyGridColumns = 2;
 
 /// Größte Spaltenzahl des Tastenrasters.
 ///
-/// Die effektive Feinheit der Platzierung kommt über zwei Wege, ohne
-/// das Datenmodell zu ändern: (1) die gespeicherte Spaltenzahl selbst
-/// (2–12) – mehr Spalten bedeuten kleinere, feinere Zellen; (2) eine
-/// rein visuelle Halbzell-Vorschau beim Ziehen (siehe
-/// `_updateHalfCellPreview` im Editor-State): Das Drop-Rechteck
-/// rastet in halben Zellen ein und zeigt so feiner an, wohin die Taste
-/// springt. Gespeichert werden weiterhin ausschließlich ganzzahlige
-/// `gridRow`/`gridColumn`/`colSpan`/`rowSpan` – die nächstgelegene
-/// ganze Zelle. Ein internes Unterraster im Datenmodell (z. B. Faktor
-/// 3 auf die Spaltenzahl) würde eine Migration bestehender Layouts
-/// erfordern und wird bewusst nicht eingeführt. Das feine
-/// Hintergrundraster (Minor-Linien alle Viertelzelle, Major-Linien je
-/// Zelle, siehe `_EditorGridPainter`) dient der Orientierung beim
-/// Ziehen; gezogen und per Pinch skaliert wird immer auf ganze Zellen
-/// eingerastet.
+/// Die Spaltenzahl (2–12) legt die Zellengröße des Hintergrundrasters
+/// fest; eine Zelle ist zugleich eine Raster-Einheit der Freiform-
+/// Koordinaten (`freeX`/`freeY`/`freeW`/`freeH` einer Taste, siehe
+/// [KeyFreeformRect]). Tasten, die noch keine Freiform-Koordinaten
+/// haben (`freeX == null`), leben im ganzzahligen Raster
+/// (`gridRow`/`gridColumn`/`colSpan`/`rowSpan`) und werden unter sich
+/// nach der Home-Screen-Verdrängungsregel ([resolveKeyLayout]/
+/// [normalizeKeyPlacements]) überlappungsfrei angeordnet. Sobald eine
+/// solche Taste frei gezogen oder per Pinch in der Größe verändert
+/// wird, wandelt der Editor sie in eine Freiform-Taste um und
+/// speichert ihre Lage in Raster-Einheiten (auf zwei Dezimalstellen
+/// gerundet) – verschiebbar in jedem Pixel, ohne Zell-Sprung. Das
+/// feine Hintergrundraster (Minor-Linien alle Viertelzelle,
+/// Major-Linien je Zelle, siehe `_EditorGridPainter`) bleibt reine
+/// Orientierung für die freie Platzierung.
 const int kMaxKeyGridColumns = 12;
 
 /// Begrenzt eine Spaltenzahl auf den erlaubten Bereich (2–12).
@@ -133,6 +133,79 @@ KeyGridPlacement placementForKey(IrKey key, int gridColumns) =>
       ),
       gridColumns,
     );
+
+/// Freie Lage und Größe einer Taste in Raster-Einheiten (eine Einheit
+/// = eine Rasterzelle): [freeX]/[freeY] sind die linke obere Ecke,
+/// [freeW]/[freeH] die Ausdehnung. Das ist die Editor-Spiegelung der
+/// gleichnamigen Felder von `IrKey` (Backend-API: `freeX`/`freeY`/
+/// `freeW`/`freeH`, `null` = Raster-Modus, Getter `hasFreeformLayout`
+/// und `effectiveX`/`effectiveY`/`effectiveW`/`effectiveH`); der
+/// Editor-Screen speichert ein solches Rechteck per
+/// `RemoteRepository.updateKeyFreeformLayout`.
+class KeyFreeformRect {
+  final double freeX;
+  final double freeY;
+  final double freeW;
+  final double freeH;
+
+  const KeyFreeformRect({
+    required this.freeX,
+    required this.freeY,
+    required this.freeW,
+    required this.freeH,
+  });
+
+  double get endX => freeX + freeW;
+  double get endY => freeY + freeH;
+
+  KeyFreeformRect copyWith({
+    double? freeX,
+    double? freeY,
+    double? freeW,
+    double? freeH,
+  }) => KeyFreeformRect(
+    freeX: freeX ?? this.freeX,
+    freeY: freeY ?? this.freeY,
+    freeW: freeW ?? this.freeW,
+    freeH: freeH ?? this.freeH,
+  );
+
+  /// Näherungsvergleich (Standard-Toleranz ein Hundertstel Rastereinheit,
+  /// also die Speicher-Rundung) für Vorschau-/Gespeichert-Vergleiche.
+  bool approxEquals(KeyFreeformRect other, [double epsilon = 0.011]) =>
+      (freeX - other.freeX).abs() <= epsilon &&
+      (freeY - other.freeY).abs() <= epsilon &&
+      (freeW - other.freeW).abs() <= epsilon &&
+      (freeH - other.freeH).abs() <= epsilon;
+
+  @override
+  bool operator ==(Object other) =>
+      other is KeyFreeformRect &&
+      other.freeX == freeX &&
+      other.freeY == freeY &&
+      other.freeW == freeW &&
+      other.freeH == freeH;
+
+  @override
+  int get hashCode => Object.hash(freeX, freeY, freeW, freeH);
+
+  @override
+  String toString() =>
+      'KeyFreeformRect(freeX: $freeX, freeY: $freeY, freeW: $freeW, freeH: $freeH)';
+}
+
+/// Rundet alle vier Werte eines Freiform-Rechtecks auf zwei
+/// Dezimalstellen – so werden Zug/Pinch-Ergebnisse gespeichert
+/// (Live-Vorschau bleibt ungerundet und folgt dem Zeiger kontinuierlich).
+KeyFreeformRect roundKeyFreeformRect(KeyFreeformRect rect) {
+  double round2(double value) => (value * 100).round() / 100;
+  return KeyFreeformRect(
+    freeX: round2(rect.freeX),
+    freeY: round2(rect.freeY),
+    freeW: round2(rect.freeW),
+    freeH: round2(rect.freeH),
+  );
+}
 
 /// Fallback-Text für eine Taste ohne eigene Bezeichnung.
 ///
@@ -402,8 +475,9 @@ class KeyPresetTemplate {
 /// genauer: Hoch Zeile 0, Spalten 1–2; Links Zeilen 1–2, Spalte 0;
 /// OK Zeile 1–2/Spalten 1–2 (Raute `diamond`), Rechts Zeile 1–2/
 /// Spalte 3, Runter Zeile 3/Spalten 1–2. Richtungs-Tasten sind
-/// Dreiecke (`triangle`, Spitze oben; die Richtung zeigt das
-/// Pfeil-Symbol), OK ist eine Raute. Bei 3 Spalten die kompakte
+/// Dreieck-Segmente, die zur Mitte zeigen (`tri_down`/`tri_up`/
+/// `tri_right`/`tri_left`) und mit der OK-Raute (`diamond`) ein
+/// geschlossenes Diamant-Pad bilden. Bei 3 Spalten die kompakte
 /// Plus-Form (alle 1×1, OK als 1×1-Raute in der Mitte).
 List<KeyPresetTemplate>? dpadPresetForColumns(int gridColumns) {
   return switch (clampKeyGridColumns(gridColumns)) {
@@ -411,7 +485,7 @@ List<KeyPresetTemplate>? dpadPresetForColumns(int gridColumns) {
       KeyPresetTemplate(
         label: 'Hoch',
         iconKey: 'up',
-        buttonShape: 'triangle',
+        buttonShape: 'tri_down',
         placeholderCommand: '01',
         row: 0,
         column: 1,
@@ -420,7 +494,7 @@ List<KeyPresetTemplate>? dpadPresetForColumns(int gridColumns) {
       KeyPresetTemplate(
         label: 'Links',
         iconKey: 'left',
-        buttonShape: 'triangle',
+        buttonShape: 'tri_right',
         placeholderCommand: '03',
         row: 1,
         column: 0,
@@ -439,7 +513,7 @@ List<KeyPresetTemplate>? dpadPresetForColumns(int gridColumns) {
       KeyPresetTemplate(
         label: 'Rechts',
         iconKey: 'right',
-        buttonShape: 'triangle',
+        buttonShape: 'tri_left',
         placeholderCommand: '04',
         row: 1,
         column: 3,
@@ -448,7 +522,7 @@ List<KeyPresetTemplate>? dpadPresetForColumns(int gridColumns) {
       KeyPresetTemplate(
         label: 'Runter',
         iconKey: 'down',
-        buttonShape: 'triangle',
+        buttonShape: 'tri_up',
         placeholderCommand: '02',
         row: 3,
         column: 1,
@@ -459,7 +533,7 @@ List<KeyPresetTemplate>? dpadPresetForColumns(int gridColumns) {
       KeyPresetTemplate(
         label: 'Hoch',
         iconKey: 'up',
-        buttonShape: 'triangle',
+        buttonShape: 'tri_down',
         placeholderCommand: '01',
         row: 0,
         column: 1,
@@ -467,7 +541,7 @@ List<KeyPresetTemplate>? dpadPresetForColumns(int gridColumns) {
       KeyPresetTemplate(
         label: 'Links',
         iconKey: 'left',
-        buttonShape: 'triangle',
+        buttonShape: 'tri_right',
         placeholderCommand: '03',
         row: 1,
         column: 0,
@@ -483,7 +557,7 @@ List<KeyPresetTemplate>? dpadPresetForColumns(int gridColumns) {
       KeyPresetTemplate(
         label: 'Rechts',
         iconKey: 'right',
-        buttonShape: 'triangle',
+        buttonShape: 'tri_left',
         placeholderCommand: '04',
         row: 1,
         column: 2,
@@ -491,7 +565,7 @@ List<KeyPresetTemplate>? dpadPresetForColumns(int gridColumns) {
       KeyPresetTemplate(
         label: 'Runter',
         iconKey: 'down',
-        buttonShape: 'triangle',
+        buttonShape: 'tri_up',
         placeholderCommand: '02',
         row: 2,
         column: 1,
@@ -517,37 +591,56 @@ class KeyAppearanceOverride {
   /// Form-Kennung aus `IrButtonShape` (Standard `'rounded'`).
   final String buttonShape;
 
+  /// Ob die Bezeichnung angezeigt wird (Backend-Feld `showLabel` der
+  /// Taste, Standard `true`); `false` zeigt im Editor nur das Symbol
+  /// (bzw. eine leere Taste). Der gespeicherte [label]-Text bleibt
+  /// davon unberührt und ist weiterhin der Export-Fallback.
+  final bool showLabel;
+
   const KeyAppearanceOverride({
     required this.label,
     required this.iconKey,
     required this.colorValue,
     this.buttonShape = 'rounded',
+    this.showLabel = true,
   });
 }
 
 /// WYSIWYG-Raster-Vorschau einer Fernbedienung für den Editor.
 ///
-/// Zeichnet jede Taste an ihrer Rasterzelle ([IrKey.gridRow]/
-/// [gridColumn]/[colSpan]/[rowSpan]) in einem Raster mit [gridColumns]
-/// Spalten; freie Zellen bleiben leer. Interaktion:
-/// - Tippen wählt eine Taste aus ([onSelected]); Tippen auf eine freie
-///   Zelle hebt die Auswahl wieder auf.
-/// - Langdruck-Ziehen verschiebt eine Taste auf eine Zielzelle; andere
-///   Tasten weichen nach der Home-Screen-Regel aus ([resolveKeyLayout]).
-///   Während des Ziehens zeigt eine Geister-Vorschau die exakte
-///   Zielposition aller verdrängten Tasten. Das Drop-Rechteck rastet
-///   dabei in halben Zellen ein (nur Anzeige, `_dropPreviewHalf`);
-///   gespeichert wird die nächstgelegene ganze Zelle.
-/// - Die gewählte Taste zeigt große Resize-Griffe rechts/unten und in
-///   der rechten unteren Ecke (live während des Ziehens der Griffe) und
-///   lässt sich zusätzlich per Zwei-Finger-Pinch in der Geste skalieren
-///   (horizontal → Breite, vertikal → Höhe).
+/// Zeichnet jede Taste in einem Raster mit [gridColumns] Spalten:
+/// Raster-Tasten an ihrer Zelle ([IrKey.gridRow]/[gridColumn]/
+/// [colSpan]/[rowSpan]), Freiform-Tasten an ihren exakten
+/// Freiform-Koordinaten ([IrKey.effectiveX]/[effectiveY]/[effectiveW]/
+/// [effectiveH]). Interaktion:
+/// - Tippen wählt eine Taste NUR aus ([onSelected], Highlight) –
+///   das Bearbeitungs-Panel öffnet sich dadurch nicht. Dazu tippt
+///   der Nutzer auf das Stift-Overlay der gewählten Taste
+///   ([onEditRequested]); Tippen auf eine freie Zelle hebt die
+///   Auswahl wieder auf.
+/// - Langdruck-Ziehen verschiebt eine Taste FREI: Sie folgt dem
+///   Zeiger kontinuierlich in Freiform-Koordinaten (kein Zell-Sprung;
+///   das Feedback des Draggables und das Drop-Rechteck zeigen die
+///   exakte Lage). Beim Loslassen werden `freeX`/`freeY` in
+///   Raster-Einheiten auf zwei Dezimalstellen gerundet über
+///   [onFreeformLayoutChanged] gemeldet; eine Raster-Taste wird
+///   dabei in eine Freiform-Taste umgewandelt (Start-Rechteck aus
+///   ihrer Zelle). Freiform-Tasten nimmt die Verdrängungslogik nie
+///   aus und verschiebt sie nicht; Raster-Tasten behalten unter sich
+///   die Home-Screen-Verdrängung ([resolveKeyLayout]/
+/// [normalizeKeyPlacements]) bei Normalisierung/Spaltenwechsel.
+/// - Die Größe ändert sich AUSSCHLIESSLICH per Zwei-Finger-Pinch auf
+///   der gewählten Taste (`horizontalScale` → Breite,
+///   `verticalScale` → Höhe, Live-Vorschau in Freiform-Koordinaten,
+///   Speichern beim Loslassen). Resize-Griffe gibt es keine mehr.
 ///
-/// Geänderte Platzierungen werden erst beim Loslassen über
-/// [onLayoutChanged] gemeldet (nur Tasten, deren Platzierung sich
-/// gegenüber den übergebenen [keys] geändert hat); die Vorschau selbst
-/// arbeitet mit lokalem State und zeichnet pro Drag-Schritt höchstens
-/// einmal neu. Zellen sind per [RepaintBoundary] isoliert.
+/// Geänderte Freiform-Rechtecke werden erst beim Loslassen über
+/// [onFreeformLayoutChanged] gemeldet (nur Tasten, deren Rechteck
+/// sich gegenüber den übergebenen [keys] geändert hat); die Vorschau
+/// selbst arbeitet mit lokalem State und zeichnet pro Drag-Schritt
+/// höchstens einmal neu. Zellen sind per [RepaintBoundary] isoliert.
+/// [onLayoutChanged] bleibt als (derzeit nicht genutzte) Kompatibilitäts-
+/// Schnittstelle für ganzzahlige Platzierungen erhalten.
 class RemoteLayoutEditor extends StatefulWidget {
   final List<IrKey> keys;
   final int gridColumns;
@@ -563,6 +656,20 @@ class RemoteLayoutEditor extends StatefulWidget {
   /// Anzeige-Überschreibungen für die Live-Vorschau (Panel-Entwürfe).
   final Map<String, KeyAppearanceOverride> appearanceOverrides;
 
+  /// Explizite „Bearbeiten“-Einladung: wird aufgerufen, wenn der
+  /// Nutzer auf das Stift-Overlay der gewählten Taste tippt. Tippen
+  /// auf eine Taste selbst meldet nur [onSelected] (Auswahl ohne
+  /// Panel). Fehlt der Rückruf, wird kein Stift-Overlay gezeigt.
+  final ValueChanged<String>? onEditRequested;
+
+  /// Neue Freiform-Rechtecke nach einem freien Drag oder Pinch-Ende
+  /// (Tasten-ID → Rechteck, auf zwei Dezimalstellen gerundet). Der
+  /// Aufrufer speichert sie per
+  /// `RemoteRepository.updateKeyFreeformLayout`. Fehlt der Rückruf,
+  /// bleibt es bei der lokalen Vorschau (z. B. reine Anzeige).
+  final void Function(Map<String, KeyFreeformRect> changedRects)?
+  onFreeformLayoutChanged;
+
   const RemoteLayoutEditor({
     super.key,
     required this.keys,
@@ -571,6 +678,8 @@ class RemoteLayoutEditor extends StatefulWidget {
     required this.onSelected,
     required this.onLayoutChanged,
     this.appearanceOverrides = const <String, KeyAppearanceOverride>{},
+    this.onEditRequested,
+    this.onFreeformLayoutChanged,
   });
 
   @override
@@ -582,85 +691,144 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
 
   /// Schlüssel des Canvas (`SizedBox` um den Stack), um die globale
   /// Pointer-Position beim Ziehen in Canvas-Koordinaten umzurechnen
-  /// (siehe [_updateHalfCellPreview]).
+  /// (siehe [_freeRectFromGlobal]).
   final GlobalKey _canvasKey = GlobalKey();
-
-  /// Halbzellig eingerastete Vorschau-Zelle (gebrochene Koordinaten:
-  /// z. B. `dx = 1.5`) für das Drop-Rechteck während eines Drags.
-  /// Rein visuell – gespeichert wird immer die nächstgelegene ganze
-  /// Zelle ([_dropCell] aus den Zellen-`DragTarget`s).
-  Offset? _dropPreviewHalf;
 
   /// Beim ersten Drag-Update festgehaltene Griffposition relativ zur
   /// linken oberen Ecke der gezogenen Taste (in Canvas-Koordinaten),
   /// damit aus der Pointer-Position die Ankerkante der Taste folgt.
   Offset? _dragGrabOffset;
 
-  /// Optimistische Platzierungen, bis die gespeicherten Tasten nachziehen.
-  Map<String, KeyGridPlacement> _overrides = <String, KeyGridPlacement>{};
+  /// Optimistische Freiform-Rechtecke (Live-Pinch bzw. bis die
+  /// gespeicherten Tasten nach einem Drag/Pinch nachziehen). Eine
+  /// Raster-Taste mit Eintrag hier wird wie eine Freiform-Taste
+  /// gezeichnet und aus der Raster-Normalisierung herausgenommen.
+  final Map<String, KeyFreeformRect> _freeformOverrides =
+      <String, KeyFreeformRect>{};
 
   String? _draggingId;
-  Offset? _dropCell;
-  KeyGridPlacement? _dragSpan;
 
-  String? _resizingId;
-  KeyGridPlacement? _resizeBase;
-  double _resizeAccumX = 0;
-  double _resizeAccumY = 0;
+  /// Ganzzahlige Zelle unter dem Zeiger (nur Kandidaten-Hervorhebung
+  /// der Zellen-`DragTarget`s und Fallback beim Loslassen).
+  Offset? _dropCell;
+
+  /// Start-Rechteck der gezogenen Taste (Breite/Höhe bleiben beim
+  /// freien Ziehen erhalten) und dessen kontinuierlich folgende
+  /// Vorschau (ohne Zell-Snapping) während des Drags.
+  KeyFreeformRect? _dragBaseRect;
+  KeyFreeformRect? _freeDragPreviewRect;
+
   double _cellWidth = 0;
   double _cellHeight = 0;
 
-  /// `true` während eines aktiven Zwei-Finger-Pinch-Resizes (siehe
-  /// [_beginPinchResize]). Die Pinch-Geste läuft über dieselben
-  /// Felder wie das Ziehen der Resize-Griffe, damit beide Wege
-  /// dieselbe Live-Vorschau und dasselbe Speichern beim Loslassen
-  /// verwenden.
+  /// `true` während eines aktiven Zwei-Finger-Pinch-Resizes auf der
+  /// gewählten Taste (siehe [_beginPinchResize]); [_pinchBaseRect]
+  /// hält das Freiform-Rechteck vom Gestenstart fest, auf das die
+  /// Skalierungsfaktoren angewendet werden.
   bool _pinchActive = false;
+  String? _pinchingId;
+  KeyFreeformRect? _pinchBaseRect;
 
   int get _columns => clampKeyGridColumns(widget.gridColumns);
 
-  Map<String, KeyGridPlacement> _propPlacements() => <String, KeyGridPlacement>{
-    for (final key in widget.keys) key.id: placementForKey(key, _columns),
-  };
+  /// Ganzzahlige Platzierungen NUR der Raster-Tasten (ohne Freiform-
+  /// Tasten und ohne Tasten mit Freiform-Override): Sie werden unter
+  /// sich wie bisher überlappungsfrei normalisiert. Freiform-Tasten
+  /// sind frei platziert und werden von der Verdrängung nie verschoben.
+  Map<String, KeyGridPlacement> _rasterPlacements() {
+    final rasterKeys = widget.keys
+        .where(
+          (key) =>
+              !key.hasFreeformLayout && !_freeformOverrides.containsKey(key.id),
+        )
+        .toList();
+    return normalizeKeyPlacements(rasterKeys, _columns);
+  }
 
-  Map<String, KeyGridPlacement> _effectivePlacements() =>
-      normalizeKeyPlacements(widget.keys, _columns, <String, KeyGridPlacement>{
-        ..._propPlacements(),
-        ..._overrides,
-      });
+  IrKey? _keyById(String? id) {
+    if (id == null) return null;
+    for (final key in widget.keys) {
+      if (key.id == id) return key;
+    }
+    return null;
+  }
 
-  Map<String, KeyGridPlacement> _changedFromProps(
-    Map<String, KeyGridPlacement> resolved,
+  /// Gespeichertes (nicht optimistisches) Rechteck einer Taste:
+  /// Freiform-Werte oder – bei Raster-Tasten – ihre normalisierte Zelle.
+  KeyFreeformRect _savedRectFor(
+    IrKey key,
+    Map<String, KeyGridPlacement> rasterPlacements,
   ) {
-    final props = _propPlacements();
-    return <String, KeyGridPlacement>{
-      for (final key in widget.keys)
-        if (resolved[key.id] != null && resolved[key.id] != props[key.id])
-          key.id: resolved[key.id]!,
-    };
+    if (key.hasFreeformLayout) {
+      return KeyFreeformRect(
+        freeX: key.effectiveX,
+        freeY: key.effectiveY,
+        freeW: key.effectiveW,
+        freeH: key.effectiveH,
+      );
+    }
+    final placement =
+        rasterPlacements[key.id] ?? placementForKey(key, _columns);
+    return KeyFreeformRect(
+      freeX: placement.column.toDouble(),
+      freeY: placement.row.toDouble(),
+      freeW: placement.colSpan.toDouble(),
+      freeH: placement.rowSpan.toDouble(),
+    );
+  }
+
+  /// Aktuell anzuzeigendes Rechteck: Live-Override schlägt gespeicherten
+  /// Wert (Pinch-Vorschau bzw. eben abgelegte freie Lage).
+  KeyFreeformRect _rectFor(
+    IrKey key,
+    Map<String, KeyGridPlacement> rasterPlacements,
+  ) {
+    return _freeformOverrides[key.id] ?? _savedRectFor(key, rasterPlacements);
+  }
+
+  /// Klemmt ein Live-Zielrechteck (Drag/Pinch) ins Raster: Breite
+  /// 0,4 bis zur rechten Kante, Höhe 0,4 bis 3 Zeilen (wie die bisherige
+  /// `rowSpan`-Grenze), Position ab (0, 0) und links/rechts im Raster.
+  KeyFreeformRect _clampLiveRect(KeyFreeformRect rect) {
+    final width = rect.freeW.clamp(0.4, _columns.toDouble()).toDouble();
+    final height = rect.freeH.clamp(0.4, 3.0).toDouble();
+    final x = rect.freeX
+        .clamp(0.0, (_columns - width).clamp(0.0, _columns.toDouble()))
+        .toDouble();
+    final y = math.max(0.0, rect.freeY);
+    return KeyFreeformRect(freeX: x, freeY: y, freeW: width, freeH: height);
   }
 
   @override
   void didUpdateWidget(RemoteLayoutEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Übernahmen verwerfen, sobald die gespeicherten Tasten sie erreicht
-    // haben; unbekannte Tasten (gelöscht) fallen ebenfalls heraus.
-    final props = _propPlacements();
-    _overrides.removeWhere(
-      (id, placement) => !props.containsKey(id) || props[id] == placement,
+    // Freiform-Overrides verwerfen, sobald die gespeicherten Tasten sie
+    // erreicht haben (gerundeter Vergleich); unbekannte Tasten
+    // (gelöscht) fallen ebenfalls heraus. Für den Vergleich werden die
+    // gespeicherten Rechtecke ohne Overrides herangezogen.
+    final allRasterPlacements = normalizeKeyPlacements(
+      widget.keys.where((k) => !k.hasFreeformLayout).toList(),
+      _columns,
     );
-    if (_draggingId != null &&
-        !widget.keys.any((key) => key.id == _draggingId)) {
+    final saved = <String, KeyFreeformRect>{
+      for (final key in widget.keys)
+        key.id: _savedRectFor(key, allRasterPlacements),
+    };
+    _freeformOverrides.removeWhere((id, rect) {
+      final stored = saved[id];
+      return stored == null ||
+          roundKeyFreeformRect(rect).approxEquals(roundKeyFreeformRect(stored));
+    });
+    if (_draggingId != null && _keyById(_draggingId) == null) {
       _draggingId = null;
       _dropCell = null;
-      _dragSpan = null;
-      _dropPreviewHalf = null;
+      _dragBaseRect = null;
+      _freeDragPreviewRect = null;
       _dragGrabOffset = null;
     }
-    if (_resizingId != null &&
-        !widget.keys.any((key) => key.id == _resizingId)) {
-      _resizingId = null;
-      _resizeBase = null;
+    if (_pinchingId != null && _keyById(_pinchingId) == null) {
+      _pinchingId = null;
+      _pinchBaseRect = null;
       _pinchActive = false;
     }
   }
@@ -670,216 +838,231 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
     setState(() => _dropCell = cell);
   }
 
-  /// Halbzell-Snap nur für die Vorschau: Rechnet die globale
-  /// Pointer-Position in eine Canvas-Position um, zieht die beim
-  /// Drag-Start festgehaltene Griffposition ab (die Taste bleibt an
-  /// derselben Stelle gepackt) und rastet die Ankerkante auf halbe
-  /// Zellen ein. Das Ergebnis landet in [_dropPreviewHalf] und
-  /// verschiebt nur das Drop-Rechteck – Commit und Verdrängung
-  /// arbeiten weiter mit der ganzen Zelle aus den `DragTarget`s
-  /// ([_dropCell]), die beim Loslassen als nächstgelegene Zelle
-  /// gespeichert wird. Das feine Hintergrundraster (Viertelzellen)
-  /// hilft dabei, die halben Schritte optisch zu treffen.
-  void _updateHalfCellPreview(Offset globalPointerPosition) {
-    final span = _dragSpan;
-    if (_draggingId == null || span == null) return;
-    if (_cellWidth <= 0 || _cellHeight <= 0) return;
+  /// Rechnet eine globale Pointer-Position in ein freies Ziel-Rechteck
+  /// um: globale Position → Canvas-Lokalposition, minus die beim
+  /// Drag-Start festgehaltene Griffposition (die Taste bleibt an
+  /// derselben Stelle gepackt), durch die Zell-Schritte geteilt.
+  /// KEIN Einrasten – die Taste folgt dem Zeiger in jedem Pixel;
+  /// gerundet wird erst beim Speichern. Gibt `null` zurück, wenn das
+  /// Canvas (noch) nicht vermessen werden kann.
+  KeyFreeformRect? _freeRectFromGlobal(
+    Offset globalPointerPosition,
+    KeyFreeformRect base,
+  ) {
+    if (_cellWidth <= 0 || _cellHeight <= 0) return null;
     final renderObject = _canvasKey.currentContext?.findRenderObject();
-    if (renderObject is! RenderBox || !renderObject.attached) return;
+    if (renderObject is! RenderBox || !renderObject.attached) return null;
     final local = renderObject.globalToLocal(globalPointerPosition);
     final pitchX = _cellWidth + _spacing;
     final pitchY = _cellHeight + _spacing;
     // Erster Aufruf nach Drag-Start: Griffposition relativ zur
     // linken oberen Ecke der Taste festhalten (die Taste selbst
-    // steht am Drag noch auf ihrer Ausgangszelle).
+    // steht am Drag noch auf ihrer Ausgangslage).
     final grabOffset = _dragGrabOffset ??= Offset(
-      local.dx - span.column * pitchX,
-      local.dy - span.row * pitchY,
+      local.dx - base.freeX * pitchX,
+      local.dy - base.freeY * pitchY,
     );
     final anchor = local - grabOffset;
-    final halfColumn = ((anchor.dx / pitchX) * 2).round() / 2;
-    final halfRow = ((anchor.dy / pitchY) * 2).round() / 2;
-    final preview = Offset(
-      halfColumn.clamp(0.0, (_columns - span.colSpan).toDouble()),
-      math.max(0.0, halfRow),
+    return _clampLiveRect(
+      KeyFreeformRect(
+        freeX: anchor.dx / pitchX,
+        freeY: anchor.dy / pitchY,
+        freeW: base.freeW,
+        freeH: base.freeH,
+      ),
     );
-    if (preview == _dropPreviewHalf) return;
-    setState(() => _dropPreviewHalf = preview);
   }
 
-  /// Beendet einen Drop: Zielzelle auflösen, Verdrängung anwenden und die
-  /// geänderten Platzierungen als lokale Vorschau + per Callback melden.
-  void _commitDrop(String draggedId, Offset targetCell) {
-    final placements = _effectivePlacements();
-    final span = placements[draggedId];
-    if (span == null) return;
-    // Ganzzahlig auf die nächstgelegene Zelle gespeichert: Die
-    // Halbzell-Vorschau (`_dropPreviewHalf`) ist reine Anzeige; ein
-    // gebrochener Zielwert würde hier ohnehin gerundet.
-    final target = clampKeyGridPlacement(
-      KeyGridPlacement(
-        row: targetCell.dy.round(),
-        column: targetCell.dx.round(),
-        colSpan: span.colSpan,
-        rowSpan: span.rowSpan,
-      ),
-      _columns,
-    );
-    final resolved = resolveKeyLayout(
-      keys: widget.keys,
-      placements: placements,
-      movedKeyId: draggedId,
-      target: target,
-      gridColumns: _columns,
-    );
-    final changes = _changedFromProps(resolved);
+  /// Kontinuierliche Drag-Vorschau: Das Drop-Rechteck folgt dem Finger
+  /// exakt (kein Halbzell-Sprung mehr). Das eigentliche Feedback des
+  /// `LongPressDraggable` bewegt die Taste selbst mit – beide nutzen
+  /// dieselbe Griffposition, landen also deckungsgleich ab.
+  void _updateFreeDragPreview(Offset globalPointerPosition) {
+    final base = _dragBaseRect;
+    if (_draggingId == null || base == null) return;
+    final preview = _freeRectFromGlobal(globalPointerPosition, base);
+    if (preview == null || preview == _freeDragPreviewRect) return;
+    setState(() => _freeDragPreviewRect = preview);
+  }
+
+  /// Setzt den Drag-Zustand zurück (Abbruch oder nach erfolgreichem
+  /// Drop; beim Drop wird vorher in [_commitFreeDrop] gespeichert).
+  void _clearDragState([String? id]) {
+    if (id != null && _draggingId != id) return;
     setState(() {
-      _overrides = changes;
       _draggingId = null;
       _dropCell = null;
-      _dragSpan = null;
-      _dropPreviewHalf = null;
+      _dragBaseRect = null;
+      _freeDragPreviewRect = null;
       _dragGrabOffset = null;
     });
-    widget.onSelected(draggedId);
-    if (changes.isNotEmpty) {
-      Haptics.press();
-      widget.onLayoutChanged(changes);
+  }
+
+  /// Beendet einen freien Drop: exakte Freiform-Lage (auf zwei
+  /// Dezimalstellen gerundet) als lokale Vorschau übernehmen, die
+  /// Taste auswählen (Panel bleibt geschlossen) und das Rechteck
+  /// per [onFreeformLayoutChanged] melden – der Aufrufer speichert
+  /// es per `updateKeyFreeformLayout`. Eine Raster-Taste wird damit
+  /// beim ersten freien Ziehen in eine Freiform-Taste umgewandelt;
+  /// Verdrängung findet beim freien Ablegen nicht statt (Raster-
+  /// Tasten behalten ihre normalisierte Lage unter sich).
+  void _commitFreeDrop(String draggedId, {Offset? globalPointer}) {
+    final key = _keyById(draggedId);
+    if (key == null) return;
+    final rasterPlacements = _rasterPlacements();
+    final saved = _savedRectFor(key, rasterPlacements);
+    final base = _dragBaseRect ?? saved;
+    KeyFreeformRect? target = _freeDragPreviewRect;
+    if (globalPointer != null) {
+      target = _freeRectFromGlobal(globalPointer, base) ?? target;
     }
-  }
-
-  void _beginResize(String keyId) {
-    final base = _effectivePlacements()[keyId];
-    if (base == null) return;
-    _resizingId = keyId;
-    _resizeBase = base;
-    _resizeAccumX = 0;
-    _resizeAccumY = 0;
-  }
-
-  /// Wendet ein Resize-Ziel [target] für Taste [id] live an: Die
-  /// Verdrängung läuft über dieselbe Home-Screen-Regel
-  /// ([resolveKeyLayout]) wie beim Ziehen; gespeichert wird erst
-  /// beim Loslassen in [_finishResize].
-  void _applyResizeTarget(String id, KeyGridPlacement target) {
-    final resolved = resolveKeyLayout(
-      keys: widget.keys,
-      placements: _effectivePlacements(),
-      movedKeyId: id,
-      target: target,
-      gridColumns: _columns,
+    target ??= _dropCell == null
+        ? saved
+        : _clampLiveRect(
+            KeyFreeformRect(
+              freeX: _dropCell!.dx,
+              freeY: _dropCell!.dy,
+              freeW: base.freeW,
+              freeH: base.freeH,
+            ),
+          );
+    final rounded = roundKeyFreeformRect(
+      _clampLiveRect(
+        KeyFreeformRect(
+          freeX: target.freeX,
+          freeY: target.freeY,
+          freeW: base.freeW,
+          freeH: base.freeH,
+        ),
+      ),
     );
-    final changes = _changedFromProps(resolved);
-    setState(() => _overrides = changes);
-  }
-
-  void _updateResize({required bool allowX, required bool allowY}) {
-    final id = _resizingId;
-    final base = _resizeBase;
-    if (id == null || base == null) return;
-    var colSpan = base.colSpan;
-    var rowSpan = base.rowSpan;
-    if (allowX && _cellWidth > 0) {
-      final steps = (_resizeAccumX / _cellWidth).round();
-      colSpan = (base.colSpan + steps).clamp(1, _columns - base.column).toInt();
-    }
-    if (allowY && _cellHeight > 0) {
-      final steps = (_resizeAccumY / _cellHeight).round();
-      rowSpan = (base.rowSpan + steps).clamp(1, 3).toInt();
-    }
-    if (colSpan == base.colSpan && rowSpan == base.rowSpan) return;
-    _applyResizeTarget(id, base.copyWith(colSpan: colSpan, rowSpan: rowSpan));
-  }
-
-  void _finishResize() {
-    final id = _resizingId;
-    if (id == null) return;
-    final changes = _changedFromProps(_effectivePlacements());
+    final changed = !rounded.approxEquals(roundKeyFreeformRect(saved));
     setState(() {
-      _resizingId = null;
-      _resizeBase = null;
-      _resizeAccumX = 0;
-      _resizeAccumY = 0;
-      _pinchActive = false;
+      if (changed) {
+        _freeformOverrides[draggedId] = rounded;
+      } else {
+        _freeformOverrides.remove(draggedId);
+      }
+      _draggingId = null;
+      _dropCell = null;
+      _dragBaseRect = null;
+      _freeDragPreviewRect = null;
+      _dragGrabOffset = null;
     });
-    if (changes.isNotEmpty) {
+    // Auswahl ohne Panel: Der Aufrufer schließt das Panel bei
+    // `onSelected`; geöffnet wird es nur über das Stift-Overlay.
+    widget.onSelected(draggedId);
+    if (changed) {
       Haptics.press();
-      widget.onLayoutChanged(changes);
+      widget.onFreeformLayoutChanged?.call(<String, KeyFreeformRect>{
+        draggedId: rounded,
+      });
     }
   }
 
   // -------------------------------------------------------------------
-  // Pinch-to-Resize (Zwei-Finger-Geste auf der gewählten Taste)
+  // Pinch-to-Resize (alleiniger Weg zur Größenänderung; keine Griffe)
   // -------------------------------------------------------------------
 
-  /// Startet ein Pinch-Resize für [keyId]. Gelöscht wird erst in
-  /// [_finishResize] (beim Ende der Geste), damit das Speichern in
-  /// beiden Resize-Wegen identisch ist.
+  /// Startet ein Pinch-Resize für [keyId] und hält dessen aktuelles
+  /// Freiform-Rechteck als Basis fest. Die Taste wird dabei gewählt
+  /// (Panel bleibt geschlossen). Erst die Zwei-Finger-Phase zählt
+  /// (siehe [_updatePinchResize]).
   void _beginPinchResize(String keyId) {
-    _beginResize(keyId);
-    if (_resizeBase == null) return;
+    final key = _keyById(keyId);
+    if (key == null) return;
+    _pinchBaseRect = _rectFor(key, _rasterPlacements());
+    _pinchingId = keyId;
     _pinchActive = true;
     Haptics.press();
     if (widget.selectedKeyId != keyId) widget.onSelected(keyId);
   }
 
-  /// Bildet die Skalierungsfaktoren der Pinch-Geste auf Zellen ab:
-  /// Die aktuelle Pixelbreite/-höhe der Taste wird mit
-  /// `horizontalScale`/`verticalScale` (`ScaleUpdateDetails`, in
-  /// dieser Flutter-Fassung verfügbar) multipliziert und auf die
-  /// nächstgelegene ganze Zellenzahl eingerastet. So entscheidet
-  /// dieselbe „halbe Zelle“-Schwelle wie beim Griff-Ziehen, und
-  /// seitliches Auseinanderziehen verbreitert, senkrechtes erhöht
-  /// die Höhe – unabhängig voneinander.
+  /// Bildet die Skalierungsfaktoren der Pinch-Geste direkt auf
+  /// Freiform-Breite/-Höhe ab: `horizontalScale` multipliziert die
+  /// Basis-Breite (seitliches Auseinanderziehen = breiter,
+  /// Zusammenschieben = schmaler), `verticalScale` die Basis-Höhe –
+  /// unabhängig voneinander, Anker ist die linke obere Ecke. Die
+  /// Live-Vorschau läuft ungerundet über [_freeformOverrides];
+  /// gespart wird erst beim Gestenende in [_finishPinchResize].
   void _updatePinchResize(ScaleUpdateDetails details) {
-    final id = _resizingId;
-    final base = _resizeBase;
+    final id = _pinchingId;
+    final base = _pinchBaseRect;
     if (!_pinchActive || id == null || base == null) return;
     if (details.pointerCount < 2) return;
-    var colSpan = base.colSpan;
-    var rowSpan = base.rowSpan;
+    var width = base.freeW;
+    var height = base.freeH;
     final horizontalScale = details.horizontalScale;
-    if (horizontalScale.isFinite && horizontalScale > 0 && _cellWidth > 0) {
-      final baseWidth =
-          base.colSpan * _cellWidth + (base.colSpan - 1) * _spacing;
-      final targetWidth = baseWidth * horizontalScale;
-      colSpan = ((targetWidth + _spacing) / (_cellWidth + _spacing))
-          .round()
-          .clamp(1, _columns - base.column)
-          .toInt();
+    if (horizontalScale.isFinite && horizontalScale > 0) {
+      width = base.freeW * horizontalScale;
     }
     final verticalScale = details.verticalScale;
-    if (verticalScale.isFinite && verticalScale > 0 && _cellHeight > 0) {
-      final baseHeight =
-          base.rowSpan * _cellHeight + (base.rowSpan - 1) * _spacing;
-      final targetHeight = baseHeight * verticalScale;
-      rowSpan = ((targetHeight + _spacing) / (_cellHeight + _spacing))
-          .round()
-          .clamp(1, 3)
-          .toInt();
+    if (verticalScale.isFinite && verticalScale > 0) {
+      height = base.freeH * verticalScale;
     }
-    if (colSpan == base.colSpan && rowSpan == base.rowSpan) return;
-    _applyResizeTarget(id, base.copyWith(colSpan: colSpan, rowSpan: rowSpan));
+    final live = _clampLiveRect(
+      KeyFreeformRect(
+        freeX: base.freeX,
+        freeY: base.freeY,
+        freeW: width,
+        freeH: height,
+      ),
+    );
+    if (live == _freeformOverrides[id]) return;
+    setState(() => _freeformOverrides[id] = live);
   }
 
-  /// Beendet das Pinch-Resize und speichert (wie [_finishResize]).
+  /// Beendet das Pinch-Resize: Rechteck auf zwei Dezimalstellen
+  /// runden und per [onFreeformLayoutChanged] melden (Aufrufer
+  /// speichert per `updateKeyFreeformLayout`). Unveränderte Größe
+  /// meldet nichts und lässt die Taste im bisherigen Modus.
   /// Der Scale-Recognizer meldet auch das Ende der vorausgehenden
   /// Ein-Finger-Phase; ohne aktives Pinch ist das hier ein No-Op.
   void _finishPinchResize() {
     if (!_pinchActive) return;
-    _finishResize();
+    final id = _pinchingId;
+    final live = id == null ? null : _freeformOverrides[id];
+    _pinchActive = false;
+    _pinchingId = null;
+    _pinchBaseRect = null;
+    if (id == null || live == null) return;
+    final key = _keyById(id);
+    if (key == null) return;
+    final rounded = roundKeyFreeformRect(live);
+    final savedRounded = roundKeyFreeformRect(
+      _savedRectFor(key, _rasterPlacements()),
+    );
+    final changed = !rounded.approxEquals(savedRounded);
+    setState(() {
+      if (changed) {
+        _freeformOverrides[id] = rounded;
+      } else {
+        _freeformOverrides.remove(id);
+      }
+    });
+    if (changed) {
+      Haptics.press();
+      widget.onFreeformLayoutChanged?.call(<String, KeyFreeformRect>{
+        id: rounded,
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final placements = _effectivePlacements();
+    final rasterPlacements = _rasterPlacements();
+    final rects = <String, KeyFreeformRect>{
+      for (final key in widget.keys) key.id: _rectFor(key, rasterPlacements),
+    };
 
     return Semantics(
       label:
           'Raster-Vorschau der Fernbedienung, '
           '${widget.keys.length} Tasten, $_columns Spalten. '
-          'Lang drücken und ziehen zum Verschieben. '
+          'Tippen wählt eine Taste aus, das Stift-Symbol auf der '
+          'gewählten Taste öffnet die Bearbeitung. '
+          'Lang drücken und ziehen verschiebt die Taste frei. '
           'Zwei Finger auf einer gewählten Taste verändern ihre Größe.',
       container: true,
       child: LayoutBuilder(
@@ -894,77 +1077,39 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
           _cellHeight = cellHeight;
 
           var usedRows = 1;
-          for (final placement in placements.values) {
-            usedRows = math.max(usedRows, placement.endRow);
+          for (final rect in rects.values) {
+            usedRows = math.max(usedRows, rect.endY.ceil());
+          }
+          // Auch die laufende Drag-Vorschau kann über das bisherige
+          // Layout hinausragen – das Canvas wächst dann mit, statt
+          // dass die Vorschau abgeschnitten wird.
+          final previewRect = _draggingId == null ? null : _freeDragPreviewRect;
+          if (previewRect != null) {
+            usedRows = math.max(usedRows, previewRect.endY.ceil());
           }
           // Eine zusätzliche leere Zeile als Drop-Ziel am Ende anbieten.
           final displayRows = widget.keys.isEmpty ? 1 : usedRows + 1;
           final height =
               displayRows * cellHeight + (displayRows - 1) * _spacing;
 
-          double leftFor(int column) => column * (cellWidth + _spacing);
-          double topFor(int row) => row * (cellHeight + _spacing);
-          double widthFor(int colSpan) =>
-              colSpan * cellWidth + (colSpan - 1) * _spacing;
-          double heightFor(int rowSpan) =>
-              rowSpan * cellHeight + (rowSpan - 1) * _spacing;
+          // Freiform-Geometrie: Einheiten × Zellschritt (Zelle + Abstand);
+          // die eigene Breite/Höhe zieht einen Abstand ab, damit
+          // ganzzahlige Rechtecke exakt auf den Rasterzellen liegen.
+          double leftFor(double units) => units * (cellWidth + _spacing);
+          double topFor(double units) => units * (cellHeight + _spacing);
+          double widthFor(double units) =>
+              math.max(8.0, units * (cellWidth + _spacing) - _spacing);
+          double heightFor(double units) =>
+              math.max(8.0, units * (cellHeight + _spacing) - _spacing);
 
-          // Exakte Drag-Vorschau: die nach der Verdrängungs-Regel
-          // aufgelöste Zielbelegung der aktuellen Drop-Zelle. Nur als
-          // Geister-Overlay gezeichnet (siehe unten) – die echten,
-          // interaktiven Tasten bleiben an ihren gespeicherten Zellen,
-          // damit sich die Drop-Erkennung nicht selbst beeinflusst.
-          Map<String, KeyGridPlacement>? dragPreview;
-          final draggingId = _draggingId;
-          final dropCell = _dropCell;
-          final dragSpan = _dragSpan;
-          if (draggingId != null && dropCell != null && dragSpan != null) {
-            final target = clampKeyGridPlacement(
-              KeyGridPlacement(
-                row: dropCell.dy.round(),
-                column: dropCell.dx.round(),
-                colSpan: dragSpan.colSpan,
-                rowSpan: dragSpan.rowSpan,
-              ),
-              columns,
-            );
-            dragPreview = resolveKeyLayout(
-              keys: widget.keys,
-              placements: placements,
-              movedKeyId: draggingId,
-              target: target,
-              gridColumns: columns,
-            );
-          }
-
-          // Gewählte Taste zuletzt zeichnen, damit ihre Griffe obenauf liegen.
+          // Gewählte Taste zuletzt zeichnen, damit ihr Stift-Overlay
+          // und ihr Auswahlrahmen obenauf liegen.
           final renderKeys = <IrKey>[
             for (final key in widget.keys)
               if (key.id != widget.selectedKeyId) key,
             for (final key in widget.keys)
               if (key.id == widget.selectedKeyId) key,
           ];
-
-          // Position der Drop-Vorschau in (ggf. gebrochenen) Zellen:
-          // die halbzelig eingerastete Vorschau, falls vorhanden,
-          // sonst die ganze Zielzelle aus den DragTargets. Nur die
-          // Anzeige nutzt die Halbschritte – gespeichert wird die
-          // ganze Zelle (siehe `_commitDrop`).
-          Offset? previewCell;
-          if (_draggingId != null && _dropCell != null && _dragSpan != null) {
-            final half = _dropPreviewHalf;
-            if (half != null) {
-              previewCell = half;
-            } else {
-              previewCell = Offset(
-                _dropCell!.dx
-                    .round()
-                    .clamp(0, columns - _dragSpan!.colSpan)
-                    .toDouble(),
-                _dropCell!.dy.round().toDouble(),
-              );
-            }
-          }
 
           return SizedBox(
             key: _canvasKey,
@@ -1003,8 +1148,8 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                 for (var row = 0; row < displayRows; row++)
                   for (var column = 0; column < columns; column++)
                     Positioned(
-                      left: leftFor(column),
-                      top: topFor(row),
+                      left: leftFor(column.toDouble()),
+                      top: topFor(row.toDouble()),
                       width: cellWidth,
                       height: cellHeight,
                       child: RepaintBoundary(
@@ -1015,15 +1160,15 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                         ),
                       ),
                     ),
-                // Drop-Vorschau (Rechteck der gezogenen Taste an der Zielzelle).
-                if (previewCell != null &&
-                    _draggingId != null &&
-                    _dragSpan != null)
+                // Drop-Vorschau: freies Rechteck der gezogenen Taste,
+                // exakt unter dem Zeiger (kein Zell-Sprung). Die
+                // gezogene Taste selbst zeigt das Draggable-Feedback.
+                if (previewRect != null)
                   Positioned(
-                    left: previewCell.dx * (cellWidth + _spacing),
-                    top: previewCell.dy * (cellHeight + _spacing),
-                    width: widthFor(_dragSpan!.colSpan),
-                    height: heightFor(_dragSpan!.rowSpan),
+                    left: leftFor(previewRect.freeX),
+                    top: topFor(previewRect.freeY),
+                    width: widthFor(previewRect.freeW),
+                    height: heightFor(previewRect.freeH),
                     child: IgnorePointer(
                       child: Container(
                         decoration: BoxDecoration(
@@ -1034,56 +1179,26 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                       ),
                     ),
                   ),
-                // Die Tasten selbst.
+                // Die Tasten selbst (Raster- und Freiform-Lage je
+                // über ihr aufgelöstes Rechteck in Raster-Einheiten).
                 for (final key in renderKeys)
-                  if (placements.containsKey(key.id))
+                  if (rects.containsKey(key.id))
                     Positioned(
-                      left: leftFor(placements[key.id]!.column),
-                      top: topFor(placements[key.id]!.row),
-                      width: widthFor(placements[key.id]!.colSpan),
-                      height: heightFor(placements[key.id]!.rowSpan),
+                      left: leftFor(rects[key.id]!.freeX),
+                      top: topFor(rects[key.id]!.freeY),
+                      width: widthFor(rects[key.id]!.freeW),
+                      height: heightFor(rects[key.id]!.freeH),
                       child: RepaintBoundary(
                         child: _buildTile(
                           context,
                           scheme,
                           key: key,
-                          placement: placements[key.id]!,
+                          rect: rects[key.id]!,
                           cellWidth: cellWidth,
                           cellHeight: cellHeight,
                         ),
                       ),
                     ),
-                // Geister-Vorschau der verdrängten Nachbarn: zeigt exakt,
-                // wohin jede weichende Taste beim Loslassen springt.
-                // Rein visuell (IgnorePointer) oberhalb der Tasten.
-                if (dragPreview != null)
-                  for (final key in widget.keys)
-                    if (key.id != draggingId &&
-                        dragPreview[key.id] != null &&
-                        dragPreview[key.id] != placements[key.id])
-                      Positioned(
-                        left: leftFor(dragPreview[key.id]!.column),
-                        top: topFor(dragPreview[key.id]!.row),
-                        width: widthFor(dragPreview[key.id]!.colSpan),
-                        height: heightFor(dragPreview[key.id]!.rowSpan),
-                        child: IgnorePointer(
-                          child: Opacity(
-                            opacity: 0.5,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: scheme.primaryContainer.withValues(
-                                  alpha: 0.5,
-                                ),
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(
-                                  color: scheme.primary,
-                                  width: 1.5,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
               ],
             ),
           );
@@ -1103,7 +1218,8 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
       onLeave: (data) {
         if (_dropCell == cell) _setDropCell(null);
       },
-      onAcceptWithDetails: (details) => _commitDrop(details.data, cell),
+      onAcceptWithDetails: (details) =>
+          _commitFreeDrop(details.data, globalPointer: details.offset),
       builder: (context, candidateData, rejectedData) {
         // Tippen auf eine freie Zelle hebt die Auswahl auf (und damit
         // das Bearbeitungs-Panel). Der Tap-Detektor stört weder das
@@ -1137,39 +1253,37 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
     BuildContext context,
     ColorScheme scheme, {
     required IrKey key,
-    required KeyGridPlacement placement,
+    required KeyFreeformRect rect,
     required double cellWidth,
     required double cellHeight,
   }) {
     final selected = key.id == widget.selectedKeyId;
     final isDragging = key.id == _draggingId;
-    final tileWidth =
-        placement.colSpan * cellWidth + (placement.colSpan - 1) * _spacing;
-    final tileHeight =
-        placement.rowSpan * cellHeight + (placement.rowSpan - 1) * _spacing;
+    final tileWidth = math.max(
+      8.0,
+      rect.freeW * (cellWidth + _spacing) - _spacing,
+    );
+    final tileHeight = math.max(
+      8.0,
+      rect.freeH * (cellHeight + _spacing) - _spacing,
+    );
+    // Zelle der linken oberen Ecke (nur Kandidaten-Hervorhebung).
+    final cornerCell = Offset(
+      rect.freeX.floorToDouble(),
+      rect.freeY.floorToDouble(),
+    );
 
     final visual = _tileVisual(key, selected: selected);
 
     return DragTarget<String>(
-      onMove: (details) {
-        final span = _dragSpan;
-        if (span == null) return;
-        // Drop-Zelle ist die verankerte Ecke unter dem Finger bzw. – beim
-        // Ablegen auf einer großen Taste – deren linke obere Zelle.
-        _setDropCell(
-          Offset(placement.column.toDouble(), placement.row.toDouble()),
-        );
-      },
+      onMove: (details) => _setDropCell(cornerCell),
       onLeave: (data) {
-        if (_dropCell ==
-            Offset(placement.column.toDouble(), placement.row.toDouble())) {
-          _setDropCell(null);
-        }
+        if (_dropCell == cornerCell) _setDropCell(null);
       },
-      onAcceptWithDetails: (details) => _commitDrop(
-        details.data,
-        Offset(placement.column.toDouble(), placement.row.toDouble()),
-      ),
+      // Freier Drop: Die exakte Zeigerposition (nicht die Zelle
+      // dieser Taste) bestimmt die abgelegte Freiform-Lage.
+      onAcceptWithDetails: (details) =>
+          _commitFreeDrop(details.data, globalPointer: details.offset),
       builder: (context, candidateData, rejectedData) {
         return LongPressDraggable<String>(
           data: key.id,
@@ -1178,44 +1292,24 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
             Haptics.press();
             setState(() {
               _draggingId = key.id;
-              _dropCell = Offset(
-                placement.column.toDouble(),
-                placement.row.toDouble(),
-              );
-              _dragSpan = placement;
-              _dropPreviewHalf = Offset(
-                placement.column.toDouble(),
-                placement.row.toDouble(),
-              );
+              _dropCell = cornerCell;
+              _dragBaseRect = rect;
+              _freeDragPreviewRect = rect;
               _dragGrabOffset = null;
             });
+            // Ziehen wählt nur aus – das Panel bleibt geschlossen.
             widget.onSelected(key.id);
           },
-          // Halbzell-Vorschau folgt dem Finger feiner als die
-          // Zellen-DragTargets (siehe `_updateHalfCellPreview`).
+          // Freie Vorschau folgt dem Finger kontinuierlich in
+          // Freiform-Koordinaten (siehe `_updateFreeDragPreview`).
           onDragUpdate: (details) =>
-              _updateHalfCellPreview(details.globalPosition),
-          onDraggableCanceled: (velocity, offset) {
-            if (_draggingId == key.id) {
-              setState(() {
-                _draggingId = null;
-                _dropCell = null;
-                _dragSpan = null;
-                _dropPreviewHalf = null;
-                _dragGrabOffset = null;
-              });
-            }
-          },
+              _updateFreeDragPreview(details.globalPosition),
+          onDraggableCanceled: (velocity, offset) => _clearDragState(key.id),
           onDragEnd: (details) {
-            if (_draggingId == key.id) {
-              setState(() {
-                _draggingId = null;
-                _dropCell = null;
-                _dragSpan = null;
-                _dropPreviewHalf = null;
-                _dragGrabOffset = null;
-              });
-            }
+            // Nach erfolgreichem Drop wurde der Zustand bereits in
+            // `_commitFreeDrop` geleert; hier nur noch aufräumen,
+            // falls der Drop außerhalb aller Ziele endete.
+            _clearDragState(key.id);
           },
           feedback: SizedBox(
             width: tileWidth,
@@ -1238,6 +1332,8 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                 // Scrollen auf allen anderen Tasten bleiben dadurch
                 // unverändert. Während der Geste zählt nur die
                 // Zwei-Finger-Phase (siehe _updatePinchResize).
+                // Resize-Griffe gibt es nicht mehr – der Pinch ist
+                // der einzige Weg zur Größenänderung.
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onScaleStart: selected && !isDragging
@@ -1248,7 +1344,15 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                         }
                       : null,
                   onScaleUpdate: selected && !isDragging
-                      ? _updatePinchResize
+                      ? (details) {
+                          // Zweiter Finger kam erst nach dem Start
+                          // hinzu (onScaleStart sah nur einen Finger):
+                          // Pinch hier nachträglich beginnen.
+                          if (!_pinchActive && details.pointerCount >= 2) {
+                            _beginPinchResize(key.id);
+                          }
+                          _updatePinchResize(details);
+                        }
                       : null,
                   onScaleEnd: selected && !isDragging
                       ? (_) => _finishPinchResize()
@@ -1256,63 +1360,15 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                   child: visual,
                 ),
               ),
-              if (selected && !isDragging) ...<Widget>[
-                // Breiten-Griff (rechte Mitte).
+              // Explizite Bearbeiten-Einladung auf der gewählten
+              // Taste: Erst dieses Stift-Overlay öffnet das Panel –
+              // Tippen auf die Taste selbst wählt nur aus.
+              if (selected && !isDragging && widget.onEditRequested != null)
                 Positioned(
-                  right: -18,
-                  top: 0,
-                  bottom: 0,
-                  child: Center(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onPanStart: (_) => _beginResize(key.id),
-                      onPanUpdate: (details) {
-                        _resizeAccumX += details.delta.dx;
-                        _updateResize(allowX: true, allowY: false);
-                      },
-                      onPanEnd: (_) => _finishResize(),
-                      onPanCancel: _finishResize,
-                      child: _resizeHandle(Icons.keyboard_arrow_right),
-                    ),
-                  ),
+                  top: 6,
+                  right: 6,
+                  child: _buildEditButton(scheme, key.id),
                 ),
-                // Höhen-Griff (untere Mitte).
-                Positioned(
-                  bottom: -18,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onPanStart: (_) => _beginResize(key.id),
-                      onPanUpdate: (details) {
-                        _resizeAccumY += details.delta.dy;
-                        _updateResize(allowX: false, allowY: true);
-                      },
-                      onPanEnd: (_) => _finishResize(),
-                      onPanCancel: _finishResize,
-                      child: _resizeHandle(Icons.keyboard_arrow_down),
-                    ),
-                  ),
-                ),
-                // Ecken-Griff (beide Achsen).
-                Positioned(
-                  right: -16,
-                  bottom: -16,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onPanStart: (_) => _beginResize(key.id),
-                    onPanUpdate: (details) {
-                      _resizeAccumX += details.delta.dx;
-                      _resizeAccumY += details.delta.dy;
-                      _updateResize(allowX: true, allowY: true);
-                    },
-                    onPanEnd: (_) => _finishResize(),
-                    onPanCancel: _finishResize,
-                    child: _resizeHandle(Icons.open_in_full, small: true),
-                  ),
-                ),
-              ],
             ],
           ),
         );
@@ -1320,44 +1376,38 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
     );
   }
 
-  Widget _resizeHandle(IconData icon, {bool small = false}) {
-    final scheme = Theme.of(context).colorScheme;
-    // Sichtbare Scheibe 32 dp (Ecke 28 dp), Trefferbereich volle
-    // 44 dp – die Griffe sind Alternative zum Pinch und müssen
-    // auch mit dem Finger sicher zu treffen sein.
-    final size = small ? 28.0 : 32.0;
+  /// Kleines Stift-Overlay (36 dp, kreisförmig) oben rechts auf der
+  /// gewählten Taste. Tippen meldet [onEditRequested]; die Tap-Geste
+  /// der Taste darunter (nur Auswahl) bleibt dadurch unberührt, weil
+  /// das Overlay als oberstes Stack-Kind die Treffer zuerst erhält.
+  Widget _buildEditButton(ColorScheme scheme, String keyId) {
     return Tooltip(
-      message: small ? 'Breite und Höhe anpassen' : 'Größe anpassen',
-      child: Container(
-        width: 44,
-        height: 44,
-        alignment: Alignment.center,
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            color: scheme.primary,
-            shape: BoxShape.circle,
-            border: Border.all(color: scheme.onPrimary, width: 1.5),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: scheme.shadow.withValues(alpha: 0.3),
-                blurRadius: 4,
-                offset: const Offset(0, 1),
-              ),
-            ],
+      message: 'Taste bearbeiten',
+      child: SizedBox(
+        width: 36,
+        height: 36,
+        child: Material(
+          color: scheme.primary,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () {
+              Haptics.tap();
+              widget.onEditRequested!(keyId);
+            },
+            child: Icon(Icons.edit, size: 17, color: scheme.onPrimary),
           ),
-          child: Icon(icon, size: size - 6, color: scheme.onPrimary),
         ),
       ),
     );
   }
 
-  /// Die reine Tasten-Darstellung (ohne Handles) – bewusst dieselbe
-  /// Komponente wie in der Remote-Ansicht (`IrButtonTile`), damit
-  /// Farbe, Symbol, Text und Form (`buttonShape`, Zeichen-Logik in
-  /// `ir_button_tile.dart`) im Editor exakt wie später in der Ansicht
-  /// aussehen. Die Auswahl wird als Rahmen darübergelegt.
+  /// Die reine Tasten-Darstellung – bewusst dieselbe Komponente wie
+  /// in der Remote-Ansicht (`IrButtonTile`), damit Farbe, Symbol,
+  /// Text (bzw. ausgeblendete Bezeichnung, `showLabel`), Form
+  /// (`buttonShape`, Zeichen-Logik in `ir_button_tile.dart`) im
+  /// Editor exakt wie später in der Ansicht aussehen. Die Auswahl
+  /// wird als Rahmen darübergelegt.
   Widget _tileVisual(IrKey key, {required bool selected}) {
     final scheme = Theme.of(context).colorScheme;
     final override = widget.appearanceOverrides[key.id];
@@ -1372,10 +1422,12 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
     final shape = IrButtonShape.normalize(
       hasOverride ? override.buttonShape : key.buttonShape,
     );
+    final showLabel = hasOverride ? override.showLabel : key.showLabel;
 
     final tile = IrButtonTile(
       label: labelText,
       iconKey: iconKey,
+      showLabel: showLabel,
       // Eine gesetzte Farbe schlägt in IrButtonTile die Akzentfarbe –
       // wie bisher bekommt die Power-Taste ohne Override (und ohne
       // eigene Farbe) ihre Hervorhebung.
@@ -1391,7 +1443,7 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
 
     // Auswahl-Rahmen über der Taste. Bei den Sonderformen (Dreieck,
     // Raute, Sektor) ist der Rahmen eine abgerundete Annäherung – die
-    // gewählte Taste ist zusätzlich über Griffe und Panel eindeutig.
+    // gewählte Taste ist zusätzlich über das Stift-Overlay eindeutig.
     final frameRadius = switch (shape) {
       'rect' => BorderRadius.circular(4),
       'pill' || 'circle' => BorderRadius.circular(999),
@@ -1479,7 +1531,11 @@ class _EditorGridPainter extends CustomPainter {
       }
     }
     final rightEdge = columns * cellWidth + (columns - 1) * spacing;
-    canvas.drawLine(Offset(rightEdge, 0), Offset(rightEdge, size.height), majorPaint);
+    canvas.drawLine(
+      Offset(rightEdge, 0),
+      Offset(rightEdge, size.height),
+      majorPaint,
+    );
 
     // Horizontale Linien analog (Zeilen × Viertel-Schritte).
     for (var row = 0; row < rows; row++) {
@@ -1494,7 +1550,11 @@ class _EditorGridPainter extends CustomPainter {
       }
     }
     final bottomEdge = rows * cellHeight + (rows - 1) * spacing;
-    canvas.drawLine(Offset(0, bottomEdge), Offset(size.width, bottomEdge), majorPaint);
+    canvas.drawLine(
+      Offset(0, bottomEdge),
+      Offset(size.width, bottomEdge),
+      majorPaint,
+    );
   }
 
   @override

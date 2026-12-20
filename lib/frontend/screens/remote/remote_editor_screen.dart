@@ -9,6 +9,7 @@ import '../../../backend/ir/ir_code_describer.dart';
 import '../../../backend/models/ir_code.dart';
 import '../../../backend/models/ir_key.dart';
 import '../../../backend/models/remote_device.dart';
+import '../../dialogs/button_source_picker.dart';
 import '../../dialogs/common_dialogs.dart';
 import '../../dialogs/signal_editor_dialog.dart';
 import '../../providers/app_providers.dart';
@@ -42,21 +43,26 @@ const List<Color> _kButtonColorPresets = <Color>[
 /// – der Editor hier ist ausschließlich für das Tastenlayout da.
 ///
 /// Ein „Speichern“-Button ist deshalb entfallen: Es gibt keine
-/// ungespeicherten Formulardaten mehr. Layout (Ziehen, Pinch-Größe,
-/// Spaltenzahl) und Erscheinungsbild (Text, Symbol, Farbe, Form)
+/// ungespeicherten Formulardaten mehr. Layout (freies Ziehen und
+/// Pinch-Größe in Freiform-Koordinaten, Spaltenzahl) und
+/// Erscheinungsbild (Text, Symbol, Farbe, Form, Bezeichnung sichtbar)
 /// werden wie bisher sofort gespeichert (Autosave über
-/// `updateKeyLayout`/`setRemoteGridColumns`/`updateKey`); das sagt
-/// auch die Unterzeile im AppBar-Titel dem Nutzer.
+/// `updateKeyFreeformLayout`/`updateKeyLayout`/
+/// `setRemoteGridColumns`/`updateKey`); das sagt auch die
+/// Unterzeile im AppBar-Titel dem Nutzer.
 ///
 /// Aufbau: schlanke M3-Werkzeugleiste oben (Raster/Spalten per
-/// aufklappbarem Slider 2–12, Form- und Farb-Button für die gewählte
-/// Taste, D-Pad-Vorlage, „Taste hinzufügen“, Fertig-Häkchen), das
-/// große Raster-Canvas mit feinem zweistufigem Hilfsraster in einem
+/// aufklappbarem Slider 2–12, Farb-Button für die gewählte Taste,
+/// D-Pad-Vorlage, „Taste hinzufügen“, Fertig-Häkchen – die Form wird
+/// nur im Panel gewählt, nicht doppelt in der Leiste), das große
+/// Raster-Canvas mit feinem zweistufigem Hilfsraster in einem
 /// eigenen Scrollbereich in der Mitte (scrollbar nur, wenn das
 /// Raster höher als der Bildschirm ist; Ziehen auf Tasten löst
 /// über den Long-Press-Drag aus und scrollt nicht versehentlich)
-/// und darunter das Bearbeitungs-Panel der gewählten Taste in
-/// einem fest begrenzten Bereich, der intern scrollt.
+/// und darunter – nur nach ausdrücklichem Tippen auf das Stift-
+/// Overlay der gewählten Taste – das Bearbeitungs-Panel in einem
+/// fest begrenzten Bereich, der intern scrollt. Tippen auf eine
+/// Taste wählt sie nur aus und öffnet das Panel nicht.
 class RemoteEditorScreen extends ConsumerStatefulWidget {
   final String remoteId;
 
@@ -86,6 +92,12 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
       clampKeyGridColumns(_gridColumnsPreview ?? _gridColumns);
 
   String? _selectedKeyId;
+
+  /// Ob das Bearbeitungs-Panel unten geöffnet ist. Öffnen tut es
+  /// ausschließlich das Stift-Overlay der gewählten Taste
+  /// ([_handleEditRequested]) – Tippen/Ziehen/Pinch wählen nur aus.
+  /// Invariante: `true` nur mit nicht-null [_selectedKeyId].
+  bool _panelOpen = false;
 
   /// Tasten-ID, für die [_buttonLabelController] gerade befüllt ist.
   String? _panelKeyId;
@@ -151,6 +163,13 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     );
   }
 
+  /// Aktueller Sichtbarkeits-Stand der Bezeichnung (Vorschau schlägt
+  /// gespeicherten Wert aus dem Backend-Feld `showLabel`).
+  bool _showLabelOf(IrKey key) {
+    final override = _appearanceOverrides[key.id];
+    return override != null ? override.showLabel : key.showLabel;
+  }
+
   /// Die rohe, noch ungeklampte gespeicherte Platzierung einer Taste.
   KeyGridPlacement _rawPlacement(IrKey key) => KeyGridPlacement(
     row: key.gridRow,
@@ -187,6 +206,36 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     unawaited(_saveLayoutChanges(changes));
   }
 
+  /// Speichert Freiform-Rechtecke (freies Ziehen/Pinch am Gestenende)
+  /// per `updateKeyFreeformLayout` – Werte in Raster-Einheiten, vom
+  /// Editor bereits auf zwei Dezimalstellen gerundet.
+  Future<void> _saveFreeformLayoutChanges(
+    Map<String, KeyFreeformRect> changes,
+  ) async {
+    if (changes.isEmpty) return;
+    final repository = ref.read(remoteRepositoryProvider);
+    try {
+      for (final entry in changes.entries) {
+        final rect = entry.value;
+        await repository.updateKeyFreeformLayout(
+          entry.key,
+          freeX: rect.freeX,
+          freeY: rect.freeY,
+          freeW: rect.freeW,
+          freeH: rect.freeH,
+        );
+      }
+    } on ArgumentError catch (error) {
+      if (mounted) showAppSnackBar(context, '${error.message}', error: true);
+    }
+  }
+
+  void _handleFreeformLayoutChanged(Map<String, KeyFreeformRect> changes) {
+    if (changes.isEmpty) return;
+    Haptics.press();
+    unawaited(_saveFreeformLayoutChanges(changes));
+  }
+
   /// Slider-Vorschau: zeigt die neue Spaltenzahl sofort im Raster,
   /// speichert aber erst beim Loslassen ([_commitGridColumns]).
   void _previewGridColumns(int columns) {
@@ -199,16 +248,20 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   /// `setRemoteGridColumns`. Beim Reduzieren werden Zellen umgebrochen
   /// und Spans auf die neue Spaltenzahl geklemmt (siehe
   /// [normalizeKeyPlacements]); die so ermittelten Platzierungen werden
-  /// anschließend per `updateKeyLayout` gesichert.
+  /// anschließend per `updateKeyLayout` gesichert. Freiform-Tasten
+  /// sind ausgenommen: Sie behalten ihre freien Koordinaten (ein
+  /// `updateKeyLayout` würde sie sonst ins ganzzahlige Raster
+  /// zurücksetzen) und werden von der Verdrängung nicht verschoben.
   Future<void> _commitGridColumns(int columns, List<IrKey> keys) async {
     final clamped = clampKeyGridColumns(columns);
     setState(() => _gridColumnsPreview = null);
     if (clamped == _gridColumns) return;
     Haptics.press();
     setState(() => _gridColumns = clamped);
-    final resolved = normalizeKeyPlacements(keys, clamped);
+    final rasterKeys = keys.where((key) => !key.hasFreeformLayout).toList();
+    final resolved = normalizeKeyPlacements(rasterKeys, clamped);
     final changes = <String, KeyGridPlacement>{
-      for (final key in keys)
+      for (final key in rasterKeys)
         if (resolved[key.id] != _rawPlacement(key)) key.id: resolved[key.id]!,
     };
     try {
@@ -222,40 +275,10 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     await _saveLayoutChanges(changes);
   }
 
-  /// Größen-Steuerung im Panel (zusätzlich zu den Griffen im Raster
-  /// und zur Pinch-Geste): gleiche Verdrängungs-Logik wie beim
-  /// Ziehen ([resolveKeyLayout]).
-  Future<void> _resizeSelected(
-    IrKey key, {
-    int colDelta = 0,
-    int rowDelta = 0,
-  }) async {
-    final columns = _effectiveGridColumns;
-    final placements = normalizeKeyPlacements(_lastKeys, columns);
-    final current = placements[key.id];
-    if (current == null) return;
-    final target = current.copyWith(
-      colSpan: (current.colSpan + colDelta)
-          .clamp(1, columns - current.column)
-          .toInt(),
-      rowSpan: (current.rowSpan + rowDelta).clamp(1, 3).toInt(),
-    );
-    if (target == current) return;
-    Haptics.press();
-    final resolved = resolveKeyLayout(
-      keys: _lastKeys,
-      placements: placements,
-      movedKeyId: key.id,
-      target: target,
-      gridColumns: columns,
-    );
-    final changes = <String, KeyGridPlacement>{
-      for (final other in _lastKeys)
-        if (resolved[other.id] != placementForKey(other, columns))
-          other.id: resolved[other.id]!,
-    };
-    await _saveLayoutChanges(changes);
-  }
+  // Die Größenänderung der gewählten Taste erfolgt ausschließlich
+  // per Zwei-Finger-Pinch direkt auf der Taste (siehe
+  // `RemoteLayoutEditor`). Schrittbuttons/Resize-Griffe sind dafür
+  // bewusst entfernt – der Pinch speichert die freie Größe exakt.
 
   // ---------------------------------------------------------------------
   // Erscheinungsbild (Text, Symbol, Farbe, Form) – sofort speichern
@@ -280,6 +303,9 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     );
   }
 
+  /// Auswahl per Tippen/Ziehen/Pinch: Taste markieren, Panel aber
+  /// NICHT öffnen (das macht nur [_handleEditRequested]). Auch das
+  /// Abwählen über eine freie Fläche schließt das Panel.
   void _selectKey(String? keyId) {
     if (keyId == _selectedKeyId) return;
     _flushLabelDraft();
@@ -287,11 +313,20 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     setState(() {
       _selectedKeyId = keyId;
       _panelKeyId = keyId;
+      _panelOpen = false;
       if (key != null) {
         _buttonLabelController.text = key.label;
         _appearanceOverrides.remove(key.id);
       }
     });
+  }
+
+  /// Explizites Öffnen des Panels über das Stift-Overlay der
+  /// gewählten Taste im Canvas. Wechselt bei Bedarf zuerst die
+  /// Auswahl (ohne Panel) und öffnet das Panel dann gezielt.
+  void _handleEditRequested(String keyId) {
+    if (keyId != _selectedKeyId) _selectKey(keyId);
+    setState(() => _panelOpen = true);
   }
 
   Future<void> _saveAppearance(
@@ -300,15 +335,21 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     required String? iconKey,
     required int? colorValue,
     required String buttonShape,
+    bool? showLabel,
   }) async {
     final effectiveLabel = _effectiveLabel(label, iconKey);
     final shape = IrButtonShape.normalize(buttonShape);
+    // Ohne expliziten Wert bleibt die Sichtbarkeit unverändert
+    // (Vorschau vor gespeicherter) – nur der Label-Toggle übergibt
+    // hier einen neuen Wert.
+    final effectiveShowLabel = showLabel ?? _showLabelOf(key);
     setState(() {
       _appearanceOverrides[key.id] = KeyAppearanceOverride(
         label: effectiveLabel,
         iconKey: iconKey,
         colorValue: colorValue,
         buttonShape: shape,
+        showLabel: effectiveShowLabel,
       );
     });
     // Frischeste bekannte Fassung verwenden, damit ein parallel
@@ -326,6 +367,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
               colorValue: colorValue,
               clearColor: colorValue == null,
               buttonShape: shape,
+              showLabel: effectiveShowLabel,
             ),
           );
     } on ArgumentError catch (error) {
@@ -349,6 +391,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
         iconKey: iconKey,
         colorValue: _colorOf(key),
         buttonShape: _shapeOf(key),
+        showLabel: _showLabelOf(key),
       );
     });
     _labelSaveTimer?.cancel();
@@ -423,6 +466,91 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     );
   }
 
+  /// Herkunfts-Auswahl beim Hinzufügen einer neuen Taste (Plus in
+  /// der Werkzeugleiste): erst Quelle wählen – „Eigenes Signal
+  /// eingeben“ (bisheriger Weg über den Signal-Editor), „Aus eigener
+  /// Fernbedienung“ oder „Aus Datenbank“ (beide über den
+  /// Auswahl-Dialog `showButtonSourcePicker`, der selbst beide
+  /// Quellen anbietet). Abbruch = nichts tun. Kein Textfeld wird
+  /// hier (oder im Panel) automatisch fokussiert.
+  Future<void> _openAddKeySourceChoice() async {
+    Haptics.tap();
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Text(
+                'Neue Taste hinzufügen',
+                style: Theme.of(sheetContext).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.sensors_outlined),
+              title: const Text('Eigenes Signal eingeben'),
+              subtitle: const Text('Protokoll, Pronto-HEX oder Raw-Timings'),
+              onTap: () => Navigator.of(sheetContext).pop('signal'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.settings_remote_outlined),
+              title: const Text('Aus eigener Fernbedienung'),
+              subtitle: const Text('Signal einer vorhandenen Taste übernehmen'),
+              onTap: () => Navigator.of(sheetContext).pop('own'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.library_books_outlined),
+              title: const Text('Aus Datenbank'),
+              subtitle: const Text('Signal aus dem Gerätekatalog übernehmen'),
+              onTap: () => Navigator.of(sheetContext).pop('catalog'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'signal') {
+      _openSignalEditor();
+      return;
+    }
+    await _addKeyFromButtonSourcePicker();
+  }
+
+  /// Übernimmt eine per Auswahl-Dialog gewählte Taste (eigene
+  /// Fernbedienung oder Datenbank) als neue Taste dieser
+  /// Fernbedienung: `addKey` vergibt die freie Zelle am unteren
+  /// Rand, danach ist die neue Taste selektiert (Panel bleibt
+  /// geschlossen, kein Auto-Fokus) und im Canvas sichtbar.
+  Future<void> _addKeyFromButtonSourcePicker() async {
+    final picked = await showButtonSourcePicker(context, ref);
+    if (!mounted || picked == null) return;
+    final repository = ref.read(remoteRepositoryProvider);
+    try {
+      final added = await repository.addKey(
+        remoteId: widget.remoteId,
+        label: picked.label,
+        iconKey: picked.iconKey,
+        code: picked.code,
+      );
+      if (!mounted) return;
+      showAppSnackBar(context, 'Taste „${picked.label}“ hinzugefügt.');
+      setState(() {
+        _selectedKeyId = added.id;
+        _panelKeyId = null;
+        _panelOpen = false;
+        _buttonLabelController.text = added.label;
+      });
+    } on ArgumentError catch (error) {
+      if (mounted) showAppSnackBar(context, '${error.message}', error: true);
+    }
+  }
+
   Future<void> _openSignalEditor({IrKey? existing}) async {
     final repository = ref.read(remoteRepositoryProvider);
     final result = await showSignalEditorDialog(
@@ -446,6 +574,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
         setState(() {
           _selectedKeyId = added.id;
           _panelKeyId = null;
+          _panelOpen = false;
           _buttonLabelController.text = added.label;
         });
       } else {
@@ -462,6 +591,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
             colorValue: _colorOf(latest),
             clearColor: _colorOf(latest) == null,
             buttonShape: _shapeOf(latest),
+            showLabel: _showLabelOf(latest),
           ),
         );
         if (!mounted) return;
@@ -501,12 +631,14 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
         rowSpan: key.rowSpan.clamp(1, 3).toInt(),
         colorValue: _colorOf(key),
         buttonShape: _shapeOf(key),
+        showLabel: _showLabelOf(key),
       );
       if (!mounted) return;
       showAppSnackBar(context, 'Taste „$label“ dupliziert.');
       setState(() {
         _selectedKeyId = copy.id;
         _panelKeyId = null;
+        _panelOpen = false;
         _buttonLabelController.text = copy.label;
       });
     } on ArgumentError catch (error) {
@@ -589,6 +721,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
         setState(() {
           _selectedKeyId = ok.id;
           _panelKeyId = null;
+          _panelOpen = false;
           _buttonLabelController.text = ok.label;
         });
       }
@@ -610,6 +743,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
       setState(() {
         _selectedKeyId = null;
         _panelKeyId = null;
+        _panelOpen = false;
         _appearanceOverrides.remove(key.id);
       });
     }
@@ -656,6 +790,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
           key.label == override.label &&
           key.iconKey == override.iconKey &&
           key.colorValue == override.colorValue &&
+          key.showLabel == override.showLabel &&
           IrButtonShape.normalize(key.buttonShape) ==
               IrButtonShape.normalize(override.buttonShape);
     });
@@ -665,13 +800,19 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
       _appearanceOverrides.remove(_selectedKeyId);
       _selectedKeyId = null;
       _panelKeyId = null;
+      _panelOpen = false;
     }
+    // Invariante: Ohne Auswahl ist das Panel immer geschlossen.
+    if (selectedKey == null) _panelOpen = false;
     if (selectedKey != null && _panelKeyId != selectedKey.id) {
       _panelKeyId = selectedKey.id;
       _buttonLabelController.text = selectedKey.label;
     }
 
     final effectiveColumns = _effectiveGridColumns;
+    // Das Panel ist nur nach expliziter Einladung (Stift-Overlay)
+    // geöffnet; Auswahl allein zeigt stattdessen die Hinweisleiste.
+    final showPanel = selectedKey != null && _panelOpen;
     // Das Auswahl-Panel bekommt einen fest begrenzten Anteil der
     // Bildschirmhöhe und scrollt intern – das Raster-Canvas behält
     // den Rest und wächst/scrollt nur, wenn es höher als der
@@ -706,8 +847,6 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
           _buildToolbar(context, scheme, effectiveColumns, keys, selectedKey),
           Expanded(
             child: SingleChildScrollView(
-              // Seitlich 20 dp, damit die herausragenden Resize-Griffe
-              // der äußersten Spalte nicht abgeschnitten werden.
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -719,6 +858,8 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
                     appearanceOverrides: _appearanceOverrides,
                     onSelected: _selectKey,
                     onLayoutChanged: _handleLayoutChanged,
+                    onEditRequested: _handleEditRequested,
+                    onFreeformLayoutChanged: _handleFreeformLayoutChanged,
                   ),
                   if (keys.isEmpty) ...<Widget>[
                     const SizedBox(height: 16),
@@ -738,8 +879,13 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
               ),
             ),
           ),
-          if (selectedKey == null)
-            _buildHintBar(context, scheme, hasKeys: keys.isNotEmpty)
+          if (!showPanel)
+            _buildHintBar(
+              context,
+              scheme,
+              hasKeys: keys.isNotEmpty,
+              selectedKey: selectedKey,
+            )
           else
             Container(
               key: ValueKey<String>('button-panel-${selectedKey.id}'),
@@ -762,15 +908,17 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   // Werkzeugleiste über dem Raster (schlank, Material 3)
   //
   // Reihenfolge: Raster/Spalten (klappt den Spalten-Slider auf),
-  // Form (Menü für die gewählte Taste, sonst deaktiviert), Farbe
-  // (RGB-Picker für die gewählte Taste, sonst deaktiviert),
+  // Farbe (RGB-Picker für die gewählte Taste, sonst deaktiviert),
   // D-Pad-Vorlage (nur bei 3/4 Spalten aktiv), Plus („Taste
-  // hinzufügen“), Häkchen („Fertig“ – schließt die Seite; alles ist
-  // Autosave, eine Rückmeldung braucht es nicht). Alle Aktionen sind
-  // flache M3-`IconButton.filledTonal` mit Tooltip auf
+  // hinzufügen“ – öffnet zuerst die Herkunfts-Auswahl), Häkchen
+  // („Fertig“ – schließt die Seite; alles ist Autosave, eine
+  // Rückmeldung braucht es nicht). Die Form-Auswahl gibt es nur im
+  // Panel, nicht doppelt hier. Alle Aktionen sind flache
+  // M3-`IconButton.filledTonal` mit Tooltip auf
   // `surfaceContainerLow`-Leiste (Elevation 0, Farben aus dem Scheme).
   // Die vollständigen Einstellungen (Text, Symbol, Preset-Farben,
-  // Signal, Löschen/Duplizieren) bleiben im Auswahl-Panel darunter.
+  // Form, Signal, Löschen/Duplizieren) bleiben im Auswahl-Panel,
+  // das nur das Stift-Overlay der gewählten Taste öffnet.
   // ---------------------------------------------------------------------
 
   Widget _buildToolbar(
@@ -805,7 +953,6 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
                   size: 20,
                 ),
               ),
-              _buildToolbarShapeButton(context, scheme, selectedKey),
               IconButton.filledTonal(
                 tooltip: selectedKey == null
                     ? 'Farbe – erst eine Taste auswählen'
@@ -825,10 +972,9 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
               const Spacer(),
               IconButton.filledTonal(
                 tooltip: 'Taste hinzufügen',
-                onPressed: () {
-                  Haptics.tap();
-                  _openSignalEditor();
-                },
+                // Erst die Herkunft wählen (eigenes Signal, eigene
+                // Fernbedienung oder Datenbank) – kein Auto-Fokus.
+                onPressed: () => unawaited(_openAddKeySourceChoice()),
                 icon: const Icon(Icons.add, size: 20),
               ),
               const SizedBox(width: 4),
@@ -891,9 +1037,10 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
             child: Text(
-              'Lang drücken und ziehen: Taste verschieben · zwei Finger '
-              'auf einer gewählten Taste auseinanderziehen: Größe ändern. '
-              'Mehr Spalten = feineres Raster.',
+              'Lang drücken und ziehen: Taste frei verschieben · zwei '
+              'Finger auf einer gewählten Taste: Größe ändern · Stift '
+              'auf der gewählten Taste: bearbeiten. Mehr Spalten = '
+              'feineres Raster.',
               style: TextStyle(
                 fontSize: 12.5,
                 color: scheme.onSurfaceVariant,
@@ -906,73 +1053,16 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     );
   }
 
-  /// Form-Button der Werkzeugleiste: öffnet die Formauswahl (M3-
-  /// `MenuAnchor`) für die gewählte Taste. Ohne Auswahl deaktiviert.
-  /// Die Auswahl wird wie im Panel sofort per `updateKey` gespeichert.
-  Widget _buildToolbarShapeButton(
-    BuildContext context,
-    ColorScheme scheme,
-    IrKey? selectedKey,
-  ) {
-    if (selectedKey == null) {
-      return const IconButton.filledTonal(
-        tooltip: 'Form – erst eine Taste auswählen',
-        onPressed: null,
-        icon: Icon(Icons.diamond_outlined, size: 20),
-      );
-    }
-    final currentShapeId = _shapeOf(selectedKey);
-    return MenuAnchor(
-      builder: (context, controller, child) {
-        return IconButton.filledTonal(
-          tooltip: 'Form der gewählten Taste',
-          onPressed: () {
-            Haptics.tap();
-            if (controller.isOpen) {
-              controller.close();
-            } else {
-              controller.open();
-            }
-          },
-          icon: const Icon(Icons.diamond_outlined, size: 20),
-        );
-      },
-      menuChildren: <Widget>[
-        for (final shape in IrButtonShape.values)
-          MenuItemButton(
-            leadingIcon: Icon(_iconForShape(shape), size: 20),
-            onPressed: () {
-              final latest = _keyById(_lastKeys, selectedKey.id) ?? selectedKey;
-              unawaited(
-                _saveAppearance(
-                  latest,
-                  label: _draftLabelOf(latest),
-                  iconKey: _iconOf(latest),
-                  colorValue: _colorOf(latest),
-                  buttonShape: shape.id,
-                ),
-              );
-            },
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text('Form: ${shape.label}'),
-                if (shape.id == currentShapeId) ...<Widget>[
-                  const SizedBox(width: 16),
-                  const Icon(Icons.check, size: 18),
-                ],
-              ],
-            ),
-          ),
-      ],
-    );
-  }
+  // Die Form-Auswahl lebt ausschließlich im Bearbeitungs-Panel
+  // (siehe `_buildShapeSelector`) – kein zweiter Einstieg in der
+  // Werkzeugleiste.
 
-  /// Kompakte Leiste unter dem Raster, wenn keine Taste gewählt ist.
+  /// Kompakte Leiste unter dem Raster, wenn das Panel geschlossen ist.
   Widget _buildHintBar(
     BuildContext context,
     ColorScheme scheme, {
     required bool hasKeys,
+    IrKey? selectedKey,
   }) {
     return Container(
       width: double.infinity,
@@ -992,10 +1082,15 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              hasKeys
-                  ? 'Tippe eine Taste an, um Text, Symbol, Farbe, Form und '
-                        'Signal zu bearbeiten. Tippe auf eine freie Zelle, '
-                        'um die Auswahl aufzuheben.'
+              selectedKey != null
+                  ? 'Taste ausgewählt: Tippe auf das Stift-Symbol auf '
+                        'der Taste, um Text, Symbol, Farbe, Form und '
+                        'Signal zu bearbeiten. Tippe auf eine freie '
+                        'Fläche, um die Auswahl aufzuheben.'
+                  : hasKeys
+                  ? 'Tippe eine Taste an, um sie auszuwählen. Tippe '
+                        'dann auf das Stift-Symbol darauf, um Text, '
+                        'Symbol, Farbe, Form und Signal zu bearbeiten.'
                   : 'Füge oben eine Taste hinzu, um zu beginnen.',
               style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
             ),
@@ -1018,9 +1113,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     final currentIconKey = _iconOf(key);
     final currentColorValue = _colorOf(key);
     final currentShapeId = _shapeOf(key);
-    final columns = _effectiveGridColumns;
-    final placements = normalizeKeyPlacements(_lastKeys, columns);
-    final placement = placements[key.id] ?? placementForKey(key, columns);
+    final currentShowLabel = _showLabelOf(key);
     final fallback = buttonFallbackLabel(currentIconKey);
     final isCustomColor =
         currentColorValue != null &&
@@ -1058,6 +1151,15 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
               ),
             ),
             IconButton(
+              tooltip: 'Bearbeitungsbereich schließen',
+              onPressed: () {
+                Haptics.tap();
+                _flushLabelDraft();
+                setState(() => _panelOpen = false);
+              },
+              icon: const Icon(Icons.close, size: 20),
+            ),
+            IconButton(
               tooltip: 'Taste duplizieren',
               onPressed: () => _duplicateKey(key),
               icon: const Icon(Icons.content_copy_outlined, size: 20),
@@ -1070,58 +1172,71 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        TextField(
-          controller: _buttonLabelController,
-          textCapitalization: TextCapitalization.sentences,
-          maxLength: 80,
-          decoration: InputDecoration(
-            labelText: 'Bezeichnung',
-            hintText: 'z. B. Ein/Aus, Lauter, OK',
-            counterText: '',
-            // Fallback-Regel: Bleibt das Feld leer, wird beim Speichern
-            // automatisch dieser Text (aus dem Symbol) übernommen.
-            helperText: 'Leer lassen = „$fallback“ wird als Text übernommen.',
-          ),
-          onChanged: (value) => _onLabelDraftChanged(value, key),
-          onSubmitted: (_) => _commitLabel(key),
-        ),
-        const SizedBox(height: 14),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Expanded(
-              child: _buildSizeStepper(
-                context,
-                scheme,
-                label: 'Breite',
-                valueLabel: placement.colSpan == 1
-                    ? '1 Spalte'
-                    : '${placement.colSpan} Spalten',
-                canDecrease: placement.colSpan > 1,
-                canIncrease: placement.column + placement.colSpan < columns,
-                onDecrease: () => unawaited(_resizeSelected(key, colDelta: -1)),
-                onIncrease: () => unawaited(_resizeSelected(key, colDelta: 1)),
+              child: TextField(
+                controller: _buttonLabelController,
+                // Kein Auto-Fokus: Die Tastatur öffnet sich weder beim
+                // Öffnen des Panels noch beim Hinzufügen einer Taste.
+                autofocus: false,
+                textCapitalization: TextCapitalization.sentences,
+                maxLength: 80,
+                decoration: InputDecoration(
+                  labelText: 'Bezeichnung',
+                  hintText: 'z. B. Ein/Aus, Lauter, OK',
+                  counterText: '',
+                  // Fallback-Regel: Bleibt das Feld leer, wird beim Speichern
+                  // automatisch dieser Text (aus dem Symbol) übernommen.
+                  helperText:
+                      'Leer lassen = „$fallback“ wird als Text übernommen.',
+                ),
+                onChanged: (value) => _onLabelDraftChanged(value, key),
+                onSubmitted: (_) => _commitLabel(key),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildSizeStepper(
-                context,
-                scheme,
-                label: 'Höhe',
-                valueLabel: placement.rowSpan == 1
-                    ? '1 Zeile'
-                    : '${placement.rowSpan} Zeilen',
-                canDecrease: placement.rowSpan > 1,
-                canIncrease: placement.rowSpan < 3,
-                onDecrease: () => unawaited(_resizeSelected(key, rowDelta: -1)),
-                onIncrease: () => unawaited(_resizeSelected(key, rowDelta: 1)),
+            const SizedBox(width: 8),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              // Anzeige ein-/ausblenden: Der Text bleibt gespeichert
+              // (Export-Fallback), die Taste zeigt dann nur das Symbol.
+              child: IconButton(
+                tooltip: currentShowLabel
+                    ? 'Bezeichnung ausblenden'
+                    : 'Bezeichnung anzeigen',
+                onPressed: () {
+                  Haptics.tap();
+                  final latest = _keyById(_lastKeys, key.id) ?? key;
+                  unawaited(
+                    _saveAppearance(
+                      latest,
+                      label: _draftLabelOf(latest),
+                      iconKey: _iconOf(latest),
+                      colorValue: _colorOf(latest),
+                      buttonShape: _shapeOf(latest),
+                      showLabel: !_showLabelOf(latest),
+                    ),
+                  );
+                },
+                icon: Icon(
+                  Icons.text_fields_outlined,
+                  size: 20,
+                  color: currentShowLabel
+                      ? scheme.primary
+                      : scheme.onSurfaceVariant,
+                ),
               ),
             ),
           ],
         ),
         const SizedBox(height: 6),
+        // Größe ausschließlich per Pinch (keine Schrittbuttons mehr):
+        // Zwei Finger auf der Taste auseinander-/zusammenziehen
+        // ändert Breite/Höhe frei in Raster-Einheiten.
         Text(
-          'Größe auch direkt auf der Taste per Zwei-Finger-Pinch ändern.',
+          'Größe per Zwei-Finger-Pinch direkt auf der Taste ändern '
+          '(auseinander = größer, zusammen = kleiner).',
           style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: 18),
@@ -1402,59 +1517,13 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     IrButtonShape.circle => Icons.circle_outlined,
     IrButtonShape.semi => Icons.brightness_4_outlined,
     IrButtonShape.triangle => Icons.change_history_outlined,
+    IrButtonShape.triUp => Icons.change_history_outlined,
+    IrButtonShape.triDown => Icons.change_history_outlined,
+    IrButtonShape.triLeft => Icons.change_history_outlined,
+    IrButtonShape.triRight => Icons.change_history_outlined,
     IrButtonShape.diamond => Icons.diamond_outlined,
     IrButtonShape.wedge => Icons.pentagon_outlined,
   };
-
-  Widget _buildSizeStepper(
-    BuildContext context,
-    ColorScheme scheme, {
-    required String label,
-    required String valueLabel,
-    required bool canDecrease,
-    required bool canIncrease,
-    required VoidCallback onDecrease,
-    required VoidCallback onIncrease,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          label,
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Row(
-          children: <Widget>[
-            IconButton.filledTonal(
-              tooltip: 'Kleiner',
-              onPressed: canDecrease ? onDecrease : null,
-              icon: const Icon(Icons.remove, size: 18),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                valueLabel,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-            const SizedBox(width: 8),
-            IconButton.filledTonal(
-              tooltip: 'Größer',
-              onPressed: canIncrease ? onIncrease : null,
-              icon: const Icon(Icons.add, size: 18),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
 
   String _hexLabel(int colorValue) =>
       '#${(colorValue & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';

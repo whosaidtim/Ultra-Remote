@@ -293,11 +293,25 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final icon = IconCatalog.keyIcon(_iconKey);
+    // Wirksame Höhenbegrenzung für den Dialog: Die Bildschirmhöhe abzüglich
+    // der geöffneten Tastatur (viewInsets) und der vertikalen insetPadding
+    // des Dialogs (24 oben + 24 unten). Ohne diese Klemmung hatte die
+    // ConstrainedBox nur eine Maximalbreite; die Column (mainAxisSize: min)
+    // mit dem losen Flexible-Scrollbereich lief bei geöffneter Tastatur um
+    // den nicht sichtbaren Rest über („BOTTOM OVERFLOWED“). Die Untergrenze
+    // (240) hält Kopf- und Aktionszeile auch bei sehr kleiner Resthöhe
+    // (z. B. Querformat mit Tastatur) noch innerhalb der Column, die
+    // Obergrenze (760) verhindert überhohe Dialoge auf großen Bildschirmen.
+    final dialogMaxHeight = (MediaQuery.sizeOf(context).height -
+            MediaQuery.viewInsetsOf(context).bottom -
+            48)
+        .clamp(240.0, 760.0)
+        .toDouble();
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
+        constraints: BoxConstraints(maxWidth: 520, maxHeight: dialogMaxHeight),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
@@ -321,7 +335,12 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
                 ],
               ),
             ),
-            Flexible(
+            // Einziger flexibler Bereich: Expanded (strikte Höhe) zwingt den
+            // Scrollbereich exakt auf den verbleibenden Platz zwischen
+            // Kopfzeile und Aktionszeile, statt ihm die volle Höhe des
+            // Formularinhalts zu geben – so bleiben Kopf und Aktionen immer
+            // sichtbar und der Dialog läuft bei keiner Höhe über.
+            Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(22, 6, 22, 12),
                 child: Column(
