@@ -97,7 +97,7 @@ Future<void> runAppTest(
         overrides: [
           databaseProvider.overrideWithValue(harness.database),
           settingsRepositoryProvider.overrideWithValue(settingsRepository),
-          catalogRepositoryProvider.overrideWithValue(harness.catalog),
+          catalogRepositoryProvider.overrideWith((ref) => harness.catalog),
           // Addon-Liste synchron leer liefern: Der echte Store
           // würde im Fake-Async-Test auf Datei-IO warten und den
           // Settings-Tab nie settle lassen.

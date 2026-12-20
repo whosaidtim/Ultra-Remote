@@ -250,7 +250,7 @@ class SettingsScreen extends ConsumerWidget {
 /// Zeile der gebündelten Flipper-IRDB in der Karte „Datenbanken“:
 /// Titel „Flipper-IRDB“, Untertitel mit Stand-Datum und Gerätezahl,
 /// rechts der Aktualisieren-Button (während des Laufs Spinner).
-/// Ohne Katalog-Repository deaktiviert („Nicht verfügbar“).
+/// Ohne Katalog-Repository „Einrichten“ (Download + lokaler Aufbau).
 class _FlipperDatabaseTile extends ConsumerStatefulWidget {
   const _FlipperDatabaseTile();
 
@@ -263,10 +263,13 @@ class _FlipperDatabaseTileState extends ConsumerState<_FlipperDatabaseTile> {
   bool _busy = false;
 
   /// Untertitel mit Stand-Datum und Gerätezahl (Fallback: Version,
-  /// wenn kein Baudatum lesbar ist); ohne Repository oder bei
-  /// Lesefehlern „Nicht verfügbar“ (Button dann deaktiviert).
+  /// wenn kein Baudatum lesbar ist); ohne Repository einrichtbar
+  /// („Einrichten“), bei Lesefehlern „Nicht verfügbar“ (Button dann
+  /// deaktiviert).
   (String, bool) _subtitleAndAvailability(CatalogRepository? repository) {
-    if (repository == null) return ('Nicht verfügbar', false);
+    if (repository == null) {
+      return ('Noch nicht eingerichtet – tippen zum Herunterladen', true);
+    }
     try {
       final stats = repository.getStats();
       final builtAt = DateTime.tryParse(stats.builtAt);
@@ -288,15 +291,20 @@ class _FlipperDatabaseTileState extends ConsumerState<_FlipperDatabaseTile> {
   Future<void> _runUpdate() async {
     if (_busy) return;
     final repository = ref.read(catalogRepositoryProvider);
-    if (repository == null) return;
+    final needsSetup = repository == null;
     Haptics.tap();
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Gerätedatenbank aktualisieren?',
-      message: 'Die neueste Gerätedatenbank (~10 MB) wird aus dem Internet '
-          'heruntergeladen und ersetzt die aktuelle. Bestehende '
-          'Fernbedienungen bleiben erhalten.',
-      confirmLabel: 'Aktualisieren',
+      title: needsSetup
+          ? 'Gerätedatenbank einrichten?'
+          : 'Gerätedatenbank aktualisieren?',
+      message: needsSetup
+          ? 'Die Gerätedatenbank (Flipper-IRDB, ca. 21 MB) wird aus dem '
+                'Internet heruntergeladen und lokal aufgebaut.'
+          : 'Die neueste Gerätedatenbank (~10 MB) wird aus dem Internet '
+                'heruntergeladen und ersetzt die aktuelle. Bestehende '
+                'Fernbedienungen bleiben erhalten.',
+      confirmLabel: needsSetup ? 'Einrichten' : 'Aktualisieren',
       cancelLabel: 'Abbrechen',
       destructive: false,
     );
@@ -304,6 +312,31 @@ class _FlipperDatabaseTileState extends ConsumerState<_FlipperDatabaseTile> {
     setState(() => _busy = true);
     try {
       final directory = await getApplicationSupportDirectory();
+      if (!mounted) return;
+      if (needsSetup) {
+        // Noch keine Datenbank eingerichtet: herunterladen, lokal
+        // aufbauen und das fertige Repository setzen.
+        final installed =
+            await CatalogUpdateService(directory).downloadAndInstall();
+        if (!mounted) return;
+        ref.read(catalogRepositoryProvider.notifier).state = installed;
+        if (!mounted) return;
+        // Version/Gerätezahl nach dem Setzen aus dem Repository lesen.
+        int? deviceCount;
+        try {
+          deviceCount = installed.getStats().deviceCount;
+        } catch (_) {
+          deviceCount = null;
+        }
+        showAppSnackBar(
+          context,
+          deviceCount == null
+              ? 'Gerätedatenbank eingerichtet: Version ${installed.catalogVersion}.'
+              : 'Gerätedatenbank eingerichtet: Version ${installed.catalogVersion} '
+                    '(${formatCount(deviceCount)} Geräte).',
+        );
+        return;
+      }
       final outcome =
           await CatalogUpdateService(directory).checkAndUpdate(repository);
       if (!mounted) return;
@@ -369,7 +402,9 @@ class _FlipperDatabaseTileState extends ConsumerState<_FlipperDatabaseTile> {
       if (!mounted) return;
       showAppSnackBar(
         context,
-        'Die Gerätedatenbank konnte nicht aktualisiert werden.',
+        needsSetup
+            ? 'Die Gerätedatenbank konnte nicht eingerichtet werden.'
+            : 'Die Gerätedatenbank konnte nicht aktualisiert werden.',
         error: true,
       );
     } finally {
@@ -407,7 +442,7 @@ class _FlipperDatabaseTileState extends ConsumerState<_FlipperDatabaseTile> {
                 visualDensity: VisualDensity.compact,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: const Text('Update'),
+              child: Text(repository == null ? 'Einrichten' : 'Update'),
             ),
     );
   }

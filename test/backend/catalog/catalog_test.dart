@@ -118,18 +118,28 @@ void main() {
     }
   });
 
-  test('CatalogLoader kopiert das Asset und öffnet es erneut ohne Kopie', () async {
+  test('CatalogLoader öffnet die eingerichtete Datenbank erneut ohne Kopie',
+      () async {
     final tempDir = await Directory.systemTemp.createTemp('ultra_remote_catalog_test');
     addTearDown(() async {
       if (await tempDir.exists()) await tempDir.delete(recursive: true);
     });
-    final first = await CatalogLoader.open(supportDirectory: tempDir);
-    final dbFile = File('${tempDir.path}/catalog/flipper_irdb.db');
-    expect(dbFile.existsSync(), isTrue);
+
+    // Ohne eingerichtete Datenbank wirft der Loader.
+    await expectLater(
+      CatalogLoader.open(supportDirectory: tempDir),
+      throwsA(isA<CatalogNotInstalledException>()),
+    );
+
+    final dbFile = CatalogLoader.databaseFileIn(tempDir);
+    await dbFile.parent.create(recursive: true);
+    await File(CatalogSchema.assetPath).copy(dbFile.path);
     final firstModified = dbFile.lastModifiedSync();
+
+    final first = await CatalogLoader.open(supportDirectory: tempDir);
     final repo = CatalogRepository(first);
     expect(repo.getStats().signalCount, greaterThan(35000));
-    first.dispose();
+    repo.dispose();
 
     await Future<void>.delayed(const Duration(milliseconds: 50));
     final second = await CatalogLoader.open(supportDirectory: tempDir);

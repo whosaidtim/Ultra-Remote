@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart' show StateProvider;
 import 'package:material_ui/material_ui.dart';
 
 import '../../backend/catalog/catalog_repository.dart';
@@ -34,12 +35,10 @@ final settingsRepositoryProvider = Provider<SettingsRepository>(
   ),
 );
 
-/// Gerätekatalog; wird in `main()` überschrieben (oder ist `null`, wenn der
-/// Katalog nicht geladen werden konnte).
-final catalogRepositoryProvider = Provider<CatalogRepository?>(
-  (ref) => throw UnimplementedError(
-    'catalogRepositoryProvider wurde nicht überschrieben.',
-  ),
+/// Gerätekatalog; ist `null`, bis die heruntergeladene Datenbank
+/// eingerichtet und in `main()` (oder später per Download) gesetzt wurde.
+final catalogRepositoryProvider = StateProvider<CatalogRepository?>(
+  (ref) => null,
 );
 
 // ---------------------------------------------------------------------

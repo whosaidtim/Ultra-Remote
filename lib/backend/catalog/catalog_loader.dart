@@ -1,22 +1,34 @@
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'catalog_addon_store.dart';
 import 'catalog_database.dart';
-import 'catalog_schema.dart';
+import 'catalog_repository.dart';
 
-/// Kopiert die gebündelte Katalogdatenbank beim ersten Start (bzw. nach
-/// einem Katalog-Update) in das App-Datenverzeichnis und öffnet sie.
+/// Fehler, wenn die heruntergeladene Gerätedatenbank noch nicht auf dem
+/// Gerät eingerichtet wurde.
+class CatalogNotInstalledException implements Exception {
+  final String message;
+
+  const CatalogNotInstalledException(
+    this.message,
+  );
+
+  @override
+  String toString() => message;
+}
+
+/// Öffnet die per Download eingerichtete Gerätedatenbank aus dem
+/// App-Datenverzeichnis (`<support>/catalog/flipper_irdb.db`).
 ///
-/// Die lokal gecachte Datenbank kann durch einen Download neuer sein als
-/// die gebündelte Asset-Version (siehe `CatalogUpdateService`). Deshalb
-/// wird nur kopiert, wenn die Datei fehlt oder die gecachte Version kleiner
-/// ist als die gebündelte Version – eine neuere heruntergeladene Datenbank
-/// wird nie von der älteren Asset-Version überschrieben.
+/// Die Datenbank wird nicht mehr als Asset mitgeliefert, sondern beim
+/// ersten Start per Download aus dem Upstream-Repository gebaut (siehe
+/// `CatalogUpdateService`). Fehlt die Datei, wirft [open] eine
+/// [CatalogNotInstalledException]; die App startet dann ohne Katalog und
+/// richtet ihn über die Download-Einrichtung nach.
 class CatalogLoader {
-  static const String _markerFileName = 'catalog_version.txt';
   static const String _databaseFileName = 'flipper_irdb.db';
 
   /// Dateipfad der Katalogdatenbank im App-Datenverzeichnis
@@ -24,43 +36,42 @@ class CatalogLoader {
   static File databaseFileIn(Directory supportDir) =>
       File(p.join(supportDir.path, 'catalog', _databaseFileName));
 
-  /// Dateipfad der Marker-Datei mit der gecachten Katalogversion
-  /// (`<support>/catalog/catalog_version.txt`).
-  static File markerFileIn(Directory supportDir) =>
-      File(p.join(supportDir.path, 'catalog', _markerFileName));
-
-  /// Öffnet den gebündelten Katalog.
+  /// Öffnet die eingerichtete Katalogdatenbank schreibgeschützt.
   ///
-  /// [bundle] und [supportDirectory] können für Tests überschrieben werden.
+  /// [supportDirectory] kann für Tests überschrieben werden. Wirft eine
+  /// [CatalogNotInstalledException], wenn die Datenbankdatei noch nicht
+  /// eingerichtet wurde.
   static Future<CatalogDatabase> open({
-    AssetBundle? bundle,
     Directory? supportDirectory,
   }) async {
     final baseDir = supportDirectory ?? await getApplicationSupportDirectory();
-    final catalogDir = Directory(p.join(baseDir.path, 'catalog'));
-    await catalogDir.create(recursive: true);
-
     final dbFile = databaseFileIn(baseDir);
-    final markerFile = markerFileIn(baseDir);
-
-    final bundledVersion = int.tryParse(CatalogSchema.catalogVersion) ?? 0;
-    var cachedVersion = 0;
-    if (await markerFile.exists()) {
-      cachedVersion =
-          int.tryParse((await markerFile.readAsString()).trim()) ?? 0;
+    if (!await dbFile.exists()) {
+      throw const CatalogNotInstalledException(
+        'Gerätedatenbank ist nicht eingerichtet.',
+      );
     }
-
-    final needsCopy =
-        !await dbFile.exists() || cachedVersion < bundledVersion;
-
-    if (needsCopy) {
-      final data = await (bundle ?? rootBundle).load(CatalogSchema.assetPath);
-      final bytes =
-          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-      await dbFile.writeAsBytes(bytes, flush: true);
-      await markerFile.writeAsString('$bundledVersion', flush: true);
-    }
-
     return CatalogDatabase.openFile(dbFile.path);
+  }
+
+  /// Erzeugt das Fassaden-Repository aus der geöffneten Hauptdatenbank
+  /// [mainDb] und den per [CatalogAddonStore.openEnabled] geladenen
+  /// aktiven Zusatzdatenbanken aus [supportDir].
+  ///
+  /// Fehler beim Laden einzelner Zusatzdatenbanken werden übersprungen
+  /// statt geworfen, damit ein defektes Addon den Start nicht verhindert.
+  static Future<CatalogRepository> buildRepository(
+    Directory supportDir,
+    CatalogDatabase mainDb,
+  ) async {
+    final repository = CatalogRepository(mainDb);
+    try {
+      final addons = await CatalogAddonStore(supportDir).openEnabled();
+      if (addons.isNotEmpty) repository.setAddonDatabases(addons);
+    } catch (_) {
+      // Zusatzdatenbanken sind optional: Fehler hier dürfen den Start
+      // mit der Hauptdatenbank nicht verhindern.
+    }
+    return repository;
   }
 }

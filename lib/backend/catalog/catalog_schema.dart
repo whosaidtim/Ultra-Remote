@@ -6,8 +6,11 @@ class CatalogSchema {
   /// Schema-Version; bei Änderungen erhöhen.
   static const int version = 1;
 
-  /// Pfad des Assets innerhalb der App.
-  static const String assetPath = 'assets/catalog/flipper_irdb.db';
+  /// Pfad der Katalogdatei im Repository: nur noch Test-Fixture bzw.
+  /// Ausgabe des Build-Tools (`tool/build_catalog.dart`); die Datei wird
+  /// nicht mehr als App-Asset gebündelt, sondern zur Laufzeit per
+  /// Download in das App-Datenverzeichnis gebaut.
+  static const String assetPath = 'test/fixtures/flipper_irdb.db';
 
   /// Version der eingebauten Katalogdatei (bei Neuaufbau erhöhen, damit die
   /// App die Datei beim nächsten Start neu kopiert).
