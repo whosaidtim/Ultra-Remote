@@ -423,6 +423,14 @@ Path _irButtonShapePath(Rect rect, String shape) {
   final center = rect.center;
   // Ringsegment-Variante der Sektoren ab dieser Zellengröße (Annulus).
   final bool wedgeRing = rect.shortestSide >= 80;
+  // Zellmaß für die Scheiben-Segmente: Die Scheibe skaliert mit der
+  // kürzeren Kachelseite (1 Zelle), nicht mit der ganzen Kachel.
+  // So kann ein Segment z. B. volle Breite (3 Zellen) bei 1 Zelle
+  // Höhe ziehen und überlappt die Diagonalecken – erst dann
+  // schließen die vier Segmente zur vollständigen Donut-Scheibe
+  // (Außenradius 1,5 Zellen, Mittelpunkt eine halbe Zelle hinter
+  // der Innenkante).
+  final double wedgeCell = rect.shortestSide;
   switch (shape) {
     case 'triangle':
     case 'tri_up':
@@ -462,46 +470,46 @@ Path _irButtonShapePath(Rect rect, String shape) {
         ..close();
     case 'wedge':
     case 'wedge_up':
-      // Oberes Segment (Level): Scheibenmitte eine halbe Kachel unterhalb
+      // Oberes Segment (Level): Scheibenmitte eine halbe Zelle unterhalb
       // der Unterkante (Mitte der leeren Zelle darunter).
       return _irButtonWedgePath(
         rect,
-        center: Offset(center.dx, rect.bottom + rect.height * 0.5),
-        radiusX: rect.width * 1.5,
-        radiusY: rect.height * 1.5,
+        center: Offset(center.dx, rect.bottom + wedgeCell * 0.5),
+        radiusX: wedgeCell * 1.5,
+        radiusY: wedgeCell * 1.5,
         startAngle: -3 * math.pi / 4,
         ring: wedgeRing,
       );
     case 'wedge_down':
-      // Unteres Segment (Effect): Scheibenmitte eine halbe Kachel über der
+      // Unteres Segment (Effect): Scheibenmitte eine halbe Zelle über der
       // Oberkante (Mitte der leeren Zelle darüber).
       return _irButtonWedgePath(
         rect,
-        center: Offset(center.dx, rect.top - rect.height * 0.5),
-        radiusX: rect.width * 1.5,
-        radiusY: rect.height * 1.5,
+        center: Offset(center.dx, rect.top - wedgeCell * 0.5),
+        radiusX: wedgeCell * 1.5,
+        radiusY: wedgeCell * 1.5,
         startAngle: math.pi / 4,
         ring: wedgeRing,
       );
     case 'wedge_right':
-      // Rechtes Segment (Lauter): Scheibenmitte eine halbe Kachel links
+      // Rechtes Segment (Lauter): Scheibenmitte eine halbe Zelle links
       // der linken Kante (Mitte der leeren Zelle links).
       return _irButtonWedgePath(
         rect,
-        center: Offset(rect.left - rect.width * 0.5, center.dy),
-        radiusX: rect.width * 1.5,
-        radiusY: rect.height * 1.5,
+        center: Offset(rect.left - wedgeCell * 0.5, center.dy),
+        radiusX: wedgeCell * 1.5,
+        radiusY: wedgeCell * 1.5,
         startAngle: -math.pi / 4,
         ring: wedgeRing,
       );
     case 'wedge_left':
-      // Linkes Segment (Leiser): Scheibenmitte eine halbe Kachel rechts
+      // Linkes Segment (Leiser): Scheibenmitte eine halbe Zelle rechts
       // der rechten Kante (Mitte der leeren Zelle rechts).
       return _irButtonWedgePath(
         rect,
-        center: Offset(rect.right + rect.width * 0.5, center.dy),
-        radiusX: rect.width * 1.5,
-        radiusY: rect.height * 1.5,
+        center: Offset(rect.right + wedgeCell * 0.5, center.dy),
+        radiusX: wedgeCell * 1.5,
+        radiusY: wedgeCell * 1.5,
         startAngle: 3 * math.pi / 4,
         ring: wedgeRing,
       );
