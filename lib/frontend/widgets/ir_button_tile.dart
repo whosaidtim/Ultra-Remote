@@ -42,14 +42,14 @@ class IrButtonTile extends StatefulWidget {
   /// zur Mitte zeigen, gibt es zusätzlich die orientierten Dreiecke
   /// `'tri_up'` (Spitze oben), `'tri_down'` (Spitze unten), `'tri_left'`
   /// (Spitze links) und `'tri_right'` (Spitze rechts); `'triangle'` bleibt
-  /// als Alias für `'tri_up'` bestehen. Die Sektor-Formen sind Quadranten
-  /// einer Scheibe: `'wedge_up'` (Nordost), `'wedge_right'` (Südost),
-  /// `'wedge_down'` (Südwest) und `'wedge_left'` (Nordwest) – vier Kacheln
-  /// im 2×2-Block ohne Abstand ergeben eine geschlossene Scheibe (Spitzen
-  /// treffen sich in der gemeinsamen Mitte, Bögen schließen lückenlos an;
-  /// die Ringvariante hinterlässt dabei das Mittelloch). `'wedge'` bleibt
-  /// Alias für `'wedge_up'`. Unbekannte Werte fallen auf `'rounded'`
-  /// zurück.
+  /// als Alias für `'tri_up'` bestehen. Die Sektor-Formen sind Kardinal-
+  /// Segmente einer Scheibe (Plus-Anordnung um eine leere Mittelzelle):
+  /// `'wedge_up'` (oben), `'wedge_down'` (unten), `'wedge_right'` (rechts)
+  /// und `'wedge_left'` (links) – Ausschnitte einer gemeinsamen Scheibe,
+  /// deren Mittelpunkt in der leeren Mittelzelle liegt (die Ringvariante
+  /// hinterlässt dabei das Mittelloch um den Scheibenmittelpunkt).
+  /// `'wedge'` bleibt Alias für `'wedge_up'`. Unbekannte Werte fallen auf
+  /// `'rounded'` zurück.
   final String buttonShape;
 
   const IrButtonTile({
@@ -132,13 +132,10 @@ class _IrButtonTileState extends State<IrButtonTile> {
         borderRadius: BorderRadius.circular(widget.compact ? 18 : 22),
       ),
     };
-    // Vertikale Verschiebung des kompakten Symbols, damit es bei den spitzen
-    // Formen (Dreieck-Spitze oben, Sektor-Spitze in der Quadranten-Ecke)
-    // innerhalb der Silhouette bleibt: Nord-Quadranten nach oben,
-    // Süd-Quadranten nach unten.
+    // Vertikale Verschiebung des kompakten Symbols, damit es beim Dreieck
+    // mit Spitze oben innerhalb der Silhouette bleibt. Alle übrigen Formen
+    // (auch die Sektor-Segmente) zeigen ihr Symbol mittig.
     final double compactDy = switch (shape) {
-      'wedge' || 'wedge_up' || 'wedge_left' => -12,
-      'wedge_right' || 'wedge_down' => 12,
       'triangle' || 'tri_up' => 6,
       _ => 0,
     };
@@ -289,13 +286,9 @@ class _IrButtonTileState extends State<IrButtonTile> {
                           // rücken: bei den Dreieck-Segmenten zur Basis hin
                           // (tri_up/'triangle' nach unten, tri_down nach
                           // oben, tri_left nach rechts, tri_right nach
-                          // links – jeweils zum Schwerpunkt der Fläche),
-                          // beim Sektor-Quadranten diagonal zur Mitte des
-                          // Quadranten hin (je 10 % der Breite/Höhe:
-                          // wedge_up rechts-hoch, wedge_right rechts-tief,
-                          // wedge_down links-tief, wedge_left links-hoch;
-                          // die Ringvariante hat zur Spitze hin ein Loch).
-                          // Bei Raute,
+                          // links – jeweils zum Schwerpunkt der Fläche).
+                          // Die Sektor-Segmente (wedge*) bleiben bewusst
+                          // mittig ohne Versatz. Bei Raute,
                           // Halbkreis und Kreis nur die Breite begrenzen,
                           // damit nichts über die Silhouette hinausragt.
                           final Widget shiftedContent = switch (shape) {
@@ -313,34 +306,6 @@ class _IrButtonTileState extends State<IrButtonTile> {
                             ),
                             'tri_right' => Transform.translate(
                               offset: Offset(-constraints.maxWidth * 0.12, 0),
-                              child: content,
-                            ),
-                            'wedge' || 'wedge_up' => Transform.translate(
-                              offset: Offset(
-                                constraints.maxWidth * 0.10,
-                                -constraints.maxHeight * 0.10,
-                              ),
-                              child: content,
-                            ),
-                            'wedge_right' => Transform.translate(
-                              offset: Offset(
-                                constraints.maxWidth * 0.10,
-                                constraints.maxHeight * 0.10,
-                              ),
-                              child: content,
-                            ),
-                            'wedge_down' => Transform.translate(
-                              offset: Offset(
-                                -constraints.maxWidth * 0.10,
-                                constraints.maxHeight * 0.10,
-                              ),
-                              child: content,
-                            ),
-                            'wedge_left' => Transform.translate(
-                              offset: Offset(
-                                -constraints.maxWidth * 0.10,
-                                -constraints.maxHeight * 0.10,
-                              ),
                               child: content,
                             ),
                             _ => content,
@@ -450,11 +415,14 @@ class _IrButtonShapeBorder extends ShapeBorder {
 ///   Grundlinie mit gerader Unterkante. So füllt die Taste ihre Zelle wie
 ///   die übrigen Formen und der Inhalt kann mittig sitzen.
 /// - `wedge_up` (Alias `wedge`), `wedge_right`, `wedge_down`,
-///   `wedge_left`: Quadranten-Tortensektoren (Nordost, Südost, Südwest,
-///   Nordwest) – vier Kacheln im 2×2-Block ohne Abstand bilden eine
-///   geschlossene Scheibe, siehe [_irButtonWedgePath].
+///   `wedge_left`: Kardinal-Segmente (Ausschnitte) einer gemeinsamen
+///   Scheibe für die Plus-Anordnung um eine leere Mittelzelle – der
+///   Scheibenmittelpunkt liegt außerhalb der Kachel, der Sektor wird mit
+///   dem Rect geschnitten, siehe [_irButtonWedgePath].
 Path _irButtonShapePath(Rect rect, String shape) {
   final center = rect.center;
+  // Ringsegment-Variante der Sektoren ab dieser Zellengröße (Annulus).
+  final bool wedgeRing = rect.shortestSide >= 80;
   switch (shape) {
     case 'triangle':
     case 'tri_up':
@@ -494,44 +462,48 @@ Path _irButtonShapePath(Rect rect, String shape) {
         ..close();
     case 'wedge':
     case 'wedge_up':
-      // Nordost-Quadrant: Spitze in der unteren linken Ecke, Bogen von der
-      // oberen linken zur unteren rechten Ecke (Nordost-Ecke bleibt leer).
+      // Oberes Segment (Level): Scheibenmitte eine halbe Kachel unterhalb
+      // der Unterkante (Mitte der leeren Zelle darunter).
       return _irButtonWedgePath(
         rect,
-        apex: Offset(rect.left, rect.bottom),
-        radiusX: rect.width,
-        radiusY: rect.height,
-        startAngle: -math.pi / 2,
-      );
-    case 'wedge_right':
-      // Südost-Quadrant: Spitze in der oberen linken Ecke, Bogen von der
-      // oberen rechten zur unteren linken Ecke.
-      return _irButtonWedgePath(
-        rect,
-        apex: Offset(rect.left, rect.top),
-        radiusX: rect.width,
-        radiusY: rect.height,
-        startAngle: 0,
+        center: Offset(center.dx, rect.bottom + rect.height * 0.5),
+        radiusX: rect.width * 1.5,
+        radiusY: rect.height * 1.5,
+        startAngle: -3 * math.pi / 4,
+        ring: wedgeRing,
       );
     case 'wedge_down':
-      // Südwest-Quadrant: Spitze in der oberen rechten Ecke, Bogen von der
-      // unteren rechten zur oberen linken Ecke.
+      // Unteres Segment (Effect): Scheibenmitte eine halbe Kachel über der
+      // Oberkante (Mitte der leeren Zelle darüber).
       return _irButtonWedgePath(
         rect,
-        apex: Offset(rect.right, rect.top),
-        radiusX: rect.width,
-        radiusY: rect.height,
-        startAngle: math.pi / 2,
+        center: Offset(center.dx, rect.top - rect.height * 0.5),
+        radiusX: rect.width * 1.5,
+        radiusY: rect.height * 1.5,
+        startAngle: math.pi / 4,
+        ring: wedgeRing,
+      );
+    case 'wedge_right':
+      // Rechtes Segment (Lauter): Scheibenmitte eine halbe Kachel links
+      // der linken Kante (Mitte der leeren Zelle links).
+      return _irButtonWedgePath(
+        rect,
+        center: Offset(rect.left - rect.width * 0.5, center.dy),
+        radiusX: rect.width * 1.5,
+        radiusY: rect.height * 1.5,
+        startAngle: -math.pi / 4,
+        ring: wedgeRing,
       );
     case 'wedge_left':
-      // Nordwest-Quadrant: Spitze in der unteren rechten Ecke, Bogen von
-      // der unteren linken zur oberen rechten Ecke.
+      // Linkes Segment (Leiser): Scheibenmitte eine halbe Kachel rechts
+      // der rechten Kante (Mitte der leeren Zelle rechts).
       return _irButtonWedgePath(
         rect,
-        apex: Offset(rect.right, rect.bottom),
-        radiusX: rect.width,
-        radiusY: rect.height,
-        startAngle: math.pi,
+        center: Offset(rect.right + rect.width * 0.5, center.dy),
+        radiusX: rect.width * 1.5,
+        radiusY: rect.height * 1.5,
+        startAngle: 3 * math.pi / 4,
+        ring: wedgeRing,
       );
     case 'semi':
     default:
@@ -551,91 +523,100 @@ Path _irButtonShapePath(Rect rect, String shape) {
   }
 }
 
-/// Quadranten-Tortensektor einer Scheibe für Ring-Steuerkreuze (Vorbild:
-/// Logitech Z906): Spitze in einer Kachelecke (= Mittelpunkt der Ellipse),
-/// zwei gerade Radialkanten entlang der beiden angrenzenden Kachelkanten,
-/// außen ein elliptischer 90°-Bogen von Ecke zu Ecke. Die äußere Ecke der
-/// Kachel bleibt außerhalb des Bogens leer (Scheibenform).
+/// Kardinal-Segment (Annulus-Ausschnitt) einer Scheibe für die Plus-
+/// Anordnung einer Z906-Fernbedienung (Level oben, Effect unten, Leiser
+/// links, Lauter rechts; Mitte bleibt eine leere Zelle).
 ///
-/// Vier Kacheln im 2×2-Block mit Abstand 0 ergeben die volle Scheibe: Die
-/// Spitzen treffen sich in der gemeinsamen Blockmitte, die Radialkanten
-/// liegen auf den gemeinsamen Kachelkauten (den Nahtlinien des Blocks) und
-/// die Bögen stoßen an den Blockkanten-Mitten lückenlos aneinander.
+/// Der Scheiben-Mittelpunkt [center] liegt **außerhalb** der Kachel, eine
+/// halbe Kachel über die Innenkante hinaus (bei Abstand 0 die Mitte der
+/// leeren Mittelzelle). Die Außen-Ellipse um [center] hat Radien
+/// (1,5·width, 1,5·height); der 90°-Bogen berührt die Außenkante der
+/// Kachel in ihrer Mitte, die beiden Radialstrahlen laufen exakt durch die
+/// inneren Kachelecken (die Ecken zur Mittelzelle hin). Der Sektor wird
+/// danach per `Path.combine(intersect, …)` mit dem Kachel-Rect geschnitten
+/// – übrig bleibt der Scheiben-Ausschnitt innerhalb der Kachel (Bogen an
+/// der Außenkante, Seiten an den Kachel-Rändern, Radialkanten zu den
+/// inneren Ecken).
 ///
-/// Je Quadrant (Sweep immer +90°, Radien = volle Breite/Höhe,
-/// `pointOn(w) = apex + (radiusX·cos(w), radiusY·sin(w))`, Winkel in
-/// Flutter-Konvention: 0 = rechts, positiv im Uhrzeigersinn bei y nach
-/// unten):
-/// - `wedge_up` (Alias `wedge`) = Nordost: apex (left, bottom),
-///   Start −90°: Bogen von (left, top) nach (right, bottom).
-/// - `wedge_right` = Südost: apex (left, top), Start 0°:
-///   von (right, top) nach (left, bottom).
-/// - `wedge_down` = Südwest: apex (right, top), Start +90°:
-///   von (right, bottom) nach (left, top).
-/// - `wedge_left` = Nordwest: apex (right, bottom), Start 180°:
-///   von (left, bottom) nach (right, top).
+/// Je Orientierung (Sweep immer +90°,
+/// `pointOn(w, scale) = center + (radiusX·scale·cos(w),
+/// radiusY·scale·sin(w))`, Winkel in Flutter-Konvention: 0 = rechts,
+/// positiv im Uhrzeigersinn bei y nach unten):
+/// - `wedge_up` (Alias `wedge`): center (cx, bottom + 0,5·h),
+///   Start −135° (Bogen −135°…−45° berührt die Oberkanten-Mitte,
+///   Radialkanten durch die beiden unteren Ecken).
+/// - `wedge_down`: center (cx, top − 0,5·h), Start +45°.
+/// - `wedge_right`: center (left − 0,5·w, cy), Start −45°.
+/// - `wedge_left`: center (right + 0,5·w, cy), Start +135°.
 ///
-/// Voller Sektor: moveTo(apex) → lineTo(Bogenstart) → arcTo(Ellipse,
-/// Startwinkel, +90°) → lineTo(apex) → close. Die Radialkanten sind Geraden.
+/// Voller Sektor: moveTo(center) → lineTo(Bogenstart) → arcTo(Ellipse,
+/// Startwinkel, +90°) → lineTo(center) → close.
 ///
-/// Ist die Zelle groß genug (`shortestSide >= 80`), wird ein Ringsegment
-/// gezeichnet: Band zwischen Außenbogen und Innenbogen (gleiche Ellipsen-
-/// Mitte apex, Radien × 0,45) – Außen-Endpunkt → arcTo außen (+90°) →
-/// lineTo Innen-Endpunkt → arcTo innen (−90°) → close. Im 2×2-Verbund
-/// entsteht so das Mittelloch der Scheibe. Kleinere Zellen nutzen den
-/// vollen Sektor, damit die Taste in dichten Rastern lesbar bleibt.
+/// Ringvariante (`ring`, ab `shortestSide >= 80` im Aufrufer): Annulus-
+/// Sektor zwischen Außen-Ellipse und Innen-Ellipse um denselben
+/// Mittelpunkt [center] mit Radien × 0,5 (also 0,75·width/height) –
+/// Außenstart → arcTo außen (+90°) → lineTo Innen-Endpunkt → arcTo innen
+/// (−90°) → close, danach ebenfalls mit dem Rect geschnitten. Im Plus-
+/// Verbund entsteht so das Mittelloch um den leeren Scheibenmittelpunkt.
 Path _irButtonWedgePath(
   Rect rect, {
-  required Offset apex,
+  required Offset center,
   required double radiusX,
   required double radiusY,
   required double startAngle,
+  required bool ring,
 }) {
   const double sweepAngle = math.pi / 2;
 
-  Offset pointOn(double angle) {
+  Offset pointOn(double angle, double scale) {
     return Offset(
-      apex.dx + radiusX * math.cos(angle),
-      apex.dy + radiusY * math.sin(angle),
+      center.dx + radiusX * scale * math.cos(angle),
+      center.dy + radiusY * scale * math.sin(angle),
     );
   }
 
   final Rect ellipse = Rect.fromCenter(
-    center: apex,
+    center: center,
     width: radiusX * 2,
     height: radiusY * 2,
   );
-  final Offset arcStart = pointOn(startAngle);
+  final Offset arcStart = pointOn(startAngle, 1);
 
-  if (rect.shortestSide < 80) {
-    // Voller Sektor: gerade Radialkanten zur Spitze, echter Ellipsen-Bogen.
-    return Path()
-      ..moveTo(apex.dx, apex.dy)
+  final Path sector;
+  if (!ring) {
+    // Voller Sektor: gerade Radialkanten, echter Ellipsen-Bogen.
+    sector = Path()
+      ..moveTo(center.dx, center.dy)
       ..lineTo(arcStart.dx, arcStart.dy)
       ..arcTo(ellipse, startAngle, sweepAngle, false)
-      ..lineTo(apex.dx, apex.dy)
+      ..lineTo(center.dx, center.dy)
+      ..close();
+  } else {
+    // Annulus-Sektor: Innenbogen um denselben Mittelpunkt, Radien × 0,5.
+    const double innerScale = 0.5;
+    final Rect innerEllipse = Rect.fromCenter(
+      center: center,
+      width: radiusX * 2 * innerScale,
+      height: radiusY * 2 * innerScale,
+    );
+    final double endAngle = startAngle + sweepAngle;
+    final Offset innerEnd = pointOn(endAngle, innerScale);
+
+    sector = Path()
+      ..moveTo(arcStart.dx, arcStart.dy)
+      ..arcTo(ellipse, startAngle, sweepAngle, false)
+      ..lineTo(innerEnd.dx, innerEnd.dy)
+      ..arcTo(innerEllipse, endAngle, -sweepAngle, false)
       ..close();
   }
 
-  // Ringsegment: Innenbogen auf derselben Ellipse/Mitte, Radien
-  // × 0,32 – das Mittelloch hat damit Z906-Proportion (ca. ein
-  // Drittel des Scheiben-Durchmessers) statt eines großen Lochs.
-  const double innerScale = 0.32;
-  final Rect innerEllipse = Rect.fromCenter(
-    center: apex,
-    width: radiusX * 2 * innerScale,
-    height: radiusY * 2 * innerScale,
+  // Scheiben-Ausschnitt innerhalb der Kachel: Sektor mit dem Rect schneiden
+  // (der Mittelpunkt liegt außerhalb). Defensiv auf den ungeschnittenen
+  // Pfad zurückfallen, falls der Schnitt leer ausfallen sollte.
+  final Path clipped = Path.combine(
+    PathOperation.intersect,
+    sector,
+    Path()..addRect(rect),
   );
-  final double endAngle = startAngle + sweepAngle;
-  final Offset innerEnd = Offset(
-    apex.dx + radiusX * innerScale * math.cos(endAngle),
-    apex.dy + radiusY * innerScale * math.sin(endAngle),
-  );
-
-  return Path()
-    ..moveTo(arcStart.dx, arcStart.dy)
-    ..arcTo(ellipse, startAngle, sweepAngle, false)
-    ..lineTo(innerEnd.dx, innerEnd.dy)
-    ..arcTo(innerEllipse, endAngle, -sweepAngle, false)
-    ..close();
+  return clipped.getBounds().isEmpty ? sector : clipped;
 }

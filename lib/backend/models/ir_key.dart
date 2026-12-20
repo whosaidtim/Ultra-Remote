@@ -36,17 +36,17 @@ enum IrButtonShape {
   /// Raute.
   diamond('diamond', 'Raute'),
 
-  /// Tortensektor als Quadrant: Segment oben rechts (Scheiben-Viertel).
-  wedgeUp('wedge_up', 'Sektor oben rechts'),
+  /// Tortensektor: Segment oben (Scheiben-Ausschnitt, Plus-Anordnung).
+  wedgeUp('wedge_up', 'Sektor oben'),
 
-  /// Tortensektor als Quadrant: Segment unten links (Scheiben-Viertel).
-  wedgeDown('wedge_down', 'Sektor unten links'),
+  /// Tortensektor: Segment unten (Scheiben-Ausschnitt, Plus-Anordnung).
+  wedgeDown('wedge_down', 'Sektor unten'),
 
-  /// Tortensektor als Quadrant: Segment oben links (Scheiben-Viertel).
-  wedgeLeft('wedge_left', 'Sektor oben links'),
+  /// Tortensektor: Segment links (Scheiben-Ausschnitt, Plus-Anordnung).
+  wedgeLeft('wedge_left', 'Sektor links'),
 
-  /// Tortensektor als Quadrant: Segment unten rechts (Scheiben-Viertel).
-  wedgeRight('wedge_right', 'Sektor unten rechts');
+  /// Tortensektor: Segment rechts (Scheiben-Ausschnitt, Plus-Anordnung).
+  wedgeRight('wedge_right', 'Sektor rechts');
 
   /// In Datenbank und Codec gespeicherte Kennung.
   final String id;

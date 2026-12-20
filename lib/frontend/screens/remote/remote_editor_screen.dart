@@ -1863,11 +1863,10 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
 
   /// Symbol zur Tastenform – Material-Symbole, die der Silhouette
   /// entsprechen; die Bezeichnung steht zusätzlich als Text darunter.
-  /// Die Richtungsformen nutzen dieselbe Silhouette wie ihre
-  /// Grundform und werden per [Transform.rotate] in die passende
-  /// Richtung gedreht: Dreiecke kardinal (oben 0°, unten π, links
-  /// −π/2, rechts π/2), Sektoren auf die Quadranten-Diagonalen
-  /// (siehe Sektor-Zweige unten).
+  /// Die Richtungsformen (Dreieck und Sektor) nutzen dieselbe
+  /// Silhouette wie ihre Grundform und werden per [Transform.rotate]
+  /// kardinal gedreht: oben 0°, unten 180° (π), links −90° (−π/2),
+  /// rechts +90° (π/2).
   Widget _shapeIcon(
     IrButtonShape shape, {
     required double size,
@@ -1898,12 +1897,12 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
       IrButtonShape.triRight => triangle(math.pi / 2),
       IrButtonShape.diamond =>
         Icon(Icons.diamond_outlined, size: size, color: color),
-      // Sektoren sind Quadranten einer Scheibe (2×2-Block): Die
-      // Pentagon-Spitze zeigt in die jeweilige Diagonale.
-      IrButtonShape.wedgeUp => wedge(math.pi / 4),
-      IrButtonShape.wedgeRight => wedge(3 * math.pi / 4),
-      IrButtonShape.wedgeDown => wedge(-3 * math.pi / 4),
-      IrButtonShape.wedgeLeft => wedge(-math.pi / 4),
+      // Sektoren kardinal in Plus-Anordnung (Level oben, Leiser
+      // links, Lauter rechts, Effect unten) wie die Dreiecke.
+      IrButtonShape.wedgeUp => wedge(0),
+      IrButtonShape.wedgeDown => wedge(math.pi),
+      IrButtonShape.wedgeLeft => wedge(-math.pi / 2),
+      IrButtonShape.wedgeRight => wedge(math.pi / 2),
     };
   }
 
