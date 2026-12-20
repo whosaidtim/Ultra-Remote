@@ -24,6 +24,10 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
   final TextEditingController _brandSearch = TextEditingController();
   String _search = '';
   double? _intervalDraft;
+  // Intervall-Slider: standardmäßig aufgeklappt (damit er gefunden wird),
+  // klappt nach dem Auswählen (`onChangeEnd`) automatisch ein und lässt
+  // sich per Pfeil jederzeit wieder ein-/ausklappen. Keine Persistenz.
+  bool _intervalExpanded = true;
   Timer? _searchDebounce;
 
   // Anzeige-Sortierung nur für den Abschnitt „Beliebte Marken“ (nicht
@@ -138,238 +142,257 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
           2000.0,
         );
 
+    // Tastatur offen (z. B. beim Tippen ins Suchfeld „Marke suchen“):
+    // Die persistente Leiste verschwindet dann komplett, statt über der
+    // Tastatur zu liegen. Im laufenden Modus bleibt sie immer sichtbar
+    // (die Tastatur hat dann keinen Fokus).
+    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 80;
+    final hideControlBar = keyboardVisible && !state.running;
+
+    // Auswahl-Zusammenfassung in der persistenten Leiste (oberhalb des
+    // Start-Buttons) statt in der Marken-Karte. Im Universal-Modus steht
+    // dort dezent dieselbe Größenordnung („X Power-Codes · Y Marken“),
+    // damit sie direkt am Start-Button sichtbar bleibt; die Umfang-Karte
+    // oben zeigt ergänzend die Aufschlüsselung.
+    final summaryText = state.mode == TvKillerMode.brands
+        ? '${state.selectedBrandIds.length} Marken ausgewählt · '
+              '${codes.length} Power-Codes'
+        : '${codes.length} Power-Codes · ${catalog.brands.length} Marken';
+    final summaryIsError = state.mode == TvKillerMode.brands && codes.isEmpty;
+
+    // Modus-Karte: Im Universal-Modus mit Beschreibung im scrollbaren
+    // Bereich; im Marken-Modus kompakt nur mit der Auswahl, damit der
+    // Marken-Karte genug Höhe für ihre interne Liste bleibt.
+    final modeCard = _KillerCard(
+      title: 'Modus',
+      icon: Icons.tune,
+      children: <Widget>[
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<TvKillerMode>(
+            showSelectedIcon: false,
+            segments: const <ButtonSegment<TvKillerMode>>[
+              ButtonSegment<TvKillerMode>(
+                value: TvKillerMode.universal,
+                icon: Icon(Icons.public),
+                label: Text('Universal'),
+              ),
+              ButtonSegment<TvKillerMode>(
+                value: TvKillerMode.brands,
+                icon: Icon(Icons.sell_outlined),
+                label: Text('Marken'),
+              ),
+            ],
+            selected: <TvKillerMode>{state.mode},
+            onSelectionChanged: state.running
+                ? null
+                : (selection) {
+                    Haptics.tap();
+                    controller.setMode(selection.first);
+                  },
+          ),
+        ),
+        if (state.mode == TvKillerMode.universal) ...<Widget>[
+          const SizedBox(height: 10),
+          Text(
+            'Universal sendet bei jedem Start automatisch alle Power-Codes aller Marken: zuerst die kuratierten TV-Kill-Muster, danach sämtliche Codes aus der Datenbank. So ist die Chance am größten, dass der Fernseher reagiert.',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
+    );
+
+    // Universal-Zusammenfassung (nur im scrollbaren Universal-Inhalt).
+    final universalCard = _KillerCard(
+      title: 'Umfang',
+      icon: Icons.tv,
+      children: <Widget>[
+        Text(
+          '${catalog.brands.length} Marken · ${codes.length} Power-Codes pro Runde',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '$tvkillOnlyCount kuratierte TV-Kill-Muster aus $curatedBrandsCount Marken · '
+          '$catalogCodeCount Datenbank-Codes',
+          style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+        ),
+      ],
+    );
+
+    // Marken-Karte mit der gesamten Auswahl IN der Karte: Suche und
+    // Auswahl-Aktionen oben fixiert, die Markenliste als `Expanded`-
+    // Bereich mit interner, lazy scrollbarer Liste darunter (begrenzte
+    // Höhe durch das umgebende `Expanded` im Body – kein
+    // ListView-in-ListView). Die Auswahl-Zusammenfassung steht nicht mehr
+    // hier, sondern in der persistenten Leiste (siehe oben).
+    final brandsCard = _KillerCard(
+      title: 'Marken auswählen',
+      icon: Icons.sell_outlined,
+      children: <Widget>[
+        TextField(
+          controller: _brandSearch,
+          enabled: !state.running,
+          decoration: InputDecoration(
+            labelText: 'Marke suchen',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _search.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Suche löschen',
+                    icon: const Icon(Icons.clear),
+                    onPressed: () {
+                      _searchDebounce?.cancel();
+                      _brandSearch.clear();
+                      setState(() => _search = '');
+                    },
+                  ),
+          ),
+          onChanged: _onSearchChanged,
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: <Widget>[
+            TextButton(
+              onPressed: state.running
+                  ? null
+                  : () {
+                      Haptics.tap();
+                      controller.setSelectedBrands(brandList.map((b) => b.id));
+                    },
+              child: Text(
+                query.isEmpty ? 'Alle auswählen' : 'Treffer auswählen',
+              ),
+            ),
+            TextButton(
+              onPressed: state.running || state.selectedBrandIds.isEmpty
+                  ? null
+                  : () {
+                      Haptics.tap();
+                      controller.clearSelection();
+                    },
+              child: const Text('Auswahl aufheben'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: brandList.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    'Keine Marke gefunden.',
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
+                )
+              : _BrandList(
+                  popularBrands: popularBrands,
+                  otherBrands: otherBrands,
+                  selectedBrandIds: state.selectedBrandIds,
+                  running: state.running,
+                  sortMode: _popularSortMode,
+                  onSortModeChanged: (mode) {
+                    Haptics.tap();
+                    setState(() => _popularSortMode = mode);
+                  },
+                  onToggle: (id) {
+                    Haptics.tap();
+                    controller.toggleBrand(id);
+                  },
+                ),
+        ),
+      ],
+    );
+
     return Scaffold(
       appBar: AppBar(title: const Text('TV-Killer')),
       body: Column(
         children: <Widget>[
           const IrHardwareBanner(),
-          // Ein einziger Scrollbereich für den gesamten Kopf (Modus,
-          // Umfang/Markensuche) und die Markenliste: Die Steuerleiste
-          // darunter behält ihre natürliche Höhe, der Scrollbereich
-          // schrumpft bei Bedarf statt zu überlaufen oder abgeschnitten zu sein.
+          // Inhalt: Im Universal-Modus scrollt der bisherige Inhalt (Modus
+          // + Umfang) als Ganzes. Im Marken-Modus ist die Modus-Karte oben
+          // kompakt fixiert und die Marken-Karte füllt den Rest – inklusive
+          // ihrer internen Liste (`Expanded` in der Karte, siehe oben).
+          // Die Steuerleiste darunter behält ihre natürliche Höhe, der
+          // Inhaltsbereich schrumpft bei Bedarf statt zu überlaufen.
           Expanded(
-            child: CustomScrollView(
-              slivers: <Widget>[
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  sliver: SliverToBoxAdapter(
+            child: state.mode == TvKillerMode.universal
+                ? ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    children: <Widget>[modeCard, universalCard],
+                  )
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                     child: Column(
                       children: <Widget>[
-                        // -------------------------------------------------------
-                        // Modus
-                        // -------------------------------------------------------
-                        _KillerCard(
-                          title: 'Modus',
-                          icon: Icons.tune,
-                          children: <Widget>[
-                            SizedBox(
-                              width: double.infinity,
-                              child: SegmentedButton<TvKillerMode>(
-                                showSelectedIcon: false,
-                                segments: const <ButtonSegment<TvKillerMode>>[
-                                  ButtonSegment<TvKillerMode>(
-                                    value: TvKillerMode.universal,
-                                    icon: Icon(Icons.public),
-                                    label: Text('Universal'),
-                                  ),
-                                  ButtonSegment<TvKillerMode>(
-                                    value: TvKillerMode.brands,
-                                    icon: Icon(Icons.sell_outlined),
-                                    label: Text('Marken'),
-                                  ),
-                                ],
-                                selected: <TvKillerMode>{state.mode},
-                                onSelectionChanged: state.running
-                                    ? null
-                                    : (selection) {
-                                        Haptics.tap();
-                                        controller.setMode(selection.first);
-                                      },
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              state.mode == TvKillerMode.universal
-                                  ? 'Universal sendet bei jedem Start automatisch alle Power-Codes aller Marken: zuerst die kuratierten TV-Kill-Muster, danach sämtliche Codes aus der Datenbank. So ist die Chance am größten, dass der Fernseher reagiert.'
-                                  : 'Wähle eine oder mehrere Marken aus. Es werden alle bekannten '
-                                        'Power-Codes dieser Marken gesendet.',
-                              style: TextStyle(
-                                fontSize: 13,
-                                height: 1.4,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-
-                        // -------------------------------------------------------
-                        // Universal-Zusammenfassung oder Markenauswahl
-                        // -------------------------------------------------------
-                        if (state.mode == TvKillerMode.universal)
-                          _KillerCard(
-                            title: 'Umfang',
-                            icon: Icons.tv,
-                            children: <Widget>[
-                              Text(
-                                '${catalog.brands.length} Marken · ${codes.length} Power-Codes pro Runde',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '$tvkillOnlyCount kuratierte TV-Kill-Muster aus $curatedBrandsCount Marken · '
-                                '$catalogCodeCount Datenbank-Codes',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-
-                            ],
-                          )
-                        else
-                          _KillerCard(
-                            title: 'Marken auswählen',
-                            icon: Icons.sell_outlined,
-                            children: <Widget>[
-                              TextField(
-                                controller: _brandSearch,
-                                enabled: !state.running,
-                                decoration: InputDecoration(
-                                  labelText: 'Marke suchen',
-                                  prefixIcon: const Icon(Icons.search),
-                                  suffixIcon: _search.isEmpty
-                                      ? null
-                                      : IconButton(
-                                          tooltip: 'Suche löschen',
-                                          icon: const Icon(Icons.clear),
-                                          onPressed: () {
-                                            _searchDebounce?.cancel();
-                                            _brandSearch.clear();
-                                            setState(() => _search = '');
-                                          },
-                                        ),
-                                ),
-                                onChanged: _onSearchChanged,
-                              ),
-                              const SizedBox(height: 6),
-                              Row(
-                                children: <Widget>[
-                                  TextButton(
-                                    onPressed: state.running
-                                        ? null
-                                        : () {
-                                            Haptics.tap();
-                                            controller.setSelectedBrands(
-                                              brandList.map((b) => b.id),
-                                            );
-                                          },
-                                    child: Text(
-                                      query.isEmpty
-                                          ? 'Alle auswählen'
-                                          : 'Treffer auswählen',
-                                    ),
-                                  ),
-                                  TextButton(
-                                    onPressed:
-                                        state.running ||
-                                            state.selectedBrandIds.isEmpty
-                                        ? null
-                                        : () {
-                                            Haptics.tap();
-                                            controller.clearSelection();
-                                          },
-                                    child: const Text('Auswahl aufheben'),
-                                  ),
-                                ],
-                              ),
-                              if (brandList.isEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                  ),
-                                  child: Text(
-                                    'Keine Marke gefunden.',
-                                    style: TextStyle(
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                              const SizedBox(height: 12),
-                              Text(
-                                '${state.selectedBrandIds.length} Marken ausgewählt · '
-                                '${codes.length} Power-Codes',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: codes.isEmpty
-                                      ? scheme.error
-                                      : scheme.onSurface,
-                                ),
-                              ),
-                            ],
-                          ),
+                        modeCard,
+                        Expanded(child: brandsCard),
                       ],
                     ),
                   ),
-                ),
-                if (state.mode == TvKillerMode.brands && brandList.isNotEmpty)
-                  _BrandList(
-                    popularBrands: popularBrands,
-                    otherBrands: otherBrands,
-                    selectedBrandIds: state.selectedBrandIds,
+          ),
+          // Bei offener Tastatur (Markensuche) wird die Leiste weich auf
+          // Höhe 0 animiert und aus dem Baum entfernt – die Liste oben
+          // nutzt den frei werdenden Platz. Laufend bleibt sie sichtbar
+          // (siehe `hideControlBar`); der interne Morph Start↔Running in
+          // der Leiste selbst bleibt davon unberührt.
+          AnimatedSize(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeInOut,
+            alignment: Alignment.topCenter,
+            child: hideControlBar
+                ? const SizedBox(width: double.infinity, height: 0)
+                : _ControlBar(
                     running: state.running,
-                    sortMode: _popularSortMode,
-                    onSortModeChanged: (mode) {
-                      Haptics.tap();
-                      setState(() => _popularSortMode = mode);
-                    },
-                    onToggle: (id) {
-                      Haptics.tap();
-                      controller.toggleBrand(id);
+                    state: state,
+                    intervalMs: intervalMs,
+                    intervalExpanded: _intervalExpanded,
+                    onIntervalExpandedToggle: () =>
+                        setState(() => _intervalExpanded = !_intervalExpanded),
+                    repeat: settings.tvKillerRepeat,
+                    summaryText: summaryText,
+                    summaryIsError: summaryIsError,
+                    onIntervalChanged: state.running
+                        ? null
+                        : (value) => setState(() => _intervalDraft = value),
+                    onIntervalEnd: state.running
+                        ? null
+                        : (value) {
+                            final rounded = ((value / 100).round() * 100).clamp(
+                              200,
+                              2000,
+                            );
+                            // Nach dem Auswählen (neuer Wert persistiert)
+                            // klappt der Intervall-Bereich automatisch ein.
+                            setState(() {
+                              _intervalDraft = null;
+                              _intervalExpanded = false;
+                            });
+                            settingsController.apply(
+                              (current) =>
+                                  current.copyWith(tvKillerIntervalMs: rounded),
+                            );
+                          },
+                    onRepeatToggle: state.running
+                        ? null
+                        : () {
+                            Haptics.tap();
+                            settingsController.apply(
+                              (current) => current.copyWith(
+                                tvKillerRepeat: !current.tvKillerRepeat,
+                              ),
+                            );
+                          },
+                    onStart: codes.isEmpty ? null : () => _start(codes),
+                    onStop: () {
+                      Haptics.heavy();
+                      controller.stop();
                     },
                   ),
-                const SliverToBoxAdapter(child: SizedBox(height: 12)),
-              ],
-            ),
-          ),
-          _ControlBar(
-            running: state.running,
-            state: state,
-            intervalMs: intervalMs,
-            repeat: settings.tvKillerRepeat,
-            codesEmpty: codes.isEmpty,
-            onIntervalChanged: state.running
-                ? null
-                : (value) => setState(() => _intervalDraft = value),
-            onIntervalEnd: state.running
-                ? null
-                : (value) {
-                    final rounded = ((value / 100).round() * 100).clamp(
-                      200,
-                      2000,
-                    );
-                    setState(() => _intervalDraft = null);
-                    settingsController.apply(
-                      (current) =>
-                          current.copyWith(tvKillerIntervalMs: rounded),
-                    );
-                  },
-            onRepeatToggle: state.running
-                ? null
-                : () {
-                    Haptics.tap();
-                    settingsController.apply(
-                      (current) => current.copyWith(
-                        tvKillerRepeat: !current.tvKillerRepeat,
-                      ),
-                    );
-                  },
-            onStart: codes.isEmpty ? null : () => _start(codes),
-            onStop: () {
-              Haptics.heavy();
-              controller.stop();
-            },
           ),
         ],
       ),
@@ -553,9 +576,7 @@ class _RunningContent extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          progress == null
-              ? ''
-              : progress.code.statusLine,
+          progress == null ? '' : progress.code.statusLine,
           style: TextStyle(
             fontSize: 13,
             color: foreground.withValues(alpha: 0.85),
@@ -687,14 +708,14 @@ class _BrandList extends StatelessWidget {
     );
 
     Widget header(String text) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+      padding: const EdgeInsets.fromLTRB(0, 10, 0, 6),
       child: Text(text, style: headerStyle),
     );
 
     // Kopfzeile der beliebten Marken mit kompakter Sortier-Auswahl: Sie
     // gilt nur für diesen Abschnitt (die übrigen Marken bleiben A–Z).
     Widget popularHeader() => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+      padding: const EdgeInsets.fromLTRB(0, 10, 0, 6),
       child: Row(
         children: <Widget>[
           Expanded(
@@ -718,11 +739,7 @@ class _BrandList extends StatelessWidget {
                       SizedBox(
                         width: 18,
                         child: mode == sortMode
-                            ? Icon(
-                                Icons.check,
-                                size: 18,
-                                color: scheme.primary,
-                              )
+                            ? Icon(Icons.check, size: 18, color: scheme.primary)
                             : null,
                       ),
                       const SizedBox(width: 8),
@@ -742,11 +759,7 @@ class _BrandList extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  Icon(
-                    Icons.sort,
-                    size: 18,
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  Icon(Icons.sort, size: 18, color: scheme.onSurfaceVariant),
                   const SizedBox(width: 4),
                   Flexible(
                     child: Text(
@@ -769,7 +782,7 @@ class _BrandList extends StatelessWidget {
     );
 
     Widget pairRow(List<Widget> tiles) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      padding: const EdgeInsets.fromLTRB(0, 0, 0, 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -811,9 +824,12 @@ class _BrandList extends StatelessWidget {
       items.add(header('Keine weiteren Marken.'));
     }
 
-    // Als Sliver in der gemeinsamen CustomScrollView (Kopf + Liste in
-    // einem Scrollbereich, lazy per Builder).
-    return SliverList.builder(
+    // Interne Liste der „Marken auswählen“-Karte: lazy per Builder, die
+    // Höhe kommt aus dem `Expanded` um die Karte herum (begrenzt, kein
+    // ListView-in-ListView). Die seitlichen Abstände liefert bereits die
+    // Karte, daher hier nur oben/unten.
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 4),
       itemCount: items.length,
       itemBuilder: (context, index) => RepaintBoundary(
         key: ValueKey<String>('tvk-list-item-$index'),
@@ -1136,8 +1152,15 @@ class _ControlBar extends StatelessWidget {
   final bool running;
   final TvKillerState state;
   final double intervalMs;
+  // Intervall-Bereich ein-/ausgeklappt (Zustand im Screen-State; im
+  // laufenden Modus ist die Idle-Leiste inkl. Toggle ersetzt).
+  final bool intervalExpanded;
+  final VoidCallback onIntervalExpandedToggle;
   final bool repeat;
-  final bool codesEmpty;
+  // Zusammenfassung oberhalb des Start-Buttons (z. B. „3 Marken
+  // ausgewählt · 12 Power-Codes“); rot, wenn noch keine Codes vorhanden.
+  final String summaryText;
+  final bool summaryIsError;
   final ValueChanged<double>? onIntervalChanged;
   final ValueChanged<double>? onIntervalEnd;
   final VoidCallback? onRepeatToggle;
@@ -1148,8 +1171,11 @@ class _ControlBar extends StatelessWidget {
     required this.running,
     required this.state,
     required this.intervalMs,
+    required this.intervalExpanded,
+    required this.onIntervalExpandedToggle,
     required this.repeat,
-    required this.codesEmpty,
+    required this.summaryText,
+    required this.summaryIsError,
     required this.onIntervalChanged,
     required this.onIntervalEnd,
     required this.onRepeatToggle,
@@ -1225,19 +1251,15 @@ class _ControlBar extends StatelessWidget {
           ],
         );
       },
-      transitionBuilder:
-          (context, animation, secondaryAnimation, child) =>
-              FadeTransition(
-                opacity: animation,
-                child: ScaleTransition(
-                  alignment: Alignment.bottomRight,
-                  scale: Tween<double>(
-                    begin: 0.92,
-                    end: 1,
-                  ).animate(animation),
-                  child: child,
-                ),
-              ),
+      transitionBuilder: (context, animation, secondaryAnimation, child) =>
+          FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              alignment: Alignment.bottomRight,
+              scale: Tween<double>(begin: 0.92, end: 1).animate(animation),
+              child: child,
+            ),
+          ),
     );
   }
 
@@ -1272,6 +1294,22 @@ class _ControlBar extends StatelessWidget {
                 color: scheme.primary,
               ),
             ),
+            const SizedBox(width: 2),
+            // Einklapp-Pfeil am rechten Ende der Intervall-Zeile: oben =
+            // aufgeklappt (Slider sichtbar, Pfeil klappt ein), unten =
+            // eingeklappt (Pfeil klappt aus). Nach dem Auswählen des
+            // Sliders klappt der Bereich automatisch ein (siehe Screen).
+            IconButton(
+              tooltip: 'Intervall ein-/ausklappen',
+              icon: Icon(
+                intervalExpanded
+                    ? Icons.keyboard_arrow_up
+                    : Icons.keyboard_arrow_down,
+                size: 20,
+              ),
+              visualDensity: VisualDensity.compact,
+              onPressed: onIntervalExpandedToggle,
+            ),
           ],
         ),
         // Material-3-Slider: 16-dp-Pill-Track mit Lücke und Endpunkten,
@@ -1289,9 +1327,7 @@ class _ControlBar extends StatelessWidget {
             // Deutlicher Kontrast zum Leisten-Hintergrund
             // (surfaceContainerHighest): sonst wäre der rechte (inaktive)
             // Track praktisch unsichtbar.
-            inactiveTrackColor: scheme.onSurfaceVariant.withValues(
-              alpha: 0.5,
-            ),
+            inactiveTrackColor: scheme.onSurfaceVariant.withValues(alpha: 0.5),
             activeTickMarkColor: scheme.onPrimary,
             // Endpunkt auf dem inaktiven Track in der Hintergrundfarbe der
             // Leiste – als sichtbarer Kontrastpunkt auf dem Grau.
@@ -1308,27 +1344,45 @@ class _ControlBar extends StatelessWidget {
             valueIndicatorTextStyle: TextStyle(color: scheme.onPrimary),
             showValueIndicator: ShowValueIndicator.onDrag,
           ),
-          child: SizedBox(
-            height: 56,
-            child: Slider(
-              value: intervalMs.clamp(200.0, 2000.0),
-              min: 200,
-              max: 2000,
-              divisions: 18,
-              label: formatDurationMs(intervalMs.toInt()),
-              onChanged: onIntervalChanged,
-              onChangeEnd: onIntervalEnd,
+          // Slider-Zeile weich ein-/ausklappen (ca. 250 ms); eingeklappt
+          // bleibt nur die kompakte Intervall-Zeile darüber übrig.
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeInOut,
+            alignment: Alignment.topCenter,
+            child: intervalExpanded
+                ? SizedBox(
+                    height: 56,
+                    child: Slider(
+                      value: intervalMs.clamp(200.0, 2000.0),
+                      min: 200,
+                      max: 2000,
+                      divisions: 18,
+                      label: formatDurationMs(intervalMs.toInt()),
+                      onChanged: onIntervalChanged,
+                      onChangeEnd: onIntervalEnd,
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ),
+        // Auswahl-Zusammenfassung oberhalb des Start-Buttons (ersetzt den
+        // früheren Fehlertext – nicht zusätzlich anzeigen): Im Marken-
+        // Modus rot, wenn noch 0 Marken/0 Codes gewählt sind, sonst
+        // dezent. Der Start-Button bleibt in dem Fall deaktiviert.
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            summaryText,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: summaryIsError ? scheme.error : scheme.onSurfaceVariant,
             ),
           ),
         ),
-        if (codesEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Text(
-              'Wähle mindestens eine Marke aus, um zu starten.',
-              style: TextStyle(fontSize: 12.5, color: scheme.error),
-            ),
-          ),
         Row(
           children: <Widget>[
             Expanded(
@@ -1403,9 +1457,7 @@ class _ControlBar extends StatelessWidget {
     // mit (kein AnimatedContainer um die Größenanimation).
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(
-        end: running
-            ? scheme.primaryContainer
-            : scheme.surfaceContainerHighest,
+        end: running ? scheme.primaryContainer : scheme.surfaceContainerHighest,
       ),
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeInOutCubic,
@@ -1414,9 +1466,7 @@ class _ControlBar extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
         decoration: BoxDecoration(
           color: color,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(24),
-          ),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: child,
       ),

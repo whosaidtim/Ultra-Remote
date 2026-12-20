@@ -71,8 +71,11 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 8),
+              // Kompakte Zeilenhöhe: vertikal eng, aber mind. 52 dp für Touch.
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
+                minVerticalPadding: 4,
+                minTileHeight: 52,
                 title: const Text('Dynamic Colors (Material You)'),
                 subtitle: const Text(
                   'Farben aus dem Hintergrundbild übernehmen (Android 12+). '
@@ -86,12 +89,12 @@ class SettingsScreen extends ConsumerWidget {
                   );
                 },
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 8),
               const _Label('Akzentfarbe (Fallback)'),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Wrap(
-                spacing: 10,
-                runSpacing: 10,
+                spacing: 8,
+                runSpacing: 8,
                 children: <Widget>[
                   for (var i = 0; i < kSeedColors.length; i++)
                     Tooltip(
@@ -128,6 +131,8 @@ class SettingsScreen extends ConsumerWidget {
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
+                minVerticalPadding: 4,
+                minTileHeight: 52,
                 title: const Text('Haptisches Feedback'),
                 subtitle: const Text('Kurze Vibration bei Tastendruck und wichtigen Aktionen'),
                 value: settings.hapticsEnabled,
@@ -150,6 +155,8 @@ class SettingsScreen extends ConsumerWidget {
             children: <Widget>[
               ListTile(
                 contentPadding: EdgeInsets.zero,
+                minVerticalPadding: 4,
+                minTileHeight: 52,
                 leading: const Icon(Icons.import_export),
                 title: const Text('Import, Export & Teilen'),
                 subtitle: const Text('.ultraremote-Dateien und Flipper-.ir-Import'),
@@ -170,13 +177,21 @@ class SettingsScreen extends ConsumerWidget {
             children: <Widget>[
               const ListTile(
                 contentPadding: EdgeInsets.zero,
+                minVerticalPadding: 4,
+                minTileHeight: 52,
                 leading: Icon(Icons.settings_remote),
                 title: Text('Ultra Remote'),
                 subtitle: Text('Version 1.0.0'),
               ),
-              const Divider(),
+              // Gleichmäßiges Raster: 12 dp um jeden Divider, Blöcke ohne
+              // eigenes Außenpadding (siehe _DataSourcesBlock/_HardwareOverview).
+              const SizedBox(height: 12),
+              const Divider(height: 1),
+              const SizedBox(height: 12),
               _DataSourcesBlock(catalog: catalog),
-              const Divider(),
+              const SizedBox(height: 12),
+              const Divider(height: 1),
+              const SizedBox(height: 12),
               _HardwareOverview(
                 hardwareAsync: hardwareAsync,
                 onRefresh: () {
@@ -202,12 +217,12 @@ class _SectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.only(top: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.only(left: 6, bottom: 8),
+            padding: const EdgeInsets.only(left: 6, bottom: 6),
             child: Text(
               title,
               style: TextStyle(
@@ -220,7 +235,8 @@ class _SectionCard extends StatelessWidget {
           ),
           Card(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              // Symmetrisch und kompakt: 16 dp horizontal, 12 dp oben/unten.
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: children,
@@ -313,51 +329,50 @@ class _DataSourcesBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final sources = _sources();
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const _BlockHeader(
-            icon: Icons.menu_book_outlined,
-            title: 'Datenquellen',
-          ),
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.only(left: 38),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                for (var i = 0; i < sources.length; i++) ...<Widget>[
-                  if (i > 0) const SizedBox(height: 6),
-                  Text.rich(
-                    TextSpan(
-                      children: <InlineSpan>[
-                        TextSpan(
-                          text: sources[i].$1,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: scheme.onSurface,
-                          ),
+    // Kein Außenpadding: Der Abstand zum Divider wird in der Über-Karte
+    // einheitlich mit 12 dp gesetzt.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        const _BlockHeader(
+          icon: Icons.menu_book_outlined,
+          title: 'Datenquellen',
+        ),
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.only(left: 38),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              for (var i = 0; i < sources.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(height: 6),
+                Text.rich(
+                  TextSpan(
+                    children: <InlineSpan>[
+                      TextSpan(
+                        text: sources[i].$1,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurface,
                         ),
-                        TextSpan(
-                          text: '  •  ',
-                          style: TextStyle(color: scheme.outline),
-                        ),
-                        TextSpan(
-                          text: sources[i].$2,
-                          style: TextStyle(color: scheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                    style: const TextStyle(fontSize: 13.5, height: 1.3),
+                      ),
+                      TextSpan(
+                        text: '  •  ',
+                        style: TextStyle(color: scheme.outline),
+                      ),
+                      TextSpan(
+                        text: sources[i].$2,
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
                   ),
-                ],
+                  style: const TextStyle(fontSize: 13.5, height: 1.3),
+                ),
               ],
-            ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -384,84 +399,84 @@ class _HardwareOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(top: 10, bottom: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const _BlockHeader(icon: Icons.sensors, title: 'IR-Hardware'),
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.only(left: 38),
-            child: hardwareAsync.when(
-              loading: () => Row(
+    // Kein Außenpadding: Der Abstand zum Divider wird in der Über-Karte
+    // einheitlich mit 12 dp gesetzt; innen 8 dp (Kopf→Inhalt), 12 dp vor
+    // Frequenzen und Button.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        const _BlockHeader(icon: Icons.sensors, title: 'IR-Hardware'),
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.only(left: 38),
+          child: hardwareAsync.when(
+            loading: () => Row(
+              children: <Widget>[
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  'Wird geprüft …',
+                  style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant),
+                ),
+              ],
+            ),
+            error: (error, stack) => Text(
+              'IR-Hardware konnte nicht geprüft werden.',
+              style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant),
+            ),
+            data: (info) {
+              final carrierLabels = _carrierLabels(info.carrierRanges);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Wird geprüft …',
-                    style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant),
-                  ),
-                ],
-              ),
-              error: (error, stack) => Text(
-                'IR-Hardware konnte nicht geprüft werden.',
-                style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant),
-              ),
-              data: (info) {
-                final carrierLabels = _carrierLabels(info.carrierRanges);
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    _StatusLine(label: 'IR-Blaster', present: info.hasIrEmitter),
-                    const SizedBox(height: 6),
-                    _StatusLine(label: 'IR-Empfänger', present: info.hasIrReceiver),
-                    if (info.hasIrEmitter) ...<Widget>[
-                      const SizedBox(height: 16),
-                      Text(
-                        'Sendefrequenzen',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: scheme.onSurfaceVariant,
-                        ),
+                  _StatusLine(label: 'IR-Blaster', present: info.hasIrEmitter),
+                  const SizedBox(height: 6),
+                  _StatusLine(label: 'IR-Empfänger', present: info.hasIrReceiver),
+                  if (info.hasIrEmitter) ...<Widget>[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Sendefrequenzen',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant,
                       ),
-                      const SizedBox(height: 8),
-                      if (carrierLabels.isEmpty)
-                        Text(
-                          'Keine Angabe',
-                          style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
-                        )
-                      else
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: <Widget>[
-                            for (final label in carrierLabels)
-                              _FrequencyChip(label: label),
-                          ],
-                        ),
-                    ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (carrierLabels.isEmpty)
+                      Text(
+                        'Keine Angabe',
+                        style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+                      )
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: <Widget>[
+                          for (final label in carrierLabels)
+                            _FrequencyChip(label: label),
+                        ],
+                      ),
                   ],
-                );
-              },
-            ),
+                ],
+              );
+            },
           ),
-          const SizedBox(height: 14),
-          Padding(
-            padding: const EdgeInsets.only(left: 38),
-            child: OutlinedButton.icon(
-              onPressed: onRefresh,
-              icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('Hardware erneut prüfen'),
-            ),
+        ),
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.only(left: 38),
+          child: OutlinedButton.icon(
+            onPressed: onRefresh,
+            icon: const Icon(Icons.refresh, size: 18),
+            label: const Text('Hardware erneut prüfen'),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
