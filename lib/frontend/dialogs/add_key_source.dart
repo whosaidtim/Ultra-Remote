@@ -70,7 +70,14 @@ Future<void> showAddKeySourceFlow(
     await openManual();
     return;
   }
-  final picked = await showButtonSourcePicker(context, ref);
+  // Die Quelle wurde oben bereits gewählt – der Picker öffnet
+  // direkt in diesem Bereich, ohne erneuten Umschalter oben.
+  final picked = await showButtonSourcePicker(
+    context,
+    ref,
+    initialSource: choice,
+    showSourceSwitch: false,
+  );
   if (picked == null || !context.mounted) return;
   if (onPicked != null) {
     await onPicked(picked);

@@ -53,10 +53,18 @@ enum _PickerTab {
 /// [ref] wird verwendet, um das Fernbedienungs-Repository und den
 /// Gerätekatalog zu laden. Liefert die gewählte Taste oder `null`,
 /// wenn der Nutzer abbricht.
+///
+/// [initialSource] wählt den Startbereich (`own` = eigene
+/// Fernbedienungen, `catalog` = Datenbank). Mit
+/// [showSourceSwitch] = false wird der Bereichs-Schalter oben im
+/// Dialog ausgeblendet – für Aufrufer, die die Quelle bereits
+/// vorher ausgewählt haben (kein doppelter Wechsel nötig).
 Future<PickedButtonSource?> showButtonSourcePicker(
   BuildContext context,
-  WidgetRef ref,
-) {
+  WidgetRef ref, {
+  String initialSource = 'own',
+  bool showSourceSwitch = true,
+}) {
   final remoteRepository = ref.read(remoteRepositoryProvider);
   final catalogRepository = ref.read(catalogRepositoryProvider);
   final irSendService = ref.read(irSendServiceProvider);
@@ -66,6 +74,10 @@ Future<PickedButtonSource?> showButtonSourcePicker(
       remoteRepository: remoteRepository,
       catalogRepository: catalogRepository,
       irSendService: irSendService,
+      initialTab: initialSource == 'catalog'
+          ? _PickerTab.database
+          : _PickerTab.ownRemotes,
+      showSourceSwitch: showSourceSwitch,
     ),
   );
 }
@@ -83,10 +95,19 @@ class _ButtonSourcePickerDialog extends StatefulWidget {
   /// Auswahl zu übernehmen).
   final IrSendService irSendService;
 
+  /// Startbereich des Dialogs (siehe [showButtonSourcePicker]).
+  final _PickerTab initialTab;
+
+  /// Ob der Bereichs-Schalter oben angezeigt wird. Ausgeblendet,
+  /// wenn der Aufrufer die Quelle bereits vorher gewählt hat.
+  final bool showSourceSwitch;
+
   const _ButtonSourcePickerDialog({
     required this.remoteRepository,
     required this.catalogRepository,
     required this.irSendService,
+    required this.initialTab,
+    required this.showSourceSwitch,
   });
 
   @override
@@ -95,7 +116,7 @@ class _ButtonSourcePickerDialog extends StatefulWidget {
 }
 
 class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
-  _PickerTab _tab = _PickerTab.ownRemotes;
+  late _PickerTab _tab;
 
   /// `true`, während ein Signal-Test über den Sende-Button läuft –
   /// deaktiviert alle Test-Buttons, damit nicht mehrfach gesendet wird.
@@ -130,6 +151,7 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
   @override
   void initState() {
     super.initState();
+    _tab = widget.initialTab;
     _ownRemotesFuture = widget.remoteRepository.getAllRemotesWithKeys();
     if (widget.catalogRepository != null) {
       _brandsLoading = true;
@@ -377,6 +399,7 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
+            if (widget.showSourceSwitch) ...<Widget>[
             SizedBox(
               width: double.infinity,
               child: SegmentedButton<_PickerTab>(
@@ -407,6 +430,7 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
               ),
             ),
             const SizedBox(height: 12),
+            ],
             if (_tab == _PickerTab.ownRemotes)
               _buildOwnTab(scheme, listHeight)
             else
