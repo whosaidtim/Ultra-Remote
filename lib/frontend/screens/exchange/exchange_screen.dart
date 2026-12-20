@@ -8,21 +8,21 @@ import 'package:material_ui/material_ui.dart';
 import '../../../backend/exchange/ultraremote_codec.dart';
 import '../../../backend/exchange/ultraremote_service.dart';
 import '../../../backend/models/remote_device.dart';
-import '../../../backend/models/room.dart';
 import '../../dialogs/common_dialogs.dart';
+import '../../dialogs/export_dialog.dart';
 import '../../dialogs/import_dialog.dart';
 import '../../providers/app_providers.dart';
-import '../../providers/home_providers.dart';
 import '../../utils/export_files.dart';
 import '../../utils/feedback.dart';
 import '../../utils/haptics.dart';
-import '../../utils/icon_catalog.dart';
 
 /// Import und Export von `.ultraremote`-Dateien mit je einem Einstieg:
 /// Der Export-Button fragt zuerst die Art ab (vollständiges Backup oder
-/// einzelne Geräte) und bietet danach Teilen/Speichern; der Import-Button
-/// startet den Smart-Flow, bei dem das Format automatisch erkannt wird
-/// (Ultra Remote, IR-Blaster/iodn oder Flipper-`.ir`).
+/// einzelne Geräte) und öffnet danach das Export-Popup
+/// (`showExportDialog`), in dem Auswahl, Teilen und Speichern stattfinden;
+/// der Import-Button startet den Smart-Flow, bei dem das Format
+/// automatisch erkannt wird (Ultra Remote, IR-Blaster/iodn oder
+/// Flipper-`.ir`).
 class ExchangeScreen extends ConsumerStatefulWidget {
   const ExchangeScreen({super.key});
 
@@ -35,18 +35,21 @@ enum _ExportKind {
   /// Alle Daten (Räume, Fernbedienungen, Makros).
   full,
 
-  /// Nur die im Screen ausgewählten Fernbedienungen.
+  /// Nur die im Export-Popup ausgewählten Fernbedienungen.
   selected,
 }
 
-class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
-  final Set<String> _selected = <String>{};
-  bool _busy = false;
+/// Untertitel für eine Export-Zeile: Kategorie sowie – falls vorhanden –
+/// Marke (die Tastenanzahl hängt der Export-Dialog selbst an).
+String _exportSubtitleFor(RemoteDevice device) {
+  final parts = <String>[device.category.label];
+  final brand = device.brand?.trim();
+  if (brand != null && brand.isNotEmpty) parts.add(brand);
+  return parts.join(' · ');
+}
 
-  /// Im Export-Flow gewählte Art; `null`, solange noch keine Auswahl
-  /// getroffen wurde (dann sind nur der Export-Button und der Hinweis
-  /// sichtbar, keine Teilen-/Speichern-Buttons).
-  _ExportKind? _exportKind;
+class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
+  bool _busy = false;
 
   Future<({String name, String content})?> _pickTextFile() async {
     try {
@@ -125,10 +128,10 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
     }
   }
 
+  /// Erstellt das Vollbackup und teilt oder speichert es. Die Busy-Sperre
+  /// hält der Aufrufer (`_startExport`) für die Dauer des Popup- und
+  /// Export-Flows; hier wird nur noch ausgeführt.
   Future<void> _exportFull({required bool share}) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    Haptics.tap();
     try {
       final json = await ref.read(exchangeServiceProvider).exportFullJson();
       final fileName = UltraRemoteService.fileNameForFullExport();
@@ -142,31 +145,30 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
       if (mounted) {
         showAppSnackBar(context, 'Die Sicherung konnte nicht erstellt werden.', error: true);
       }
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
+  /// Exportiert die im Popup gewählten Fernbedienungen ([selectedIds] ist
+  /// bereits ein Snapshot des Aufrufers, vor allen Awaits kopiert) und
+  /// teilt oder speichert die Datei. Die Busy-Sperre hält `_startExport`.
   Future<void> _exportSelected(
+    Set<String> selectedIds,
     List<RemoteDevice> remotes, {
     required bool share,
   }) async {
-    if (_busy) return;
-    if (_selected.isEmpty) {
+    if (selectedIds.isEmpty) {
       showAppSnackBar(context, 'Bitte wähle mindestens eine Fernbedienung aus.');
       return;
     }
-    setState(() => _busy = true);
-    Haptics.tap();
     try {
       final service = ref.read(exchangeServiceProvider);
-      final json = await service.exportRemotesJson(_selected.toList());
+      final json = await service.exportRemotesJson(selectedIds.toList());
       final String fileName;
-      if (_selected.length == 1) {
-        final remote = remotes.firstWhere((r) => r.id == _selected.first);
+      if (selectedIds.length == 1) {
+        final remote = remotes.firstWhere((r) => r.id == selectedIds.first);
         fileName = UltraRemoteService.fileNameForRemote(remote);
       } else {
-        fileName = 'UltraRemote_Auswahl_${_selected.length}.ultraremote';
+        fileName = 'UltraRemote_Auswahl_${selectedIds.length}.ultraremote';
       }
       if (!mounted) return;
       if (share) {
@@ -178,15 +180,16 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
       if (mounted) {
         showAppSnackBar(context, 'Der Export ist fehlgeschlagen.', error: true);
       }
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
-  /// Startet den Export-Flow: Der einzige Export-Button öffnet eine
-  /// Auswahl der Exportart (vollständig oder einzelne Geräte). Die
-  /// eigentlichen Teilen-/Speichern-Aktionen erscheinen danach im
-  /// Bereich darunter – der Flow hat damit maximal zwei Schritte.
+  /// Startet den Export-Flow komplett in Popups: Der einzige
+  /// Export-Button öffnet zuerst die Auswahl der Exportart (Bottom-Sheet:
+  /// vollständiges Backup oder einzelne Geräte), danach das
+  /// Export-Popup (`showExportDialog`) mit Geräteauswahl bzw. kurzer
+  /// Bestätigung und den Aktionen Teilen/Speichern. Erst mit dem Ergebnis
+  /// des Popups wird hier exportiert – auf der Seite selbst gibt es keine
+  /// Auswahl mehr.
   Future<void> _startExport() async {
     if (_busy) return;
     Haptics.tap();
@@ -221,7 +224,67 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
       ),
     );
     if (kind == null || !mounted) return;
-    setState(() => _exportKind = kind);
+    // Ab hier läuft der ganze Flow unter der Busy-Sperre (Popup, Laden der
+    // Geräte, Teilen/Speichern); sie wird im finally immer zurückgesetzt.
+    setState(() => _busy = true);
+    try {
+      if (kind == _ExportKind.full) {
+        final result = await showExportDialog(context, fullBackup: true);
+        if (result == null || !mounted) return;
+        await _exportFull(share: result.action == ExportAction.share);
+        return;
+      }
+
+      // Für die Auswahl braucht der Dialog die Tastenanzahl je Gerät,
+      // daher die Fernbedienungen samt Tasten laden (Snapshot für die
+      // Dateinamensbildung und den Service-Aufruf).
+      final List<RemoteWithKeys> remotesWithKeys;
+      try {
+        remotesWithKeys =
+            await ref.read(remoteRepositoryProvider).getAllRemotesWithKeys();
+      } catch (_) {
+        if (mounted) {
+          showAppSnackBar(
+            context,
+            'Die Fernbedienungen konnten nicht geladen werden.',
+            error: true,
+          );
+        }
+        return;
+      }
+      if (!mounted) return;
+      final sortedRemotes = List<RemoteWithKeys>.of(remotesWithKeys)
+        ..sort(
+          (a, b) =>
+              a.device.name.toLowerCase().compareTo(b.device.name.toLowerCase()),
+        );
+      final result = await showExportDialog(
+        context,
+        fullBackup: false,
+        devices: <ExportDeviceChoice>[
+          for (final remote in sortedRemotes)
+            ExportDeviceChoice(
+              id: remote.device.id,
+              name: remote.device.name,
+              subtitle: _exportSubtitleFor(remote.device),
+              keyCount: remote.keys.length,
+            ),
+        ],
+      );
+      if (result == null || !mounted) return;
+      // Auswahl der Popup-Rückgabe erneut als eigenen Snapshot kopieren,
+      // bevor die Awaits (Export, Teilen/Speichern) starten.
+      final selectedIds = result.selectedRemoteIds;
+      if (selectedIds == null || selectedIds.isEmpty) return;
+      final selectedSnapshot = Set<String>.of(selectedIds);
+      await _exportSelected(
+        selectedSnapshot,
+        <RemoteDevice>[for (final remote in sortedRemotes) remote.device],
+        share: result.action == ExportAction.share,
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   /// Wählt eine Datei aus und startet den Smart-Import: Das Format
@@ -262,14 +325,6 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final remotesAsync = ref.watch(allRemotesProvider);
-    final remotes = remotesAsync.value ?? const <RemoteDevice>[];
-    final rooms = ref.watch(roomsProvider).value ?? const <Room>[];
-    final roomNames = <String, String>{for (final room in rooms) room.id: room.name};
-    final sortedRemotes = List<RemoteDevice>.of(remotes)
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    // Auswahl bereinigen, falls Fernbedienungen gelöscht wurden.
-    _selected.removeWhere((id) => remotes.every((remote) => remote.id != id));
 
     return Scaffold(
       appBar: AppBar(title: const Text('Import & Export')),
@@ -277,16 +332,14 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: <Widget>[
           // -----------------------------------------------------------
-          // Exportieren (ein Button, Art-Auswahl, dann Teilen/Speichern)
+          // Exportieren (ein Button; Art und Auswahl im Popup)
           // -----------------------------------------------------------
           _Section(
             title: 'Exportieren',
             icon: Icons.backup_outlined,
             children: <Widget>[
               Text(
-                'Erstelle ein vollständiges Backup aller Daten oder exportiere '
-                'nur einzelne Fernbedienungen. Tippe auf „Exportieren“, wähle '
-                'die Art – danach kannst du die Datei teilen oder speichern.',
+                'Backup erstellen oder einzelne Geräte exportieren.',
                 style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
               ),
               const SizedBox(height: 12),
@@ -295,135 +348,6 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
                 icon: const Icon(Icons.share_outlined, size: 18),
                 label: const Text('Exportieren'),
               ),
-              if (_exportKind == _ExportKind.full) ...<Widget>[
-                const SizedBox(height: 12),
-                Text(
-                  'Vollständiges Backup: alle Räume, Fernbedienungen mit '
-                  'Tasten und Makros in einer einzigen .ultraremote-Datei.',
-                  style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: <Widget>[
-                    FilledButton.icon(
-                      onPressed: _busy ? null : () => _exportFull(share: true),
-                      icon: const Icon(Icons.share_outlined, size: 18),
-                      label: const Text('Teilen'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : () => _exportFull(share: false),
-                      icon: const Icon(Icons.save_alt, size: 18),
-                      label: const Text('Speichern'),
-                    ),
-                  ],
-                ),
-              ] else if (_exportKind == _ExportKind.selected) ...<Widget>[
-                const SizedBox(height: 12),
-                if (sortedRemotes.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
-                      'Noch keine Fernbedienungen vorhanden.',
-                      style: TextStyle(color: scheme.onSurfaceVariant),
-                    ),
-                  )
-                else ...<Widget>[
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        flex: 2,
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton(
-                            onPressed: () {
-                              Haptics.tap();
-                              setState(() {
-                                if (_selected.length == sortedRemotes.length) {
-                                  _selected.clear();
-                                } else {
-                                  _selected
-                                    ..clear()
-                                    ..addAll(sortedRemotes.map((r) => r.id));
-                                }
-                              });
-                            },
-                            child: Text(
-                              _selected.length == sortedRemotes.length
-                                  ? 'Auswahl aufheben'
-                                  : 'Alle auswählen',
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          '${_selected.length} ausgewählt',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.end,
-                          style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
-                        ),
-                      ),
-                    ],
-                  ),
-                  for (final remote in sortedRemotes)
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      value: _selected.contains(remote.id),
-                      onChanged: (checked) {
-                        Haptics.tap();
-                        setState(() {
-                          if (checked == true) {
-                            _selected.add(remote.id);
-                          } else {
-                            _selected.remove(remote.id);
-                          }
-                        });
-                      },
-                      secondary: Icon(
-                        IconCatalog.deviceIcon(remote.iconKey),
-                        color: scheme.onSurfaceVariant,
-                      ),
-                      title: Text(
-                        remote.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: Text(
-                        remote.roomId == null
-                            ? 'Startbildschirm'
-                            : 'Raum: ${roomNames[remote.roomId] ?? 'Unbekannt'}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: <Widget>[
-                      FilledButton.icon(
-                        onPressed: _busy || _selected.isEmpty
-                            ? null
-                            : () => _exportSelected(sortedRemotes, share: true),
-                        icon: const Icon(Icons.share_outlined, size: 18),
-                        label: const Text('Auswahl teilen'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: _busy || _selected.isEmpty
-                            ? null
-                            : () => _exportSelected(sortedRemotes, share: false),
-                        icon: const Icon(Icons.save_alt, size: 18),
-                        label: const Text('Auswahl speichern'),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
             ],
           ),
 
@@ -435,15 +359,7 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
             icon: Icons.file_download_outlined,
             children: <Widget>[
               Text(
-                'Wähle eine Datei aus – das Format wird automatisch erkannt: '
-                'Ultra-Remote-Dateien (.ultraremote), Sicherungen der App '
-                '„IR Blaster“ (iodn) und Flipper-.ir-Dateien werden alle '
-                'unterstützt; unbekannte Formate zeigen eine Fehlermeldung. '
-                'Danach kannst du auswählen, welche Geräte importiert werden '
-                'sollen. Flipper-Dateien (NEC, Samsung32, RC5/RC5X, RC6, '
-                'SIRC, Kaseikyo, Pioneer, RCA und Raw-Signale) werden wie '
-                'bisher in einer Vorschau (Name, Kategorie, Ort) bestätigt, '
-                'bevor eine Fernbedienung angelegt wird.',
+                'Das Format wird automatisch erkannt.',
                 style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
               ),
               const SizedBox(height: 12),
@@ -453,27 +369,6 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
                 label: const Text('Datei auswählen'),
               ),
             ],
-          ),
-
-          const SizedBox(height: 16),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Icon(Icons.info_outline, size: 18, color: scheme.onSurfaceVariant),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Tipp: Tippst du eine Ultra-Remote-, IR-Blaster- oder '
-                    'Flipper-Datei im Dateimanager an, schlägt Android Ultra '
-                    'Remote direkt zum Öffnen vor – das Format wird automatisch '
-                    'erkannt.',
-                    style: TextStyle(fontSize: 12.5, height: 1.35, color: scheme.onSurfaceVariant),
-                  ),
-                ),
-              ],
-            ),
           ),
         ],
       ),

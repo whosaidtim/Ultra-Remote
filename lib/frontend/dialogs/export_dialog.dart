@@ -1,0 +1,341 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../utils/haptics.dart';
+
+/// Aktion, die der Nutzer im Export-Dialog gewählt hat.
+enum ExportAction {
+  /// Die Exportdatei teilen.
+  share,
+
+  /// Die Exportdatei unter einem Dateinamen speichern.
+  save,
+}
+
+/// Ergebnis des Export-Dialogs: die gewählte Aktion plus – nur bei
+/// „Einzelne Geräte“ – die ausgewählten Fernbedienungen.
+///
+/// [selectedRemoteIds] ist `null` beim vollständigen Backup (dann wird
+/// alles exportiert) und bei Einzelgeräten eine nicht leere Menge mit den
+/// gewählten IDs (Snapshot, vom Aufrufer vor weiteren Awaits zu kopieren,
+/// falls er ihn länger braucht).
+class ExportDialogResult {
+  final ExportAction action;
+  final Set<String>? selectedRemoteIds;
+
+  const ExportDialogResult({required this.action, this.selectedRemoteIds});
+}
+
+/// Ein Eintrag in der Geräteauswahl des Export-Dialogs.
+///
+/// Bewusst eine kleine, eigenständige Datenklasse (wie
+/// `ImportDeviceChoice` im Import-Dialog), damit der Export-Dialog
+/// unabhängig von der Quelle der Einträge funktioniert. [subtitle] enthält
+/// z. B. Kategorie und Marke („Fernseher · Samsung“); die Tastenanzahl
+/// ([keyCount]) hängt der Dialog in der Zeile selbst an.
+class ExportDeviceChoice {
+  final String id;
+  final String name;
+  final String? subtitle;
+  final int keyCount;
+
+  const ExportDeviceChoice({
+    required this.id,
+    required this.name,
+    this.subtitle,
+    required this.keyCount,
+  });
+}
+
+/// Zeigt das Export-Popup: Auswahl treffen und Aktion (Teilen/Speichern)
+/// wählen. Exportiert wird hier nichts – der Aufrufer führt Teilen oder
+/// Speichern mit dem zurückgegebenen [ExportDialogResult] aus.
+///
+/// Mit [fullBackup] `true` erscheint das kompakte Backup-Popup (nur eine
+/// kurze Inhaltszeile, [devices] wird ignoriert). Mit `false` erscheint
+/// die Geräteauswahl wie im Import-Dialog; dort ist anfangs nichts
+/// ausgewählt (siehe Kommentar in der Auswahl).
+Future<ExportDialogResult?> showExportDialog(
+  BuildContext context, {
+  required bool fullBackup,
+  List<ExportDeviceChoice> devices = const <ExportDeviceChoice>[],
+  String? fullBackupSummary,
+}) {
+  return showDialog<ExportDialogResult>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => fullBackup
+        ? _FullExportDialog(summary: fullBackupSummary)
+        : _SelectionExportDialog(devices: devices),
+  );
+}
+
+/// Popup für das vollständige Backup: ein Satz Inhalt, dann Teilen oder
+/// Speichern. Bewusst schlicht gehalten, damit der Export keine weitere
+/// Hürde hat.
+class _FullExportDialog extends StatelessWidget {
+  /// Optionaler kurzer Inhaltssatz; ohne Wert wird der Standardtext gezeigt.
+  final String? summary;
+
+  const _FullExportDialog({this.summary});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      scrollable: true,
+      icon: const Icon(Icons.backup_outlined),
+      title: const Text('Vollständiges Backup'),
+      // Feste Breite wie im Import-Dialog: Sie stoppt die intrinsische
+      // Breitenabfrage des AlertDialogs (siehe Auswahl-Dialog unten).
+      content: SizedBox(
+        width: 440,
+        child: Text(
+          summary ?? 'Alle Räume, Fernbedienungen und Makros.',
+          style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Abbrechen'),
+        ),
+        OutlinedButton.icon(
+          onPressed: () {
+            Haptics.press();
+            Navigator.of(context).pop(
+              const ExportDialogResult(action: ExportAction.save),
+            );
+          },
+          icon: const Icon(Icons.save_alt, size: 18),
+          label: const Text('Speichern'),
+        ),
+        FilledButton.icon(
+          onPressed: () {
+            Haptics.press();
+            Navigator.of(context).pop(
+              const ExportDialogResult(action: ExportAction.share),
+            );
+          },
+          icon: const Icon(Icons.share_outlined, size: 18),
+          label: const Text('Teilen'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Geräteauswahl für den Export einzelner Fernbedienungen.
+///
+/// Layout wie im gefixten Import-Auswahl-Dialog: feste Breite (`SizedBox`
+/// 440), feste, gedeckelte Listenhöhe und `scrollable: true` – keine
+/// shrinkWrap-Liste in einem `Flexible`, sonst liefert der Viewport keine
+/// intrinsischen Maße, der AlertDialog wirft eine Layout-Ausnahme und der
+/// Dialog erscheint nie (Hänger).
+class _SelectionExportDialog extends StatefulWidget {
+  final List<ExportDeviceChoice> devices;
+
+  const _SelectionExportDialog({required this.devices});
+
+  @override
+  State<_SelectionExportDialog> createState() => _SelectionExportDialogState();
+}
+
+class _SelectionExportDialogState extends State<_SelectionExportDialog> {
+  // Bewusst leerer Start statt „alle ausgewählt“ wie beim Import: Export
+  // ist eine Veröffentlichung (Teilen/Speichern einer Datei nach außen),
+  // daher Opt-in – kein versehentlicher Export vieler Geräte auf einmal,
+  // nur weil der Nutzer das Popup versehentlich bestätigt. Wer alles
+  // braucht, nutzt „Alle auswählen“ oder gleich das Vollbackup-Popup.
+  final Set<String> _selected = <String>{};
+
+  bool get _allSelected =>
+      widget.devices.isNotEmpty && _selected.length == widget.devices.length;
+
+  String _subtitleText(ExportDeviceChoice device) {
+    final parts = <String>[];
+    final subtitle = device.subtitle?.trim();
+    if (subtitle != null && subtitle.isNotEmpty) parts.add(subtitle);
+    parts.add(
+      device.keyCount == 1 ? '1 Taste' : '${device.keyCount} Tasten',
+    );
+    return parts.join(' · ');
+  }
+
+  void _selectAll() {
+    Haptics.tap();
+    setState(() {
+      _selected
+        ..clear()
+        ..addAll(widget.devices.map((device) => device.id));
+    });
+  }
+
+  void _selectNone() {
+    Haptics.tap();
+    setState(() => _selected.clear());
+  }
+
+  void _finish(ExportAction action) {
+    Haptics.press();
+    Navigator.of(context).pop(
+      ExportDialogResult(
+        action: action,
+        // Snapshot: Die Auswahl darf sich nach dem Schließen nicht mehr
+        // verändern, der Aufrufer arbeitet asynchron weiter damit.
+        selectedRemoteIds: Set<String>.of(_selected),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    // Feste, von der Bildschirmhöhe abgeleitete Maximalhöhe (Reserve für
+    // Icon, Titel, Aktionszeile und Dialog-Aktionen). KEIN Flexible und
+    // KEINE shrinkWrap-ListView: Die feste Breite stoppt die intrinsische
+    // Abfrage des AlertDialogs an der SizedBox, die feste Höhe hält die
+    // Liste kompakt; scrollable unten fängt Reste (Querformat, große
+    // Schrift) als Scrollen statt als Überlauf ab.
+    final listMaxHeight = (MediaQuery.sizeOf(context).height - 380)
+        .clamp(96.0, 360.0)
+        .toDouble();
+    final listHeight = (widget.devices.length * 72.0)
+        .clamp(56.0, listMaxHeight)
+        .toDouble();
+
+    return AlertDialog(
+      scrollable: true,
+      icon: const Icon(Icons.settings_remote),
+      title: const Text('Geräte auswählen'),
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            if (widget.devices.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  'Noch keine Fernbedienungen vorhanden.',
+                  style: TextStyle(color: scheme.onSurfaceVariant),
+                ),
+              )
+            else ...<Widget>[
+              // Aktionszeile flexibel wie im Import-Dialog: Buttons
+              // umbrechen in der Wrap, der Zähler rechts wird ellipsiert.
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    flex: 2,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        TextButton(
+                          onPressed: _allSelected ? null : _selectAll,
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            minimumSize: const Size(0, 36),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text('Alle auswählen'),
+                        ),
+                        TextButton(
+                          onPressed: _selected.isEmpty ? null : _selectNone,
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            minimumSize: const Size(0, 36),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text('Alle abwählen'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${_selected.length} ausgewählt',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(
+                height: listHeight,
+                child: ListView.builder(
+                  itemCount: widget.devices.length,
+                  itemBuilder: (context, index) {
+                    final device = widget.devices[index];
+                    final checked = _selected.contains(device.id);
+                    return CheckboxListTile(
+                      // Stabile Key je Gerät: Die Zeile behält ihre
+                      // Identität, wenn sich die Auswahl ändert.
+                      key: ValueKey<String>(device.id),
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: checked,
+                      onChanged: (value) {
+                        Haptics.tap();
+                        setState(() {
+                          if (value == true) {
+                            _selected.add(device.id);
+                          } else {
+                            _selected.remove(device.id);
+                          }
+                        });
+                      },
+                      title: Text(
+                        device.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        _subtitleText(device),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Abbrechen'),
+        ),
+        OutlinedButton.icon(
+          onPressed: _selected.isEmpty ? null : () => _finish(ExportAction.save),
+          icon: const Icon(Icons.save_alt, size: 18),
+          label: Text('Speichern (${_selected.length})'),
+        ),
+        FilledButton.icon(
+          onPressed: _selected.isEmpty
+              ? null
+              : () => _finish(ExportAction.share),
+          icon: const Icon(Icons.share_outlined, size: 18),
+          label: Text('Teilen (${_selected.length})'),
+        ),
+      ],
+    );
+  }
+}
