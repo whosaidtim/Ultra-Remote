@@ -42,8 +42,10 @@ class IrButtonTile extends StatefulWidget {
   /// zur Mitte zeigen, gibt es zusätzlich die orientierten Dreiecke
   /// `'tri_up'` (Spitze oben), `'tri_down'` (Spitze unten), `'tri_left'`
   /// (Spitze links) und `'tri_right'` (Spitze rechts); `'triangle'` bleibt
-  /// als Alias für `'tri_up'` bestehen. Unbekannte Werte fallen auf
-  /// `'rounded'` zurück.
+  /// als Alias für `'tri_up'` bestehen. Die Sektor-Form gibt es analog in
+  /// vier Orientierungen (`'wedge_up'` oben, `'wedge_down'` unten,
+  /// `'wedge_left'` links, `'wedge_right'` rechts); `'wedge'` bleibt Alias
+  /// für `'wedge_up'`. Unbekannte Werte fallen auf `'rounded'` zurück.
   final String buttonShape;
 
   const IrButtonTile({
@@ -117,7 +119,11 @@ class _IrButtonTileState extends State<IrButtonTile> {
       'tri_left' ||
       'tri_right' ||
       'diamond' ||
-      'wedge' => _IrButtonShapeBorder(shape),
+      'wedge' ||
+      'wedge_up' ||
+      'wedge_down' ||
+      'wedge_left' ||
+      'wedge_right' => _IrButtonShapeBorder(shape),
       _ => RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(widget.compact ? 18 : 22),
       ),
@@ -126,7 +132,7 @@ class _IrButtonTileState extends State<IrButtonTile> {
     // Formen (Dreieck-Spitze oben, Sektor-Spitze in der Mitte) innerhalb der
     // Silhouette bleibt.
     final double compactDy = switch (shape) {
-      'wedge' => -12,
+      'wedge' || 'wedge_up' => -12,
       'triangle' || 'tri_up' => 6,
       _ => 0,
     };
@@ -278,8 +284,10 @@ class _IrButtonTileState extends State<IrButtonTile> {
                           // (tri_up/'triangle' nach unten, tri_down nach
                           // oben, tri_left nach rechts, tri_right nach
                           // links – jeweils zum Schwerpunkt der Fläche),
-                          // beim Sektor nach oben zur Ring-/Sektorfläche
-                          // (die Mitte ist Spitze bzw. Loch). Bei Raute,
+                          // beim Sektor in die Segmentfläche (wedge_up
+                          // nach oben, wedge_down nach unten, wedge_left
+                          // nach links, wedge_right nach rechts; die Mitte
+                          // ist Spitze bzw. Loch). Bei Raute,
                           // Halbkreis und Kreis nur die Breite begrenzen,
                           // damit nichts über die Silhouette hinausragt.
                           final Widget shiftedContent = switch (shape) {
@@ -299,8 +307,20 @@ class _IrButtonTileState extends State<IrButtonTile> {
                               offset: Offset(-constraints.maxWidth * 0.12, 0),
                               child: content,
                             ),
-                            'wedge' => Transform.translate(
+                            'wedge' || 'wedge_up' => Transform.translate(
                               offset: Offset(0, -constraints.maxHeight * 0.24),
+                              child: content,
+                            ),
+                            'wedge_down' => Transform.translate(
+                              offset: Offset(0, constraints.maxHeight * 0.24),
+                              child: content,
+                            ),
+                            'wedge_right' => Transform.translate(
+                              offset: Offset(constraints.maxWidth * 0.24, 0),
+                              child: content,
+                            ),
+                            'wedge_left' => Transform.translate(
+                              offset: Offset(-constraints.maxWidth * 0.24, 0),
                               child: content,
                             ),
                             _ => content,
@@ -309,7 +329,11 @@ class _IrButtonTileState extends State<IrButtonTile> {
                             'triangle' ||
                             'tri_up' ||
                             'tri_down' ||
-                            'wedge' => 0.62,
+                            'wedge' ||
+                            'wedge_up' ||
+                            'wedge_down' ||
+                            'wedge_left' ||
+                            'wedge_right' => 0.62,
                             'tri_left' || 'tri_right' => 0.58,
                             'diamond' => 0.60,
                             'semi' => 0.84,
@@ -342,7 +366,8 @@ class _IrButtonTileState extends State<IrButtonTile> {
 
 /// ShapeBorder für die Sonderformen einer Taste (`semi`, die Dreieck-
 /// Segmente `triangle`/`tri_up`/`tri_down`/`tri_left`/`tri_right`,
-/// `diamond`, `wedge`).
+/// `diamond`, die Sektoren `wedge`/`wedge_up`/`wedge_down`/`wedge_left`/
+/// `wedge_right`).
 ///
 /// Die Border trägt keine Linienkontur (`BorderSide` gibt es hier nicht);
 /// sie liefert nur die Silhouette als [Path]. `Material` füllt diese Fläche
@@ -354,7 +379,8 @@ class _IrButtonShapeBorder extends ShapeBorder {
   const _IrButtonShapeBorder(this.shape);
 
   /// Form-Schlüssel: `'semi'`, `'triangle'`/`'tri_up'`/`'tri_down'`/
-  /// `'tri_left'`/`'tri_right'`, `'diamond'` oder `'wedge'`.
+  /// `'tri_left'`/`'tri_right'`, `'diamond'` oder `'wedge'`/`'wedge_up'`/
+  /// `'wedge_down'`/`'wedge_left'`/`'wedge_right'`.
   final String shape;
 
   @override
@@ -403,7 +429,9 @@ class _IrButtonShapeBorder extends ShapeBorder {
 ///   halbe Ellipse (Bogen über die volle Breite), die Seiten laufen bis zur
 ///   Grundlinie mit gerader Unterkante. So füllt die Taste ihre Zelle wie
 ///   die übrigen Formen und der Inhalt kann mittig sitzen.
-/// - `wedge`: Tortensektor, siehe [_irButtonWedgePath].
+/// - `wedge_up` (Alias `wedge`), `wedge_down`, `wedge_left`,
+///   `wedge_right`: Tortensektoren mit Segmentfläche oben, unten, links
+///   bzw. rechts, siehe [_irButtonWedgePath].
 Path _irButtonShapePath(Rect rect, String shape) {
   final center = rect.center;
   switch (shape) {
@@ -444,7 +472,14 @@ Path _irButtonShapePath(Rect rect, String shape) {
         ..lineTo(rect.left, center.dy)
         ..close();
     case 'wedge':
-      return _irButtonWedgePath(rect);
+    case 'wedge_up':
+      return _irButtonWedgePath(rect, midAngle: -math.pi / 2);
+    case 'wedge_down':
+      return _irButtonWedgePath(rect, midAngle: math.pi / 2);
+    case 'wedge_right':
+      return _irButtonWedgePath(rect, midAngle: 0);
+    case 'wedge_left':
+      return _irButtonWedgePath(rect, midAngle: math.pi);
     case 'semi':
     default:
       // Halbe Ellipse oben (Bogen von π bis 2π über die Ellipse, die die
@@ -463,23 +498,28 @@ Path _irButtonShapePath(Rect rect, String shape) {
   }
 }
 
-/// Tortensektor für Ring-Steuerkreuze (z. B. eine Segment-Taste oben).
+/// Tortensektor für Ring-Steuerkreuze. Die Öffnung beträgt immer 90° und
+/// wird über den Winkelbereich der Sektormitte ([midAngle]) parametrisiert:
 ///
-/// Gewählte Ausrichtung (feste Konvention, da die Form keinen
-/// Rotations-Parameter hat): Der Sektor zeigt nach oben. In Flutter-
-/// Winkelkoordinaten (0 = positive x-Achse, positiv im Uhrzeigersinn bei
-/// y nach unten) umfasst er −135° bis −45°, die Sektormitte liegt also bei
-/// −90° (senkrecht nach oben), die Öffnung beträgt 90°.
+/// - `wedge_up` (Alias `wedge`): Segment oben, Mitte −90° (−135° bis −45°)
+/// - `wedge_down`: Segment unten, Mitte +90° (+45° bis +135°)
+/// - `wedge_right`: Segment rechts, Mitte 0° (−45° bis +45°)
+/// - `wedge_left`: Segment links, Mitte 180° (+135° bis +225°)
+///
+/// Winkelkonvention wie in Flutter: 0 = positive x-Achse (rechts), positiv
+/// im Uhrzeigersinn bei y nach unten. So entsteht je Orientierung derselbe
+/// Sektor, nur rotiert – keine vierfache Pfadlogik.
 ///
 /// Ist die Zelle groß genug (`shortestSide >= 80`), wird ein Ringsegment mit
 /// Loch in der Mitte gezeichnet (Innenellipse mit 45 % der Außenmaße) – das
 /// passt zu kreisförmigen Ringen wie dem der Logitech Z906. Kleinere Zellen
 /// fallen auf den vollen Sektor bis zur Mitte zurück, damit die Taste in
 /// dichten Rastern lesbar bleibt.
-Path _irButtonWedgePath(Rect rect) {
+Path _irButtonWedgePath(Rect rect, {required double midAngle}) {
   final center = rect.center;
-  const double startAngle = -3 * math.pi / 4; // -135°
-  const double sweepAngle = math.pi / 2; // 90° bis -45°
+  // Sektor beginnt 45° vor seiner Mitte und spannt sich 90° im Uhrzeigersinn.
+  final double startAngle = midAngle - math.pi / 4;
+  const double sweepAngle = math.pi / 2;
 
   Offset pointOn(Rect ellipse, double angle) {
     return Offset(

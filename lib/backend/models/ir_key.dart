@@ -21,9 +21,6 @@ enum IrButtonShape {
   /// Horizontaler Halbkreis (oben oder unten).
   semi('semi', 'Halbkreis'),
 
-  /// Dreieck (Spitze oben; `tri_up` ist dasselbe Segment).
-  triangle('triangle', 'Dreieck'),
-
   /// Dreieck mit Spitze oben.
   triUp('tri_up', 'Dreieck oben'),
 
@@ -39,8 +36,17 @@ enum IrButtonShape {
   /// Raute.
   diamond('diamond', 'Raute'),
 
-  /// Torten-/Sektorform für D-Pad-Segmente.
-  wedge('wedge', 'Sektor');
+  /// Sektor mit Ausrichtung nach oben.
+  wedgeUp('wedge_up', 'Sektor oben'),
+
+  /// Sektor mit Ausrichtung nach unten (Segment zeigt zur Mitte unten).
+  wedgeDown('wedge_down', 'Sektor unten'),
+
+  /// Sektor mit Ausrichtung nach links.
+  wedgeLeft('wedge_left', 'Sektor links'),
+
+  /// Sektor mit Ausrichtung nach rechts (Segment zeigt zur Mitte rechts).
+  wedgeRight('wedge_right', 'Sektor rechts');
 
   /// In Datenbank und Codec gespeicherte Kennung.
   final String id;
@@ -51,7 +57,15 @@ enum IrButtonShape {
   const IrButtonShape(this.id, this.label);
 
   /// Ermittelt die Form zur Kennung; unbekannt/fehlend → [rounded].
+  ///
+  /// Alias für Altwerte: Die früher vorhandenen Kennungen `'triangle'`
+  /// und `'wedge'` (z. B. auf dem Gerät gespeicherte oder in Exporten
+  /// enthaltene Tasten) werden weiterhin auf [triUp] bzw. [wedgeUp]
+  /// abgebildet statt auf [rounded] zu fallen. [normalize] nutzt diese
+  /// Methode und gilt damit mit.
   static IrButtonShape fromId(String? id) {
+    if (id == 'triangle') return IrButtonShape.triUp;
+    if (id == 'wedge') return IrButtonShape.wedgeUp;
     for (final shape in IrButtonShape.values) {
       if (shape.id == id) return shape;
     }

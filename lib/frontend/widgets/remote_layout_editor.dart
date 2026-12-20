@@ -430,155 +430,6 @@ Map<String, KeyGridPlacement> resolveKeyLayout({
   };
 }
 
-/// Eine Vorlage-Taste der D-Pad-Anordnung (Diamant + OK).
-///
-/// Reiner Datenträger ohne Backend-Bezug: Die relativen
-/// Rasterkoordinaten ([row]/[column]/[colSpan]/[rowSpan]) beschreiben
-/// die Lage innerhalb der Vorlage; der Editor-Screen verankert die
-/// Vorlage unterhalb des bestehenden Layouts und legt die Tasten dann
-/// per `addKey` + `updateKeyLayout` an. [placeholderCommand] ist ein
-/// hexadezimaler NEC-Platzhalter-Befehl (Adresse 00), den der Nutzer
-/// über „Signal bearbeiten“ durch das echte Signal ersetzt.
-class KeyPresetTemplate {
-  final String label;
-  final String iconKey;
-  final String buttonShape;
-  final String placeholderCommand;
-  final int row;
-  final int column;
-  final int colSpan;
-  final int rowSpan;
-
-  const KeyPresetTemplate({
-    required this.label,
-    required this.iconKey,
-    required this.buttonShape,
-    required this.placeholderCommand,
-    required this.row,
-    required this.column,
-    this.colSpan = 1,
-    this.rowSpan = 1,
-  });
-}
-
-/// D-Pad-Vorlage (Diamant + OK) für ein Raster mit [gridColumns]
-/// Spalten, als relative Platzierungen. Gibt `null` zurück, wenn das
-/// Raster die Vorlage nicht aufnehmen kann (nur 3 oder 4 Spalten) –
-/// der Aufrufer deaktiviert die Aktion dann mit Hinweis.
-///
-/// Anordnung bei 4 Spalten (Bounding-Boxen überlappungsfrei):
-/// ```
-/// .  Hoch(2×1)  .
-/// Links(1×2) OK-Raute(2×2) Rechts(1×2)
-/// .  Runter(2×1) .
-/// ```
-/// genauer: Hoch Zeile 0, Spalten 1–2; Links Zeilen 1–2, Spalte 0;
-/// OK Zeile 1–2/Spalten 1–2 (Raute `diamond`), Rechts Zeile 1–2/
-/// Spalte 3, Runter Zeile 3/Spalten 1–2. Richtungs-Tasten sind
-/// Dreieck-Segmente, die zur Mitte zeigen (`tri_down`/`tri_up`/
-/// `tri_right`/`tri_left`) und mit der OK-Raute (`diamond`) ein
-/// geschlossenes Diamant-Pad bilden. Bei 3 Spalten die kompakte
-/// Plus-Form (alle 1×1, OK als 1×1-Raute in der Mitte).
-List<KeyPresetTemplate>? dpadPresetForColumns(int gridColumns) {
-  return switch (clampKeyGridColumns(gridColumns)) {
-    4 => const <KeyPresetTemplate>[
-      KeyPresetTemplate(
-        label: 'Hoch',
-        iconKey: 'up',
-        buttonShape: 'tri_down',
-        placeholderCommand: '01',
-        row: 0,
-        column: 1,
-        colSpan: 2,
-      ),
-      KeyPresetTemplate(
-        label: 'Links',
-        iconKey: 'left',
-        buttonShape: 'tri_right',
-        placeholderCommand: '03',
-        row: 1,
-        column: 0,
-        rowSpan: 2,
-      ),
-      KeyPresetTemplate(
-        label: 'OK',
-        iconKey: 'ok',
-        buttonShape: 'diamond',
-        placeholderCommand: '05',
-        row: 1,
-        column: 1,
-        colSpan: 2,
-        rowSpan: 2,
-      ),
-      KeyPresetTemplate(
-        label: 'Rechts',
-        iconKey: 'right',
-        buttonShape: 'tri_left',
-        placeholderCommand: '04',
-        row: 1,
-        column: 3,
-        rowSpan: 2,
-      ),
-      KeyPresetTemplate(
-        label: 'Runter',
-        iconKey: 'down',
-        buttonShape: 'tri_up',
-        placeholderCommand: '02',
-        row: 3,
-        column: 1,
-        colSpan: 2,
-      ),
-    ],
-    3 => const <KeyPresetTemplate>[
-      KeyPresetTemplate(
-        label: 'Hoch',
-        iconKey: 'up',
-        buttonShape: 'tri_down',
-        placeholderCommand: '01',
-        row: 0,
-        column: 1,
-      ),
-      KeyPresetTemplate(
-        label: 'Links',
-        iconKey: 'left',
-        buttonShape: 'tri_right',
-        placeholderCommand: '03',
-        row: 1,
-        column: 0,
-      ),
-      KeyPresetTemplate(
-        label: 'OK',
-        iconKey: 'ok',
-        buttonShape: 'diamond',
-        placeholderCommand: '05',
-        row: 1,
-        column: 1,
-      ),
-      KeyPresetTemplate(
-        label: 'Rechts',
-        iconKey: 'right',
-        buttonShape: 'tri_left',
-        placeholderCommand: '04',
-        row: 1,
-        column: 2,
-      ),
-      KeyPresetTemplate(
-        label: 'Runter',
-        iconKey: 'down',
-        buttonShape: 'tri_up',
-        placeholderCommand: '02',
-        row: 2,
-        column: 1,
-      ),
-    ],
-    _ => null,
-  };
-}
-
-/// Ob die D-Pad-Vorlage im aktuellen Raster angeboten werden kann.
-bool supportsDpadPreset(int gridColumns) =>
-    dpadPresetForColumns(gridColumns) != null;
-
 /// Laufzeit-Vorschau eines Erscheinungsbilds (Text/Symbol/Farbe/Form)
 /// für eine Taste, z. B. während der Eingabe im Bearbeitungs-Panel.
 /// Sobald der gespeicherte Wert der Vorschau entspricht, wird sie
@@ -629,10 +480,12 @@ class KeyAppearanceOverride {
 ///   aus und verschiebt sie nicht; Raster-Tasten behalten unter sich
 ///   die Home-Screen-Verdrängung ([resolveKeyLayout]/
 /// [normalizeKeyPlacements]) bei Normalisierung/Spaltenwechsel.
-/// - Die Größe ändert sich AUSSCHLIESSLICH per Zwei-Finger-Pinch auf
-///   der gewählten Taste (`horizontalScale` → Breite,
-///   `verticalScale` → Höhe, Live-Vorschau in Freiform-Koordinaten,
-///   Speichern beim Loslassen). Resize-Griffe gibt es keine mehr.
+/// - Die Größe ändert sich per Zwei-Finger-Pinch ÜBERALL im Canvas
+///   (Pointer-Tracking per `Listener` auf Canvas-Ebene, keine
+///   Kachel-Geste und keine Resize-Griffe): Zwei Finger irgendwo im
+///   Raster skalieren die gewählte Taste – horizontaler Zeiger-
+///   Abstand → Breite, vertikaler → Höhe (Live-Vorschau in Freiform-
+///   Koordinaten, Speichern beim Ende der Geste).
 ///
 /// Geänderte Freiform-Rechtecke werden erst beim Loslassen über
 /// [onFreeformLayoutChanged] gemeldet (nur Tasten, deren Rechteck
@@ -721,13 +574,29 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
   double _cellWidth = 0;
   double _cellHeight = 0;
 
-  /// `true` während eines aktiven Zwei-Finger-Pinch-Resizes auf der
-  /// gewählten Taste (siehe [_beginPinchResize]); [_pinchBaseRect]
-  /// hält das Freiform-Rechteck vom Gestenstart fest, auf das die
-  /// Skalierungsfaktoren angewendet werden.
-  bool _pinchActive = false;
-  String? _pinchingId;
-  KeyFreeformRect? _pinchBaseRect;
+  /// Aktive Zeiger im Canvas (lokale Positionen, je `pointerId`) für den
+  /// Zwei-Finger-Pinch über die GANZE Canvas-Fläche: Sobald eine Taste
+  /// gewählt ist, skalieren die ersten beiden Zeiger deren Größe –
+  /// egal, wo im Raster sie aufsetzen. Ein dritter Finger wird
+  /// ignoriert (siehe [_canvasPinchPointerIds]).
+  final Map<int, Offset> _activePointers = <int, Offset>{};
+
+  /// `true` während eines aktiven Canvas-Pinch-Resizes (siehe
+  /// [_beginCanvasPinch]); [_canvasPinchBaseRect] hält das Freiform-
+  /// Rechteck vom Gestenstart fest, auf das die Skalierung angewendet
+  /// wird, [_canvasPinchPointerIds] die beiden beteiligten Zeiger.
+  bool _canvasPinchActive = false;
+  String? _canvasPinchingId;
+  KeyFreeformRect? _canvasPinchBaseRect;
+  List<int> _canvasPinchPointerIds = const <int>[];
+  double _canvasPinchStartDx = 0;
+  double _canvasPinchStartDy = 0;
+
+  /// Kleinste Größe beim Pinch-/Stepper-Resizen in Raster-Einheiten
+  /// (Viertelraster) und größte Höhe (bisheriges Maximum der
+  /// Pinch-Klemmung, entsprechend `rowSpan`-Grenze 3).
+  static const double _pinchMinSize = 0.25;
+  static const double _pinchMaxHeight = 3.0;
 
   int get _columns => clampKeyGridColumns(widget.gridColumns);
 
@@ -799,6 +668,22 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
     return KeyFreeformRect(freeX: x, freeY: y, freeW: width, freeH: height);
   }
 
+  /// Klemmt ein Pinch-Zielrechteck: Breite 0,25 bis zur Spaltenzahl,
+  /// Höhe 0,25 bis zum bisherigen Pinch-Maximum (3 Zeilen), Anker ist
+  /// die linke/obere Kante – die Lage wird nur ins Raster geschoben,
+  /// damit die gewählte Taste nicht über den rechten Rand ragt.
+  KeyFreeformRect _clampPinchRect(KeyFreeformRect rect) {
+    final width = rect.freeW
+        .clamp(_pinchMinSize, _columns.toDouble())
+        .toDouble();
+    final height = rect.freeH.clamp(_pinchMinSize, _pinchMaxHeight).toDouble();
+    final x = rect.freeX
+        .clamp(0.0, (_columns - width).clamp(0.0, _columns.toDouble()))
+        .toDouble();
+    final y = math.max(0.0, rect.freeY);
+    return KeyFreeformRect(freeX: x, freeY: y, freeW: width, freeH: height);
+  }
+
   @override
   void didUpdateWidget(RemoteLayoutEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -826,10 +711,11 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
       _freeDragPreviewRect = null;
       _dragGrabOffset = null;
     }
-    if (_pinchingId != null && _keyById(_pinchingId) == null) {
-      _pinchingId = null;
-      _pinchBaseRect = null;
-      _pinchActive = false;
+    if (_canvasPinchingId != null && _keyById(_canvasPinchingId) == null) {
+      _canvasPinchingId = null;
+      _canvasPinchBaseRect = null;
+      _canvasPinchPointerIds = const <int>[];
+      _canvasPinchActive = false;
     }
   }
 
@@ -961,74 +847,120 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
   }
 
   // -------------------------------------------------------------------
-  // Pinch-to-Resize (alleiniger Weg zur Größenänderung; keine Griffe)
+  // Pinch-to-Resize ÜBERALL im Canvas (Pointer-Tracking per Listener)
+  //
+  // Sobald eine Taste gewählt ist und kein Drag läuft, skalieren zwei
+  // Finger IRGENDWO im Raster (auch auf leeren Zellen oder anderen
+  // Tasten) die gewählte Taste: Finger auseinander = größer (Breite
+  // über den horizontalen, Höhe über den vertikalen Abstand der
+  // beiden Zeiger), zusammen = kleiner. Die Geste wird bewusst nicht
+  // über einen GestureDetector/Scale-Recognizer geführt, sondern per
+  // rohem Pointer-Tracking auf Canvas-Ebene – so gibt es keine
+  // Arena-Kämpfe mit Tap, Langdruck-Drag oder Scrollen der Kinder,
+  // und es muss kein Finger die Taste selbst treffen. Andere Tasten
+  // werden durch die Geste weder ausgewählt noch verschoben.
   // -------------------------------------------------------------------
 
-  /// Startet ein Pinch-Resize für [keyId] und hält dessen aktuelles
-  /// Freiform-Rechteck als Basis fest. Die Taste wird dabei gewählt
-  /// (Panel bleibt geschlossen). Erst die Zwei-Finger-Phase zählt
-  /// (siehe [_updatePinchResize]).
-  void _beginPinchResize(String keyId) {
-    final key = _keyById(keyId);
-    if (key == null) return;
-    _pinchBaseRect = _rectFor(key, _rasterPlacements());
-    _pinchingId = keyId;
-    _pinchActive = true;
-    Haptics.press();
-    if (widget.selectedKeyId != keyId) widget.onSelected(keyId);
+  /// Zeiger-Abstieg im Canvas: Position merken und ab dem zweiten
+  /// Finger das Pinch-Resize der gewählten Taste vorbereiten.
+  void _handleCanvasPointerDown(PointerDownEvent event) {
+    _activePointers[event.pointer] = event.localPosition;
+    if (_activePointers.length >= 2) _beginCanvasPinch();
   }
 
-  /// Bildet die Skalierungsfaktoren der Pinch-Geste direkt auf
-  /// Freiform-Breite/-Höhe ab: `horizontalScale` multipliziert die
-  /// Basis-Breite (seitliches Auseinanderziehen = breiter,
-  /// Zusammenschieben = schmaler), `verticalScale` die Basis-Höhe –
-  /// unabhängig voneinander, Anker ist die linke obere Ecke. Die
-  /// Live-Vorschau läuft ungerundet über [_freeformOverrides];
-  /// gespart wird erst beim Gestenende in [_finishPinchResize].
-  void _updatePinchResize(ScaleUpdateDetails details) {
-    final id = _pinchingId;
-    final base = _pinchBaseRect;
-    if (!_pinchActive || id == null || base == null) return;
-    if (details.pointerCount < 2) return;
-    var width = base.freeW;
-    var height = base.freeH;
-    final horizontalScale = details.horizontalScale;
-    if (horizontalScale.isFinite && horizontalScale > 0) {
-      width = base.freeW * horizontalScale;
+  /// Zeiger-Bewegung im Canvas: Position fortschreiben und – falls ein
+  /// Pinch läuft – die Vorschau der gewählten Taste nachführen.
+  /// Ein erst nachträglich hinzukommender zweiter Zeiger startet das
+  /// Pinch hier ebenfalls (falls die Auswahl seither gesetzt wurde).
+  void _handleCanvasPointerMove(PointerMoveEvent event) {
+    if (!_activePointers.containsKey(event.pointer)) return;
+    _activePointers[event.pointer] = event.localPosition;
+    if (!_canvasPinchActive) {
+      if (_activePointers.length >= 2) _beginCanvasPinch();
+      return;
     }
-    final verticalScale = details.verticalScale;
-    if (verticalScale.isFinite && verticalScale > 0) {
-      height = base.freeH * verticalScale;
+    _updateCanvasPinch();
+  }
+
+  /// Zeiger-Ende/Abbruch im Canvas: Zeiger verwerfen und das Pinch
+  /// beenden, sobald weniger als zwei Finger übrig sind (Speichern
+  /// erst hier, am Gestenende).
+  void _handleCanvasPointerUp(PointerEvent event) {
+    _activePointers.remove(event.pointer);
+    if (_canvasPinchActive && _activePointers.length < 2) {
+      _finishCanvasPinch();
     }
-    final live = _clampLiveRect(
+  }
+
+  /// Startet das Canvas-Pinch für die aktuell gewählte Taste und hält
+  /// deren Freiform-Rechteck als Basis samt der Start-Abstände der
+  /// beiden ersten Zeiger fest. Ohne Auswahl oder während eines
+  /// Drags passiert nichts (die Geste wird einfach ignoriert).
+  void _beginCanvasPinch() {
+    if (_canvasPinchActive || _draggingId != null) return;
+    final keyId = widget.selectedKeyId;
+    if (keyId == null) return;
+    final key = _keyById(keyId);
+    if (key == null || _activePointers.length < 2) return;
+    final ids = _activePointers.keys.take(2).toList(growable: false);
+    if (ids.length < 2) return;
+    final first = _activePointers[ids[0]]!;
+    final second = _activePointers[ids[1]]!;
+    _canvasPinchPointerIds = ids;
+    _canvasPinchStartDx = (second.dx - first.dx).abs();
+    _canvasPinchStartDy = (second.dy - first.dy).abs();
+    _canvasPinchBaseRect = _rectFor(key, _rasterPlacements());
+    _canvasPinchingId = keyId;
+    _canvasPinchActive = true;
+    Haptics.press();
+  }
+
+  /// Bildet die aktuellen Zeiger-Abstände auf die Basis-Breite/-Höhe
+  /// ab: Breite × |dx|/|dx0|, Höhe × |dy|/|dy0| (bei zu kleinem
+  /// Start-Abstand Faktor 1). Anker ist die linke obere Ecke; nur die
+  /// ersten beiden Zeiger zählen, weitere Finger werden ignoriert.
+  /// Die Live-Vorschau läuft ungerundet über [_freeformOverrides];
+  /// gespeichert wird erst beim Gestenende in [_finishCanvasPinch].
+  void _updateCanvasPinch() {
+    final id = _canvasPinchingId;
+    final base = _canvasPinchBaseRect;
+    if (!_canvasPinchActive || id == null || base == null) return;
+    if (_canvasPinchPointerIds.length < 2) return;
+    final first = _activePointers[_canvasPinchPointerIds[0]];
+    final second = _activePointers[_canvasPinchPointerIds[1]];
+    if (first == null || second == null) return;
+    final dx = (second.dx - first.dx).abs();
+    final dy = (second.dy - first.dy).abs();
+    final scaleX = _canvasPinchStartDx > 1 ? dx / _canvasPinchStartDx : 1.0;
+    final scaleY = _canvasPinchStartDy > 1 ? dy / _canvasPinchStartDy : 1.0;
+    final live = _clampPinchRect(
       KeyFreeformRect(
         freeX: base.freeX,
         freeY: base.freeY,
-        freeW: width,
-        freeH: height,
+        freeW: base.freeW * scaleX,
+        freeH: base.freeH * scaleY,
       ),
     );
     if (live == _freeformOverrides[id]) return;
     setState(() => _freeformOverrides[id] = live);
   }
 
-  /// Beendet das Pinch-Resize: Rechteck auf zwei Dezimalstellen
+  /// Beendet das Canvas-Pinch: Rechteck auf zwei Dezimalstellen
   /// runden und per [onFreeformLayoutChanged] melden (Aufrufer
   /// speichert per `updateKeyFreeformLayout`). Unveränderte Größe
   /// meldet nichts und lässt die Taste im bisherigen Modus.
-  /// Der Scale-Recognizer meldet auch das Ende der vorausgehenden
-  /// Ein-Finger-Phase; ohne aktives Pinch ist das hier ein No-Op.
-  void _finishPinchResize() {
-    if (!_pinchActive) return;
-    final id = _pinchingId;
+  void _finishCanvasPinch() {
+    if (!_canvasPinchActive) return;
+    final id = _canvasPinchingId;
     final live = id == null ? null : _freeformOverrides[id];
-    _pinchActive = false;
-    _pinchingId = null;
-    _pinchBaseRect = null;
+    _canvasPinchActive = false;
+    _canvasPinchingId = null;
+    _canvasPinchBaseRect = null;
+    _canvasPinchPointerIds = const <int>[];
     if (id == null || live == null) return;
     final key = _keyById(id);
     if (key == null) return;
-    final rounded = roundKeyFreeformRect(live);
+    final rounded = roundKeyFreeformRect(_clampPinchRect(live));
     final savedRounded = roundKeyFreeformRect(
       _savedRectFor(key, _rasterPlacements()),
     );
@@ -1063,7 +995,8 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
           'Tippen wählt eine Taste aus, das Stift-Symbol auf der '
           'gewählten Taste öffnet die Bearbeitung. '
           'Lang drücken und ziehen verschiebt die Taste frei. '
-          'Zwei Finger auf einer gewählten Taste verändern ihre Größe.',
+          'Zwei Finger irgendwo im Raster verändern die Größe der '
+          'gewählten Taste.',
       container: true,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -1114,9 +1047,18 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
           return SizedBox(
             key: _canvasKey,
             height: height,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
+            // Rohe Pointer-Ebene für das Zwei-Finger-Pinch über die
+            // ganze Canvas-Fläche (`translucent`, damit Tap und
+            // Langdruck-Drag der Kinder normal weiterlaufen).
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: _handleCanvasPointerDown,
+              onPointerMove: _handleCanvasPointerMove,
+              onPointerUp: _handleCanvasPointerUp,
+              onPointerCancel: _handleCanvasPointerUp,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
                 // Feines zweistufiges Hintergrundraster (nur Editor,
                 // nicht die Remote-Ansicht): Minor-Linien alle
                 // Viertelzelle, Major-Linien je ganze Zelle, Farben
@@ -1199,7 +1141,8 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                         ),
                       ),
                     ),
-              ],
+                ],
+              ),
             ),
           );
         },
@@ -1325,41 +1268,13 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
           child: Stack(
             clipBehavior: Clip.none,
             children: <Widget>[
-              Positioned.fill(
-                // Pinch-to-Resize nur auf der gewählten Taste: Der
-                // Scale-Detektor wird nur dann eingehängt, wenn die
-                // Taste gewählt ist – Tippen, Langdruck-Ziehen und
-                // Scrollen auf allen anderen Tasten bleiben dadurch
-                // unverändert. Während der Geste zählt nur die
-                // Zwei-Finger-Phase (siehe _updatePinchResize).
-                // Resize-Griffe gibt es nicht mehr – der Pinch ist
-                // der einzige Weg zur Größenänderung.
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onScaleStart: selected && !isDragging
-                      ? (details) {
-                          if (details.pointerCount >= 2) {
-                            _beginPinchResize(key.id);
-                          }
-                        }
-                      : null,
-                  onScaleUpdate: selected && !isDragging
-                      ? (details) {
-                          // Zweiter Finger kam erst nach dem Start
-                          // hinzu (onScaleStart sah nur einen Finger):
-                          // Pinch hier nachträglich beginnen.
-                          if (!_pinchActive && details.pointerCount >= 2) {
-                            _beginPinchResize(key.id);
-                          }
-                          _updatePinchResize(details);
-                        }
-                      : null,
-                  onScaleEnd: selected && !isDragging
-                      ? (_) => _finishPinchResize()
-                      : null,
-                  child: visual,
-                ),
-              ),
+              // Kein Scale-Detektor mehr auf der Kachel: Das
+              // Zwei-Finger-Pinch läuft über die ganze Canvas-Fläche
+              // (Pointer-Tracking per `Listener` in `build`, siehe
+              // [_beginCanvasPinch]) – die Finger müssen die gewählte
+              // Taste nicht treffen. Tippen, Langdruck-Ziehen und
+              // Scrollen bleiben unverändert.
+              Positioned.fill(child: visual),
               // Explizite Bearbeiten-Einladung auf der gewählten
               // Taste: Erst dieses Stift-Overlay öffnet das Panel –
               // Tippen auf die Taste selbst wählt nur aus.
