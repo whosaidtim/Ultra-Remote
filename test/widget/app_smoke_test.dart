@@ -65,10 +65,17 @@ Future<void> runAppTest(
     switch (call.method) {
       case 'hasIrEmitter':
         return hasIrEmitter;
+      case 'hasIrReceiver':
+        return false;
       case 'getCarrierFrequencies':
         return hasIrEmitter
             ? <Map<String, int>>[
-                <String, int>{'min': 30000, 'max': 60000},
+                <String, int>{'min': 30000, 'max': 30000},
+                <String, int>{'min': 33000, 'max': 33000},
+                <String, int>{'min': 36000, 'max': 36000},
+                <String, int>{'min': 38000, 'max': 38000},
+                <String, int>{'min': 40000, 'max': 40000},
+                <String, int>{'min': 56000, 'max': 56000},
               ]
             : <Map<String, int>>[];
       case 'transmit':
@@ -314,7 +321,7 @@ void main() {
     }, hasIrEmitter: true);
   });
 
-  testWidgets('Einstellungen zeigen Hardware-Status und Theme-Auswahl',
+  testWidgets('Über zeigt Datenquellen und IR-Hardware ohne Lizenzhinweise',
       (tester) async {
     await runAppTest(tester, (_) async {
       // Mit IR-Blaster erscheint kein Hardware-Hinweis.
@@ -327,20 +334,50 @@ void main() {
       expect(find.textContaining('Demo'), findsNothing);
 
       await tester.scrollUntilVisible(
-        find.text('IR-Blaster vorhanden'),
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('IR-Blaster'), findsOneWidget);
-      expect(find.text('IR-Blaster vorhanden'), findsOneWidget);
-      expect(find.text('Hardware erneut prüfen'), findsOneWidget);
-
-      await tester.scrollUntilVisible(
         find.text('Daten & Backup'),
         250,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Daten & Backup'), findsOneWidget);
+      expect(find.text('Import, Export & Teilen'), findsOneWidget);
+      expect(find.text('Gerätedatenbank'), findsNothing);
+
+      await tester.scrollUntilVisible(
+        find.text('Datenquellen'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Über'), findsOneWidget);
+      expect(find.text('Version 1.0.0'), findsOneWidget);
+      expect(find.textContaining('Flipper-IRDB'), findsOneWidget);
+      expect(find.textContaining('2.043 Geräte'), findsOneWidget);
+      expect(find.textContaining('android-ir-blaster'), findsOneWidget);
+      expect(find.textContaining('22 Protokolle'), findsOneWidget);
+      expect(find.textContaining('tvkill'), findsOneWidget);
+      expect(find.textContaining('16 Marken'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Hardware erneut prüfen'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('IR-Hardware'), findsOneWidget);
+      expect(find.text('IR-Blaster vorhanden'), findsOneWidget);
+      expect(find.text('IR-Empfänger nicht vorhanden'), findsOneWidget);
+      expect(find.text('Sendefrequenzen'), findsOneWidget);
+      expect(find.text('30 kHz'), findsOneWidget);
+      expect(find.text('33 kHz'), findsOneWidget);
+      expect(find.text('36 kHz'), findsOneWidget);
+      expect(find.text('38 kHz'), findsOneWidget);
+      expect(find.text('40 kHz'), findsOneWidget);
+      expect(find.text('56 kHz'), findsOneWidget);
+
+      // Keine technischen oder lizenzrechtlichen Hinweise in der Oberfläche.
+      expect(find.textContaining('ConsumerIrManager'), findsNothing);
+      expect(find.textContaining('Lizenz'), findsNothing);
+      expect(find.textContaining('CC0'), findsNothing);
+      expect(find.textContaining('GPL'), findsNothing);
+      expect(find.textContaining('inspiriert'), findsNothing);
+      expect(find.textContaining('Inspiriert'), findsNothing);
     }, hasIrEmitter: true);
   });
 }

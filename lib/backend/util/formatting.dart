@@ -6,3 +6,28 @@ String formatDurationMs(int milliseconds) {
   final text = seconds.toStringAsFixed(1).replaceAll('.', ',');
   return '$text s';
 }
+
+/// Formatiert eine ganze Zahl mit Tausenderpunkten (z. B. `37638` → `37.638`).
+String formatCount(int value) {
+  final digits = value.abs().toString();
+  final buffer = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    final remaining = digits.length - i;
+    if (i > 0 && remaining % 3 == 0) buffer.write('.');
+    buffer.write(digits[i]);
+  }
+  return value < 0 ? '-$buffer' : buffer.toString();
+}
+
+/// Formatiert einen Trägerfrequenzbereich: `30 kHz` bei gleicher Unter- und
+/// Obergrenze, sonst `30–40 kHz`.
+String formatCarrierRange(int minHz, int maxHz) {
+  String format(int hz) {
+    final khz = hz / 1000;
+    if (khz == khz.roundToDouble()) return '${khz.round()}';
+    return khz.toStringAsFixed(1).replaceAll('.', ',');
+  }
+
+  if (minHz == maxHz) return '${format(minHz)} kHz';
+  return '${format(minHz)}–${format(maxHz)} kHz';
+}

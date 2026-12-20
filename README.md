@@ -15,7 +15,8 @@ Primär entwickelt für ein Xiaomi 17 Ultra, aber kompatibel mit jedem Android-G
 - [x] **Flipper Zero `.ir`-Import:** Import nach dem offiziellen Standard inklusive Vorschau, Kategorie-/Ort-Auswahl und Liste übersprungener Signale.
 - [x] **Import, Export, Teilen (`.ultraremote`):** JSON-Dateien mit eigener Endung – als vollständige Sicherung oder gezielte Auswahl einzelner Fernbedienungen, zum Teilen oder Speichern, mit Importvorschau und „Als Kopie importieren“. Android schlägt Ultra Remote beim Antippen einer `.ultraremote`-Datei direkt zum Öffnen vor (Intent-Filter + FileProvider).
 - [x] **TV-Killer-Modus:** Universal-Modus (alle bekannten TV-Marken) und Marken-Modus mit Suche, konfigurierbarem Intervall, Wiederholungsmodus, Fortschrittsanzeige (Marke, Code, Runde) und Stopp.
-- [x] **Gerätedatenbank:** Flipper-IRDB (CC0-1.0) vollständig gebündelt: 843 Marken, 2.043 Geräte, 37.638 Signale – offline verfügbar.
+- [x] **Einstellungen & Über:** Design (System/Hell/Dunkel, Dynamic Colors, Akzentfarben, Haptik), Daten & Backup sowie „Über“ mit Version, Datenquellen (Flipper-IRDB, android-ir-blaster, tvkill – je eine Zeile mit Anzahl) und IR-Hardware-Status: IR-Blaster und IR-Empfänger vorhanden/nicht vorhanden, Sendefrequenzen als übersichtliche Chips und „Hardware erneut prüfen“.
+- [x] **Gerätedatenbank:** Flipper-IRDB vollständig gebündelt: 843 Marken, 2.043 Geräte, 37.638 Signale – offline verfügbar.
 
 ## Screenshots
 

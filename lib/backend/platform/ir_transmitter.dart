@@ -13,13 +13,18 @@ class IrCarrierRange {
   String toString() => '$minHz–$maxHz Hz';
 }
 
-/// Ergebnis der Hardware-Prüfung (`ConsumerIrManager.hasIrEmitter()`).
+/// Ergebnis der Hardware-Prüfung (IR-Sender und IR-Empfänger).
 class IrHardwareInfo {
   final bool hasIrEmitter;
+
+  /// Bestmögliche Erkennung eines IR-Empfängers (Android bietet dafür keine
+  /// offizielle API; geprüft werden Hersteller-Features und Kernel-Geräte).
+  final bool hasIrReceiver;
   final List<IrCarrierRange> carrierRanges;
 
   const IrHardwareInfo({
     required this.hasIrEmitter,
+    this.hasIrReceiver = false,
     this.carrierRanges = const <IrCarrierRange>[],
   });
 
@@ -60,8 +65,18 @@ class IrTransmitter {
   /// liefert die Methode „kein IR-Blaster“.
   Future<IrHardwareInfo> probeHardware() async {
     try {
-      final has = await _channel.invokeMethod<bool>('hasIrEmitter') ?? false;
-      if (!has) return IrHardwareInfo.none;
+      final hasEmitter = await _channel.invokeMethod<bool>('hasIrEmitter') ?? false;
+      var hasReceiver = false;
+      try {
+        hasReceiver = await _channel.invokeMethod<bool>('hasIrReceiver') ?? false;
+      } on PlatformException {
+        hasReceiver = false;
+      } on MissingPluginException {
+        hasReceiver = false;
+      }
+      if (!hasEmitter) {
+        return IrHardwareInfo(hasIrEmitter: false, hasIrReceiver: hasReceiver);
+      }
       var ranges = const <IrCarrierRange>[];
       try {
         final raw = await _channel.invokeMethod<List<dynamic>>(
@@ -82,7 +97,11 @@ class IrTransmitter {
       } on MissingPluginException {
         // Siehe unten.
       }
-      return IrHardwareInfo(hasIrEmitter: true, carrierRanges: ranges);
+      return IrHardwareInfo(
+        hasIrEmitter: true,
+        hasIrReceiver: hasReceiver,
+        carrierRanges: ranges,
+      );
     } on MissingPluginException {
       return IrHardwareInfo.none;
     } on PlatformException {

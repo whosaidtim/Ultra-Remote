@@ -7,6 +7,7 @@ import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.util.concurrent.Executors
 
 /**
@@ -14,6 +15,7 @@ import java.util.concurrent.Executors
  *
  * Methoden:
  *  - hasIrEmitter           → Boolean
+ *  - hasIrReceiver          → Boolean (bestmögliche Erkennung eines IR-Empfängers)
  *  - getCarrierFrequencies  → Liste aus {min, max} in Hertz
  *  - transmit               → sendet {frequencyHz, pattern[]} (Mikrosekunden)
  *
@@ -44,6 +46,8 @@ class IrBlasterChannel(
                 val ir = irManager()
                 result.success(ir != null && ir.hasIrEmitter())
             }
+
+            "hasIrReceiver" -> result.success(detectIrReceiver())
 
             "getCarrierFrequencies" -> {
                 val ir = irManager()
@@ -104,6 +108,48 @@ class IrBlasterChannel(
 
             else -> result.notImplemented()
         }
+    }
+
+    /**
+     * Bestmögliche Erkennung eines IR-Empfängers. Android bietet dafür keine
+     * offizielle API; daher werden bekannte Hersteller-Features sowie
+     * LIRC-/rc-core-Geräte im Kernel geprüft (nur Existenz, kein Zugriff).
+     */
+    private fun detectIrReceiver(): Boolean {
+        try {
+            val pm = appContext.packageManager
+            val explicitFeatures = listOf(
+                "android.hardware.consumerir.receiver",
+                "android.hardware.ir.receiver",
+                "android.hardware.infrared.receiver",
+            )
+            for (feature in explicitFeatures) {
+                if (pm.hasSystemFeature(feature)) return true
+            }
+            val features = pm.systemAvailableFeatures
+            if (features != null) {
+                for (feature in features) {
+                    val name = feature.name?.lowercase() ?: continue
+                    val isIrName = name.contains("infrared") ||
+                        name.contains("consumerir") ||
+                        name.startsWith("ir.") ||
+                        name.contains(".ir.") ||
+                        name.contains("ir_")
+                    if (isIrName && name.contains("receiv")) return true
+                }
+            }
+            val dev = File("/dev")
+            if (dev.exists() && dev.list()?.any { it.startsWith("lirc") } == true) {
+                return true
+            }
+            val rc = File("/sys/class/rc")
+            if (rc.exists() && rc.list()?.isNotEmpty() == true) {
+                return true
+            }
+        } catch (_: Exception) {
+            // Bei fehlender Berechtigung gilt kein Empfänger als erkannt.
+        }
+        return false
     }
 
     fun dispose() {

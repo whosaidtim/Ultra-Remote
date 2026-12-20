@@ -30,6 +30,8 @@ void main() {
         switch (call.method) {
           case 'hasIrEmitter':
             return true;
+          case 'hasIrReceiver':
+            return false;
           case 'getCarrierFrequencies':
             return <Map<String, int>>[
               <String, int>{'min': 30000, 'max': 60000},
@@ -40,10 +42,27 @@ void main() {
 
       final info = await IrTransmitter().probeHardware();
       expect(info.hasIrEmitter, isTrue);
+      expect(info.hasIrReceiver, isFalse);
       expect(info.carrierRanges.single.minHz, 30000);
       expect(info.carrierRanges.single.maxHz, 60000);
       expect(info.supportsFrequency(38000), isTrue);
       expect(info.supportsFrequency(20000), isFalse);
+    });
+
+    test('liest IR-Empfänger-Status auch ohne Sender', () async {
+      messenger.setMockMethodCallHandler(irChannel, (call) async {
+        switch (call.method) {
+          case 'hasIrEmitter':
+            return false;
+          case 'hasIrReceiver':
+            return true;
+        }
+        return null;
+      });
+      final info = await IrTransmitter().probeHardware();
+      expect(info.hasIrEmitter, isFalse);
+      expect(info.hasIrReceiver, isTrue);
+      expect(info.carrierRanges, isEmpty);
     });
 
     test('meldet fehlenden IR-Blaster korrekt', () async {

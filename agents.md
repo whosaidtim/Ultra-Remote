@@ -51,7 +51,7 @@ Das Flutter-Projekt liegt im Repository-Root. Die fachliche Trennung erfolgt üb
 │       ├── AndroidManifest.xml   TRANSMIT_IR, Intent-Filter (.ultraremote), FileProvider
 │       ├── kotlin/de/whosaidtim/ultraremote/
 │       │   ├── MainActivity.kt       Registriert Channels, reicht Intents weiter
-│       │   ├── IrBlasterChannel.kt   Kapselung von ConsumerIrManager (Executor)
+│       │   ├── IrBlasterChannel.kt   ConsumerIrManager (Executor) + Empfänger-Erkennung
 │       │   └── FileIntentChannel.kt  Eingehende Dateien + Teilen über FileProvider
 │       └── res/xml/file_paths.xml    FileProvider-Pfad „shared/“ im Cache
 ├── assets/
@@ -115,7 +115,8 @@ Das Flutter-Projekt liegt im Repository-Root. Die fachliche Trennung erfolgt üb
 
 - **`lib/backend/`** enthält die gesamte Fachlogik. Modelle, IR-Logik, Parser und Engines sind reines Dart; Datenbank-, Katalog- und Platform-Channel-Zugriffe sind gekapselt. Backend-Code importiert **keine** Widgets.
 - **`lib/frontend/`** enthält UI, Theme, Routing und Riverpod-Provider. Screens sind `ConsumerWidget`/`ConsumerStatefulWidget`; Schreibaktionen laufen über Repositories aus `app_providers.dart` bzw. Dialog-Helfer in `dialogs/*_actions.dart`.
-- **Nativ (`android/`)**: Platform Channels `de.whosaidtim.ultraremote/ir` (Methoden: `hasIrEmitter`, `getCarrierFrequencies`, `transmit`) und `de.whosaidtim.ultraremote/files` (Methoden: `getPendingImport`, `shareFile`; Rückruf `onFileImport`).
+- **Nativ (`android/`)**: Platform Channels `de.whosaidtim.ultraremote/ir` (Methoden: `hasIrEmitter`, `hasIrReceiver`, `getCarrierFrequencies`, `transmit`) und `de.whosaidtim.ultraremote/files` (Methoden: `getPendingImport`, `shareFile`; Rückruf `onFileImport`).
+- **IR-Empfänger-Erkennung:** Android bietet keine offizielle API für IR-Empfänger. `IrBlasterChannel.detectIrReceiver()` prüft daher Hersteller-Features (`consumerir.receiver`, `ir.receiver`, `infrared.receiver` sowie Feature-Namen mit IR+receiver), `/dev/lirc*` und `/sys/class/rc`. Ergebnis landet als `IrHardwareInfo.hasIrReceiver` (Standard `false`).
 
 ### Datenfluss IR-Signal
 
@@ -169,6 +170,7 @@ JSON: `format: "ultraremote"`, `version: 1`, `app: "Ultra Remote"`, `exportedAt`
 - Haptik: `Haptics.tap()/press()/heavy()` (berücksichtigt die Einstellung `hapticsEnabled`).
 - Fehlermeldungen für Nutzer auf Deutsch und konkret; `IrValidationException`, `FlipperParseException`, `UltraRemoteFormatException`, `IrTransmissionException` tragen deutsche Meldungen.
 - Icons: Schlüssel → `IconData` in `frontend/utils/icon_catalog.dart` (Räume, Geräte, Tasten, Makros).
+- Einstellungen/„Über“-UI: keine Lizenzhinweise und keine technischen Begriffe wie `ConsumerIrManager` in der Oberfläche. Datenquellen als Zeilen „Quelle • Anzahl“ (Flipper-IRDB, android-ir-blaster, tvkill) unter „Über“; Hardware-Status schlicht „IR-Blaster vorhanden/nicht vorhanden“ und „IR-Empfänger vorhanden/nicht vorhanden“, Sendefrequenzen als Chips (`formatCarrierRange` in `backend/util/formatting.dart`). Die Karte „Daten & Backup“ enthält nur „Import, Export & Teilen“ (keine Gerätedatenbank mehr).
 - `AppDatabase.defaults()` nutzt `driftDatabase(name: 'ultra_remote')`.
 
 ## 7. Build-, Analyse- und Testbefehle
@@ -217,8 +219,8 @@ $env:JAVA_HOME = "C:\Users\whosaidtim\jdk21"
 - [x] Signal-Finder mit Pflicht-Testtasten und Übernahme als Fernbedienung
 - [x] Import/Export/Teilen (`.ultraremote`) und Flipper-`.ir`-Import (UI)
 - [x] TV-Killer-Modus (Universal/Marken, Intervall, Wiederholung, Fortschritt, Stopp)
-- [x] Einstellungen (Theme, Dynamic Colors, Akzentfarben, Haptik, IR-Hardware, Datenquellen)
-- [x] Tests: 101 Tests (Backend, Plattform, 8 Widget-Tests) grün; `flutter analyze` ohne Befunde
+- [x] Einstellungen: Darstellung (Theme, Dynamic Colors, Akzentfarben, Haptik), Daten & Backup (nur Import/Export/Teilen) und Über (Version 1.0.0, Datenquellen mit Anzahl je Zeile, IR-Hardware mit IR-Blaster/IR-Empfänger-Status und Sendefrequenz-Chips)
+- [x] Tests: 106 Tests (Backend, Plattform, Formatierung, 8 Widget-Tests) grün; `flutter analyze` ohne Befunde
 - [x] Debug-APK erfolgreich gebaut (`flutter build apk --debug`)
 
 ### Mögliche nächste Schritte

@@ -3,14 +3,18 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../backend/catalog/catalog_repository.dart';
+import '../../../backend/ir/ir_encoder_registry.dart';
 import '../../../backend/models/app_settings.dart';
 import '../../../backend/platform/ir_transmitter.dart';
+import '../../../backend/tv_killer/tv_kill_data.dart';
+import '../../../backend/util/formatting.dart';
 import '../../providers/app_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/haptics.dart';
 import '../../widgets/ir_hardware_banner.dart';
 
-/// Einstellungen: Darstellung, IR-Blaster, Daten und Über.
+/// Einstellungen: Darstellung, Daten & Backup und Über (Version,
+/// Datenquellen, IR-Hardware).
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -139,28 +143,6 @@ class SettingsScreen extends ConsumerWidget {
           ),
 
           // -------------------------------------------------------------
-          // IR-Blaster
-          // -------------------------------------------------------------
-          _SectionCard(
-            title: 'IR-Blaster',
-            children: <Widget>[
-              _HardwareStatus(hardwareAsync: hardwareAsync),
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Haptics.tap();
-                    ref.invalidate(hardwareInfoProvider);
-                  },
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Hardware erneut prüfen'),
-                ),
-              ),
-            ],
-          ),
-
-          // -------------------------------------------------------------
           // Daten & Backup
           // -------------------------------------------------------------
           _SectionCard(
@@ -177,17 +159,6 @@ class SettingsScreen extends ConsumerWidget {
                   context.push('/exchange');
                 },
               ),
-              const Divider(),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.storage_outlined),
-                title: const Text('Gerätedatenbank'),
-                subtitle: Text(
-                  catalog == null
-                      ? 'Katalog nicht verfügbar'
-                      : _catalogSummary(catalog),
-                ),
-              ),
             ],
           ),
 
@@ -201,17 +172,17 @@ class SettingsScreen extends ConsumerWidget {
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.settings_remote),
                 title: Text('Ultra Remote'),
-                subtitle: Text('Version 1.0.0 · Lizenz GPL-3.0'),
+                subtitle: Text('Version 1.0.0'),
               ),
               const Divider(),
-              const ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.menu_book_outlined),
-                title: Text('Datenquellen'),
-                subtitle: Text(
-                  'Flipper-IRDB (CC0-1.0) · Protokolle inspiriert von '
-                  'android-ir-blaster · TV-Killer-Daten aus tvkill (beide GPL-3.0)',
-                ),
+              _DataSourcesBlock(catalog: catalog),
+              const Divider(),
+              _HardwareOverview(
+                hardwareAsync: hardwareAsync,
+                onRefresh: () {
+                  Haptics.tap();
+                  ref.invalidate(hardwareInfoProvider);
+                },
               ),
             ],
           ),
@@ -219,17 +190,6 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
   }
-
-  static String _catalogSummary(CatalogRepository catalog) {
-    try {
-      final stats = catalog.getStats();
-      return '${stats.brandCount} Marken · ${stats.deviceCount} Geräte · '
-          '${stats.signalCount} Signale (Flipper-IRDB, CC0)';
-    } catch (_) {
-      return 'Katalog nicht verfügbar';
-    }
-  }
-
 }
 
 class _SectionCard extends StatelessWidget {
@@ -291,70 +251,274 @@ class _Label extends StatelessWidget {
   }
 }
 
-class _HardwareStatus extends StatelessWidget {
-  final AsyncValue<IrHardwareInfo> hardwareAsync;
+/// Kopfzeile eines Blocks innerhalb der „Über“-Karte (Icon + Titel).
+class _BlockHeader extends StatelessWidget {
+  final IconData icon;
+  final String title;
 
-  const _HardwareStatus({required this.hardwareAsync});
+  const _BlockHeader({required this.icon, required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      children: <Widget>[
+        SizedBox(
+          width: 24,
+          child: Icon(icon, size: 22, color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w600,
+              color: scheme.onSurface,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Zeigt die Datenquellen mit je einer Zeile (Name + Anzahl).
+class _DataSourcesBlock extends StatelessWidget {
+  final CatalogRepository? catalog;
+
+  const _DataSourcesBlock({required this.catalog});
+
+  List<(String, String)> _sources() {
+    final rows = <(String, String)>[];
+    if (catalog != null) {
+      try {
+        final stats = catalog!.getStats();
+        rows.add(('Flipper-IRDB', '${formatCount(stats.deviceCount)} Geräte'));
+      } catch (_) {
+        rows.add(('Flipper-IRDB', 'nicht verfügbar'));
+      }
+    } else {
+      rows.add(('Flipper-IRDB', 'nicht verfügbar'));
+    }
+    rows.add((
+      'android-ir-blaster',
+      '${IrEncoderRegistry.instance.encoders.length} Protokolle',
+    ));
+    rows.add(('tvkill', '${tvKillBrands.length} Marken'));
+    return rows;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final sources = _sources();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const _BlockHeader(
+            icon: Icons.menu_book_outlined,
+            title: 'Datenquellen',
+          ),
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.only(left: 38),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                for (var i = 0; i < sources.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(height: 6),
+                  Text.rich(
+                    TextSpan(
+                      children: <InlineSpan>[
+                        TextSpan(
+                          text: sources[i].$1,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        TextSpan(
+                          text: '  •  ',
+                          style: TextStyle(color: scheme.outline),
+                        ),
+                        TextSpan(
+                          text: sources[i].$2,
+                          style: TextStyle(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                    style: const TextStyle(fontSize: 13.5, height: 1.3),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Zeigt den Status von IR-Sender und IR-Empfänger sowie die Sendefrequenzen.
+class _HardwareOverview extends StatelessWidget {
+  final AsyncValue<IrHardwareInfo> hardwareAsync;
+  final VoidCallback onRefresh;
+
+  const _HardwareOverview({
+    required this.hardwareAsync,
+    required this.onRefresh,
+  });
+
+  static List<String> _carrierLabels(List<IrCarrierRange> ranges) {
+    final labels = <String>[];
+    for (final range in ranges) {
+      final label = formatCarrierRange(range.minHz, range.maxHz);
+      if (!labels.contains(label)) labels.add(label);
+    }
+    return labels;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const _BlockHeader(icon: Icons.sensors, title: 'IR-Hardware'),
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.only(left: 38),
+            child: hardwareAsync.when(
+              loading: () => Row(
+                children: <Widget>[
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Wird geprüft …',
+                    style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+              error: (error, stack) => Text(
+                'IR-Hardware konnte nicht geprüft werden.',
+                style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant),
+              ),
+              data: (info) {
+                final carrierLabels = _carrierLabels(info.carrierRanges);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    _StatusLine(label: 'IR-Blaster', present: info.hasIrEmitter),
+                    const SizedBox(height: 6),
+                    _StatusLine(label: 'IR-Empfänger', present: info.hasIrReceiver),
+                    if (info.hasIrEmitter) ...<Widget>[
+                      const SizedBox(height: 16),
+                      Text(
+                        'Sendefrequenzen',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      if (carrierLabels.isEmpty)
+                        Text(
+                          'Keine Angabe',
+                          style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+                        )
+                      else
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: <Widget>[
+                            for (final label in carrierLabels)
+                              _FrequencyChip(label: label),
+                          ],
+                        ),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 14),
+          Padding(
+            padding: const EdgeInsets.only(left: 38),
+            child: OutlinedButton.icon(
+              onPressed: onRefresh,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Hardware erneut prüfen'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusLine extends StatelessWidget {
+  final String label;
+  final bool present;
+
+  const _StatusLine({required this.label, required this.present});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      children: <Widget>[
+        Icon(
+          present ? Icons.check_circle : Icons.cancel_outlined,
+          size: 18,
+          color: present ? scheme.primary : scheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            '$label ${present ? 'vorhanden' : 'nicht vorhanden'}',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: present ? scheme.onSurface : scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FrequencyChip extends StatelessWidget {
+  final String label;
+
+  const _FrequencyChip({required this.label});
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(10),
       ),
-      child: hardwareAsync.when(
-        loading: () => const Row(
-          children: <Widget>[
-            SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-            SizedBox(width: 12),
-            Text('IR-Hardware wird geprüft …'),
-          ],
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: scheme.onSurface,
         ),
-        error: (error, stack) => const Row(
-          children: <Widget>[
-            Icon(Icons.error_outline),
-            SizedBox(width: 10),
-            Expanded(child: Text('IR-Hardware konnte nicht geprüft werden.')),
-          ],
-        ),
-        data: (info) {
-          final ranges = info.carrierRanges.isEmpty
-              ? ''
-              : ' · Frequenzen: ${info.carrierRanges.map((r) => '${(r.minHz / 1000).toStringAsFixed(0)}–${(r.maxHz / 1000).toStringAsFixed(0)} kHz').join(', ')}';
-          return Row(
-            children: <Widget>[
-              Icon(
-                info.hasIrEmitter ? Icons.sensors : Icons.sensors_off,
-                color: info.hasIrEmitter ? scheme.primary : scheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      info.hasIrEmitter
-                          ? 'IR-Blaster vorhanden'
-                          : 'Kein IR-Blaster gefunden',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      info.hasIrEmitter
-                          ? 'ConsumerIrManager ist bereit$ranges'
-                          : 'Auf diesem Gerät können keine IR-Signale gesendet werden.',
-                      style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
       ),
     );
   }
