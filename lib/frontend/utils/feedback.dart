@@ -17,7 +17,12 @@ void showAppSnackBar(
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Text(message),
+        // Fehler-Snackbars bekommen die passende Vordergrundfarbe
+        // zum Fehlerhintergrund (sonst dunkler Text auf Rot).
+        content: Text(
+          message,
+          style: error ? TextStyle(color: scheme.onErrorContainer) : null,
+        ),
         action: action,
         backgroundColor: error ? scheme.errorContainer : null,
         duration: Duration(seconds: error ? 5 : 3),
