@@ -120,41 +120,31 @@ class _FullExportDialogState extends State<_FullExportDialog> {
               value: _includeLayout,
               onChanged: (value) => setState(() => _includeLayout = value),
             ),
+            const SizedBox(height: 16),
+            _ExportActionsRow(
+              onCancel: () => Navigator.of(context).pop(),
+              onSave: () {
+                Haptics.press();
+                Navigator.of(context).pop(
+                  ExportDialogResult(
+                    action: ExportAction.save,
+                    includeLayout: _includeLayout,
+                  ),
+                );
+              },
+              onShare: () {
+                Haptics.press();
+                Navigator.of(context).pop(
+                  ExportDialogResult(
+                    action: ExportAction.share,
+                    includeLayout: _includeLayout,
+                  ),
+                );
+              },
+            ),
           ],
         ),
       ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Abbrechen'),
-        ),
-        OutlinedButton.icon(
-          onPressed: () {
-            Haptics.press();
-            Navigator.of(context).pop(
-              ExportDialogResult(
-                action: ExportAction.save,
-                includeLayout: _includeLayout,
-              ),
-            );
-          },
-          icon: const Icon(Icons.save_alt, size: 18),
-          label: const Text('Speichern'),
-        ),
-        FilledButton.icon(
-          onPressed: () {
-            Haptics.press();
-            Navigator.of(context).pop(
-              ExportDialogResult(
-                action: ExportAction.share,
-                includeLayout: _includeLayout,
-              ),
-            );
-          },
-          icon: const Icon(Icons.share_outlined, size: 18),
-          label: const Text('Teilen'),
-        ),
-      ],
     );
   }
 }
@@ -358,28 +348,86 @@ class _SelectionExportDialogState extends State<_SelectionExportDialog> {
                 value: _includeLayout,
                 onChanged: (value) => setState(() => _includeLayout = value),
               ),
+              const SizedBox(height: 16),
+              _ExportActionsRow(
+                onCancel: () => Navigator.of(context).pop(),
+                onSave: _selected.isEmpty
+                    ? null
+                    : () => _finish(ExportAction.save),
+                onShare: _selected.isEmpty
+                    ? null
+                    : () => _finish(ExportAction.share),
+                saveLabel: 'Speichern (${_selected.length})',
+                shareLabel: 'Teilen (${_selected.length})',
+              ),
             ],
           ],
         ),
       ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Abbrechen'),
-        ),
+    );
+  }
+}
+
+/// Aktionszeile der Export-Dialoge: „Abbrechen“ links, „Speichern“
+/// und „Teilen“ nebeneinander rechts. (Die normale `actions`-Zeile
+/// des AlertDialogs stapelt die drei Buttons bei schmaler
+/// Dialogbreite untereinander.) Passt die Reihe nicht in eine
+/// Zeile, bleibt das Paar Speichern/Teilen trotzdem zusammen und
+/// „Abbrechen“ rückt in eine eigene Zeile darüber.
+class _ExportActionsRow extends StatelessWidget {
+  final VoidCallback? onCancel;
+  final VoidCallback? onSave;
+  final VoidCallback? onShare;
+  final String saveLabel;
+  final String shareLabel;
+
+  const _ExportActionsRow({
+    required this.onCancel,
+    required this.onSave,
+    required this.onShare,
+    this.saveLabel = 'Speichern',
+    this.shareLabel = 'Teilen',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cancelButton = TextButton(
+      onPressed: onCancel,
+      child: const Text('Abbrechen'),
+    );
+    final pair = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
         OutlinedButton.icon(
-          onPressed: _selected.isEmpty ? null : () => _finish(ExportAction.save),
+          onPressed: onSave,
           icon: const Icon(Icons.save_alt, size: 18),
-          label: Text('Speichern (${_selected.length})'),
+          label: Text(saveLabel),
         ),
+        const SizedBox(width: 8),
         FilledButton.icon(
-          onPressed: _selected.isEmpty
-              ? null
-              : () => _finish(ExportAction.share),
+          onPressed: onShare,
           icon: const Icon(Icons.share_outlined, size: 18),
-          label: Text('Teilen (${_selected.length})'),
+          label: Text(shareLabel),
         ),
       ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Genug Platz für alle drei in einer Zeile?
+        if (constraints.maxWidth >= 380) {
+          return Row(
+            children: <Widget>[
+              cancelButton,
+              const Spacer(),
+              pair,
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[cancelButton, const SizedBox(height: 4), pair],
+        );
+      },
     );
   }
 }
