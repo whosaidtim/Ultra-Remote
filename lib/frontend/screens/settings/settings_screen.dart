@@ -175,14 +175,13 @@ class SettingsScreen extends ConsumerWidget {
                   context.push('/exchange');
                 },
               ),
-              const _CatalogUpdateTile(),
             ],
           ),
 
           // -------------------------------------------------------------
-          // Zusatzdatenbanken
+          // Datenbanken (Flipper-IRDB mit Update + Zusatzdatenbanken)
           // -------------------------------------------------------------
-          const _CatalogAddonsSection(),
+          const _DatabasesSection(),
 
           // -------------------------------------------------------------
           // Papierkorb
@@ -250,34 +249,41 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-/// Kachel „Gerätedatenbank aktualisieren“ in der Karte „Daten & Backup“.
-/// Ohne Katalog-Repository deaktiviert („Nicht verfügbar“); während des
-/// Laufs zeigt die Kachel statt des Chevrons einen kleinen Spinner.
-class _CatalogUpdateTile extends ConsumerStatefulWidget {
-  const _CatalogUpdateTile();
+/// Zeile der gebündelten Flipper-IRDB in der Karte „Datenbanken“:
+/// Titel „Flipper-IRDB“, Untertitel mit Stand-Datum und Gerätezahl,
+/// rechts der Aktualisieren-Button (während des Laufs Spinner).
+/// Ohne Katalog-Repository deaktiviert („Nicht verfügbar“).
+class _FlipperDatabaseTile extends ConsumerStatefulWidget {
+  const _FlipperDatabaseTile();
 
   @override
-  ConsumerState<_CatalogUpdateTile> createState() => _CatalogUpdateTileState();
+  ConsumerState<_FlipperDatabaseTile> createState() =>
+      _FlipperDatabaseTileState();
 }
 
-class _CatalogUpdateTileState extends ConsumerState<_CatalogUpdateTile> {
+class _FlipperDatabaseTileState extends ConsumerState<_FlipperDatabaseTile> {
   bool _busy = false;
 
-  /// Untertitel mit aktueller Version/Gerätezahl; ohne Repository oder bei
-  /// Lesefehlern „Nicht verfügbar“ (Eintrag dann deaktiviert).
+  /// Untertitel mit Stand-Datum und Gerätezahl (Fallback: Version,
+  /// wenn kein Baudatum lesbar ist); ohne Repository oder bei
+  /// Lesefehlern „Nicht verfügbar“ (Button dann deaktiviert).
   (String, bool) _subtitleAndAvailability(CatalogRepository? repository) {
     if (repository == null) return ('Nicht verfügbar', false);
     try {
       final stats = repository.getStats();
-      return (
-        'Version ${repository.catalogVersion} · '
-        '${formatCount(stats.deviceCount)} Geräte',
-        true,
-      );
+      final builtAt = DateTime.tryParse(stats.builtAt);
+      final stand = builtAt == null
+          ? 'Version ${repository.catalogVersion}'
+          : 'Stand vom ${_formatDate(builtAt)}';
+      return ('$stand · ${formatCount(stats.deviceCount)} Geräte', true);
     } catch (_) {
       return ('Nicht verfügbar', false);
     }
   }
+
+  String _formatDate(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}.'
+      '${date.month.toString().padLeft(2, '0')}.${date.year}';
 
   Future<void> _runUpdate() async {
     if (_busy) return;
@@ -350,35 +356,51 @@ class _CatalogUpdateTileState extends ConsumerState<_CatalogUpdateTile> {
       contentPadding: EdgeInsets.zero,
       minVerticalPadding: 4,
       minTileHeight: 52,
-      leading: const Icon(Icons.cloud_download_outlined),
-      title: const Text('Gerätedatenbank aktualisieren'),
-      subtitle: Text(subtitle),
+      leading: const Icon(Icons.storage_outlined),
+      title: const Text(
+        'Flipper-IRDB',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        subtitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
       trailing: _busy
           ? const SizedBox(
               width: 20,
               height: 20,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
-          : const Icon(Icons.chevron_right),
-      onTap: available && !_busy ? _runUpdate : null,
+          : FilledButton.tonal(
+              onPressed: available ? _runUpdate : null,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('Update'),
+            ),
     );
   }
 }
 
-/// Verwaltung optionaler Zusatzdatenbanken (`.ultradb`) in einer eigenen
-/// Karte nach „Daten & Backup“: Import einer Datei, je Datenbank eine
-/// kompakte Zeile mit Aktiv-Schalter und Löschen. Bereits hinzugefügte
-/// Fernbedienungen liegen in der eigenen App-Datenbank und bleiben beim
-/// Deaktivieren/Entfernen einer Zusatzdatenbank immer erhalten.
-class _CatalogAddonsSection extends ConsumerStatefulWidget {
-  const _CatalogAddonsSection();
+/// Karte „Datenbanken“: oben die gebündelten Flipper-IRDB mit
+/// Aktualisieren-Button und Stand, darunter (Trennlinie) die
+/// Verwaltung optionaler Zusatzdatenbanken (`.ultradb`): Import
+/// einer Datei, je Datenbank eine kompakte Zeile mit Aktiv-Schalter
+/// und Löschen. Bereits hinzugefügte Fernbedienungen liegen in der
+/// eigenen App-Datenbank und bleiben beim Deaktivieren/Entfernen
+/// einer Zusatzdatenbank immer erhalten.
+class _DatabasesSection extends ConsumerStatefulWidget {
+  const _DatabasesSection();
 
   @override
-  ConsumerState<_CatalogAddonsSection> createState() =>
-      _CatalogAddonsSectionState();
+  ConsumerState<_DatabasesSection> createState() => _DatabasesSectionState();
 }
 
-class _CatalogAddonsSectionState extends ConsumerState<_CatalogAddonsSection> {
+class _DatabasesSectionState extends ConsumerState<_DatabasesSection> {
   bool _importing = false;
 
   /// ID der Zusatzdatenbank, an der gerade gearbeitet wird (Toggle/Löschen).
@@ -541,8 +563,25 @@ class _CatalogAddonsSectionState extends ConsumerState<_CatalogAddonsSection> {
     final addonsAsync = ref.watch(catalogAddonsProvider);
     final addons = addonsAsync.value;
     return _SectionCard(
-      title: 'Zusatzdatenbanken',
+      title: 'Datenbanken',
       children: <Widget>[
+        const _FlipperDatabaseTile(),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: Divider(height: 1),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            'Zusatzdatenbanken',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: scheme.primary,
+              letterSpacing: 0.2,
+            ),
+          ),
+        ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           minVerticalPadding: 4,
@@ -578,11 +617,15 @@ class _CatalogAddonsSectionState extends ConsumerState<_CatalogAddonsSection> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
                 const SizedBox(width: 10),
-                Text(
-                  'Zusatzdatenbanken werden geladen …',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: scheme.onSurfaceVariant,
+                Flexible(
+                  child: Text(
+                    'Zusatzdatenbanken werden geladen …',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],

@@ -371,7 +371,9 @@ void main() {
       );
       expect(find.text('Über'), findsOneWidget);
       expect(find.text('Version 1.0.0'), findsOneWidget);
-      expect(find.textContaining('Flipper-IRDB'), findsOneWidget);
+      // Taucht zweimal auf: als Titel der Datenbank-Kachel und als
+      // Datenquellen-Zeile im „Über“-Bereich.
+      expect(find.textContaining('Flipper-IRDB'), findsWidgets);
       // Update-Kachel (Version · Gerätezahl) und Datenquellen-Zeile
       // zeigen beide die Gerätezahl.
       expect(find.textContaining('2.043 Geräte'), findsWidgets);
