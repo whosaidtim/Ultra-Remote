@@ -15,13 +15,21 @@ const int kMinKeyGridColumns = 2;
 
 /// Größte Spaltenzahl des Tastenrasters.
 ///
-/// Die Feinheit der Platzierung kommt ausschließlich über diese
-/// Spaltenzahl: Das Datenmodell speichert ganzzahlige
-/// `gridRow`/`gridColumn`/`colSpan`/`rowSpan` in Rasterzellen –
-/// Halbschritte innerhalb einer Zelle wären ein Umbau des
-/// Datenmodells und werden bewusst nicht eingeführt. Wer feiner
-/// platzieren will, erhöht die Spaltenzahl (bis 12); gezogen und
-/// per Pinch skaliert wird immer auf ganze Zellen eingerastet.
+/// Die effektive Feinheit der Platzierung kommt über zwei Wege, ohne
+/// das Datenmodell zu ändern: (1) die gespeicherte Spaltenzahl selbst
+/// (2–12) – mehr Spalten bedeuten kleinere, feinere Zellen; (2) eine
+/// rein visuelle Halbzell-Vorschau beim Ziehen (siehe
+/// `_updateHalfCellPreview` im Editor-State): Das Drop-Rechteck
+/// rastet in halben Zellen ein und zeigt so feiner an, wohin die Taste
+/// springt. Gespeichert werden weiterhin ausschließlich ganzzahlige
+/// `gridRow`/`gridColumn`/`colSpan`/`rowSpan` – die nächstgelegene
+/// ganze Zelle. Ein internes Unterraster im Datenmodell (z. B. Faktor
+/// 3 auf die Spaltenzahl) würde eine Migration bestehender Layouts
+/// erfordern und wird bewusst nicht eingeführt. Das feine
+/// Hintergrundraster (Minor-Linien alle Viertelzelle, Major-Linien je
+/// Zelle, siehe `_EditorGridPainter`) dient der Orientierung beim
+/// Ziehen; gezogen und per Pinch skaliert wird immer auf ganze Zellen
+/// eingerastet.
 const int kMaxKeyGridColumns = 12;
 
 /// Begrenzt eine Spaltenzahl auf den erlaubten Bereich (2–12).
@@ -349,6 +357,154 @@ Map<String, KeyGridPlacement> resolveKeyLayout({
   };
 }
 
+/// Eine Vorlage-Taste der D-Pad-Anordnung (Diamant + OK).
+///
+/// Reiner Datenträger ohne Backend-Bezug: Die relativen
+/// Rasterkoordinaten ([row]/[column]/[colSpan]/[rowSpan]) beschreiben
+/// die Lage innerhalb der Vorlage; der Editor-Screen verankert die
+/// Vorlage unterhalb des bestehenden Layouts und legt die Tasten dann
+/// per `addKey` + `updateKeyLayout` an. [placeholderCommand] ist ein
+/// hexadezimaler NEC-Platzhalter-Befehl (Adresse 00), den der Nutzer
+/// über „Signal bearbeiten“ durch das echte Signal ersetzt.
+class KeyPresetTemplate {
+  final String label;
+  final String iconKey;
+  final String buttonShape;
+  final String placeholderCommand;
+  final int row;
+  final int column;
+  final int colSpan;
+  final int rowSpan;
+
+  const KeyPresetTemplate({
+    required this.label,
+    required this.iconKey,
+    required this.buttonShape,
+    required this.placeholderCommand,
+    required this.row,
+    required this.column,
+    this.colSpan = 1,
+    this.rowSpan = 1,
+  });
+}
+
+/// D-Pad-Vorlage (Diamant + OK) für ein Raster mit [gridColumns]
+/// Spalten, als relative Platzierungen. Gibt `null` zurück, wenn das
+/// Raster die Vorlage nicht aufnehmen kann (nur 3 oder 4 Spalten) –
+/// der Aufrufer deaktiviert die Aktion dann mit Hinweis.
+///
+/// Anordnung bei 4 Spalten (Bounding-Boxen überlappungsfrei):
+/// ```
+/// .  Hoch(2×1)  .
+/// Links(1×2) OK-Raute(2×2) Rechts(1×2)
+/// .  Runter(2×1) .
+/// ```
+/// genauer: Hoch Zeile 0, Spalten 1–2; Links Zeilen 1–2, Spalte 0;
+/// OK Zeile 1–2/Spalten 1–2 (Raute `diamond`), Rechts Zeile 1–2/
+/// Spalte 3, Runter Zeile 3/Spalten 1–2. Richtungs-Tasten sind
+/// Dreiecke (`triangle`, Spitze oben; die Richtung zeigt das
+/// Pfeil-Symbol), OK ist eine Raute. Bei 3 Spalten die kompakte
+/// Plus-Form (alle 1×1, OK als 1×1-Raute in der Mitte).
+List<KeyPresetTemplate>? dpadPresetForColumns(int gridColumns) {
+  return switch (clampKeyGridColumns(gridColumns)) {
+    4 => const <KeyPresetTemplate>[
+      KeyPresetTemplate(
+        label: 'Hoch',
+        iconKey: 'up',
+        buttonShape: 'triangle',
+        placeholderCommand: '01',
+        row: 0,
+        column: 1,
+        colSpan: 2,
+      ),
+      KeyPresetTemplate(
+        label: 'Links',
+        iconKey: 'left',
+        buttonShape: 'triangle',
+        placeholderCommand: '03',
+        row: 1,
+        column: 0,
+        rowSpan: 2,
+      ),
+      KeyPresetTemplate(
+        label: 'OK',
+        iconKey: 'ok',
+        buttonShape: 'diamond',
+        placeholderCommand: '05',
+        row: 1,
+        column: 1,
+        colSpan: 2,
+        rowSpan: 2,
+      ),
+      KeyPresetTemplate(
+        label: 'Rechts',
+        iconKey: 'right',
+        buttonShape: 'triangle',
+        placeholderCommand: '04',
+        row: 1,
+        column: 3,
+        rowSpan: 2,
+      ),
+      KeyPresetTemplate(
+        label: 'Runter',
+        iconKey: 'down',
+        buttonShape: 'triangle',
+        placeholderCommand: '02',
+        row: 3,
+        column: 1,
+        colSpan: 2,
+      ),
+    ],
+    3 => const <KeyPresetTemplate>[
+      KeyPresetTemplate(
+        label: 'Hoch',
+        iconKey: 'up',
+        buttonShape: 'triangle',
+        placeholderCommand: '01',
+        row: 0,
+        column: 1,
+      ),
+      KeyPresetTemplate(
+        label: 'Links',
+        iconKey: 'left',
+        buttonShape: 'triangle',
+        placeholderCommand: '03',
+        row: 1,
+        column: 0,
+      ),
+      KeyPresetTemplate(
+        label: 'OK',
+        iconKey: 'ok',
+        buttonShape: 'diamond',
+        placeholderCommand: '05',
+        row: 1,
+        column: 1,
+      ),
+      KeyPresetTemplate(
+        label: 'Rechts',
+        iconKey: 'right',
+        buttonShape: 'triangle',
+        placeholderCommand: '04',
+        row: 1,
+        column: 2,
+      ),
+      KeyPresetTemplate(
+        label: 'Runter',
+        iconKey: 'down',
+        buttonShape: 'triangle',
+        placeholderCommand: '02',
+        row: 2,
+        column: 1,
+      ),
+    ],
+    _ => null,
+  };
+}
+
+/// Ob die D-Pad-Vorlage im aktuellen Raster angeboten werden kann.
+bool supportsDpadPreset(int gridColumns) =>
+    dpadPresetForColumns(gridColumns) != null;
+
 /// Laufzeit-Vorschau eines Erscheinungsbilds (Text/Symbol/Farbe/Form)
 /// für eine Taste, z. B. während der Eingabe im Bearbeitungs-Panel.
 /// Sobald der gespeicherte Wert der Vorschau entspricht, wird sie
@@ -379,7 +535,9 @@ class KeyAppearanceOverride {
 /// - Langdruck-Ziehen verschiebt eine Taste auf eine Zielzelle; andere
 ///   Tasten weichen nach der Home-Screen-Regel aus ([resolveKeyLayout]).
 ///   Während des Ziehens zeigt eine Geister-Vorschau die exakte
-///   Zielposition aller verdrängten Tasten.
+///   Zielposition aller verdrängten Tasten. Das Drop-Rechteck rastet
+///   dabei in halben Zellen ein (nur Anzeige, `_dropPreviewHalf`);
+///   gespeichert wird die nächstgelegene ganze Zelle.
 /// - Die gewählte Taste zeigt große Resize-Griffe rechts/unten und in
 ///   der rechten unteren Ecke (live während des Ziehens der Griffe) und
 ///   lässt sich zusätzlich per Zwei-Finger-Pinch in der Geste skalieren
@@ -421,6 +579,22 @@ class RemoteLayoutEditor extends StatefulWidget {
 
 class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
   static const double _spacing = 10;
+
+  /// Schlüssel des Canvas (`SizedBox` um den Stack), um die globale
+  /// Pointer-Position beim Ziehen in Canvas-Koordinaten umzurechnen
+  /// (siehe [_updateHalfCellPreview]).
+  final GlobalKey _canvasKey = GlobalKey();
+
+  /// Halbzellig eingerastete Vorschau-Zelle (gebrochene Koordinaten:
+  /// z. B. `dx = 1.5`) für das Drop-Rechteck während eines Drags.
+  /// Rein visuell – gespeichert wird immer die nächstgelegene ganze
+  /// Zelle ([_dropCell] aus den Zellen-`DragTarget`s).
+  Offset? _dropPreviewHalf;
+
+  /// Beim ersten Drag-Update festgehaltene Griffposition relativ zur
+  /// linken oberen Ecke der gezogenen Taste (in Canvas-Koordinaten),
+  /// damit aus der Pointer-Position die Ankerkante der Taste folgt.
+  Offset? _dragGrabOffset;
 
   /// Optimistische Platzierungen, bis die gespeicherten Tasten nachziehen.
   Map<String, KeyGridPlacement> _overrides = <String, KeyGridPlacement>{};
@@ -480,6 +654,8 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
       _draggingId = null;
       _dropCell = null;
       _dragSpan = null;
+      _dropPreviewHalf = null;
+      _dragGrabOffset = null;
     }
     if (_resizingId != null &&
         !widget.keys.any((key) => key.id == _resizingId)) {
@@ -494,16 +670,56 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
     setState(() => _dropCell = cell);
   }
 
+  /// Halbzell-Snap nur für die Vorschau: Rechnet die globale
+  /// Pointer-Position in eine Canvas-Position um, zieht die beim
+  /// Drag-Start festgehaltene Griffposition ab (die Taste bleibt an
+  /// derselben Stelle gepackt) und rastet die Ankerkante auf halbe
+  /// Zellen ein. Das Ergebnis landet in [_dropPreviewHalf] und
+  /// verschiebt nur das Drop-Rechteck – Commit und Verdrängung
+  /// arbeiten weiter mit der ganzen Zelle aus den `DragTarget`s
+  /// ([_dropCell]), die beim Loslassen als nächstgelegene Zelle
+  /// gespeichert wird. Das feine Hintergrundraster (Viertelzellen)
+  /// hilft dabei, die halben Schritte optisch zu treffen.
+  void _updateHalfCellPreview(Offset globalPointerPosition) {
+    final span = _dragSpan;
+    if (_draggingId == null || span == null) return;
+    if (_cellWidth <= 0 || _cellHeight <= 0) return;
+    final renderObject = _canvasKey.currentContext?.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.attached) return;
+    final local = renderObject.globalToLocal(globalPointerPosition);
+    final pitchX = _cellWidth + _spacing;
+    final pitchY = _cellHeight + _spacing;
+    // Erster Aufruf nach Drag-Start: Griffposition relativ zur
+    // linken oberen Ecke der Taste festhalten (die Taste selbst
+    // steht am Drag noch auf ihrer Ausgangszelle).
+    final grabOffset = _dragGrabOffset ??= Offset(
+      local.dx - span.column * pitchX,
+      local.dy - span.row * pitchY,
+    );
+    final anchor = local - grabOffset;
+    final halfColumn = ((anchor.dx / pitchX) * 2).round() / 2;
+    final halfRow = ((anchor.dy / pitchY) * 2).round() / 2;
+    final preview = Offset(
+      halfColumn.clamp(0.0, (_columns - span.colSpan).toDouble()),
+      math.max(0.0, halfRow),
+    );
+    if (preview == _dropPreviewHalf) return;
+    setState(() => _dropPreviewHalf = preview);
+  }
+
   /// Beendet einen Drop: Zielzelle auflösen, Verdrängung anwenden und die
   /// geänderten Platzierungen als lokale Vorschau + per Callback melden.
   void _commitDrop(String draggedId, Offset targetCell) {
     final placements = _effectivePlacements();
     final span = placements[draggedId];
     if (span == null) return;
+    // Ganzzahlig auf die nächstgelegene Zelle gespeichert: Die
+    // Halbzell-Vorschau (`_dropPreviewHalf`) ist reine Anzeige; ein
+    // gebrochener Zielwert würde hier ohnehin gerundet.
     final target = clampKeyGridPlacement(
       KeyGridPlacement(
-        row: targetCell.dy.toInt(),
-        column: targetCell.dx.toInt(),
+        row: targetCell.dy.round(),
+        column: targetCell.dx.round(),
         colSpan: span.colSpan,
         rowSpan: span.rowSpan,
       ),
@@ -522,6 +738,8 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
       _draggingId = null;
       _dropCell = null;
       _dragSpan = null;
+      _dropPreviewHalf = null;
+      _dragGrabOffset = null;
     });
     widget.onSelected(draggedId);
     if (changes.isNotEmpty) {
@@ -703,8 +921,8 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
           if (draggingId != null && dropCell != null && dragSpan != null) {
             final target = clampKeyGridPlacement(
               KeyGridPlacement(
-                row: dropCell.dy.toInt(),
-                column: dropCell.dx.toInt(),
+                row: dropCell.dy.round(),
+                column: dropCell.dx.round(),
                 colSpan: dragSpan.colSpan,
                 rowSpan: dragSpan.rowSpan,
               ),
@@ -727,11 +945,60 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
               if (key.id == widget.selectedKeyId) key,
           ];
 
+          // Position der Drop-Vorschau in (ggf. gebrochenen) Zellen:
+          // die halbzelig eingerastete Vorschau, falls vorhanden,
+          // sonst die ganze Zielzelle aus den DragTargets. Nur die
+          // Anzeige nutzt die Halbschritte – gespeichert wird die
+          // ganze Zelle (siehe `_commitDrop`).
+          Offset? previewCell;
+          if (_draggingId != null && _dropCell != null && _dragSpan != null) {
+            final half = _dropPreviewHalf;
+            if (half != null) {
+              previewCell = half;
+            } else {
+              previewCell = Offset(
+                _dropCell!.dx
+                    .round()
+                    .clamp(0, columns - _dragSpan!.colSpan)
+                    .toDouble(),
+                _dropCell!.dy.round().toDouble(),
+              );
+            }
+          }
+
           return SizedBox(
+            key: _canvasKey,
             height: height,
             child: Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
+                // Feines zweistufiges Hintergrundraster (nur Editor,
+                // nicht die Remote-Ansicht): Minor-Linien alle
+                // Viertelzelle, Major-Linien je ganze Zelle, Farben
+                // ausschließlich aus dem ColorScheme (modernes
+                // Material You statt Blueprint-Blau). Rein zeichnerisch
+                // (IgnorePointer) – Drag-/Drop-Erkennung unverändert.
+                // Die Linien folgen exakt den Zellrändern inkl.
+                // Abstand und skalieren daher mit der Spaltenzahl.
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _EditorGridPainter(
+                          columns: columns,
+                          rows: displayRows,
+                          cellWidth: cellWidth,
+                          cellHeight: cellHeight,
+                          spacing: _spacing,
+                          minorColor: scheme.onSurfaceVariant.withValues(
+                            alpha: 0.14,
+                          ),
+                          majorColor: scheme.primary.withValues(alpha: 0.24),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
                 // Leere Zellen inkl. Drop-Ziele unter den Tasten.
                 for (var row = 0; row < displayRows; row++)
                   for (var column = 0; column < columns; column++)
@@ -749,17 +1016,12 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                       ),
                     ),
                 // Drop-Vorschau (Rechteck der gezogenen Taste an der Zielzelle).
-                if (_draggingId != null &&
-                    _dropCell != null &&
+                if (previewCell != null &&
+                    _draggingId != null &&
                     _dragSpan != null)
                   Positioned(
-                    left: leftFor(
-                      _dropCell!.dx.toInt().clamp(
-                        0,
-                        columns - _dragSpan!.colSpan,
-                      ),
-                    ),
-                    top: topFor(_dropCell!.dy.toInt()),
+                    left: previewCell.dx * (cellWidth + _spacing),
+                    top: previewCell.dy * (cellHeight + _spacing),
                     width: widthFor(_dragSpan!.colSpan),
                     height: heightFor(_dragSpan!.rowSpan),
                     child: IgnorePointer(
@@ -921,15 +1183,26 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                 placement.row.toDouble(),
               );
               _dragSpan = placement;
+              _dropPreviewHalf = Offset(
+                placement.column.toDouble(),
+                placement.row.toDouble(),
+              );
+              _dragGrabOffset = null;
             });
             widget.onSelected(key.id);
           },
+          // Halbzell-Vorschau folgt dem Finger feiner als die
+          // Zellen-DragTargets (siehe `_updateHalfCellPreview`).
+          onDragUpdate: (details) =>
+              _updateHalfCellPreview(details.globalPosition),
           onDraggableCanceled: (velocity, offset) {
             if (_draggingId == key.id) {
               setState(() {
                 _draggingId = null;
                 _dropCell = null;
                 _dragSpan = null;
+                _dropPreviewHalf = null;
+                _dragGrabOffset = null;
               });
             }
           },
@@ -939,6 +1212,8 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                 _draggingId = null;
                 _dropCell = null;
                 _dragSpan = null;
+                _dropPreviewHalf = null;
+                _dragGrabOffset = null;
               });
             }
           },
@@ -1138,4 +1413,97 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
       ],
     );
   }
+}
+
+/// Zeichnet das feine zweistufige Hintergrundraster des Editors
+/// (nur Canvas, nicht die Remote-Ansicht).
+///
+/// Minor-Linien: alle Viertelzellen (4 Unterteilungen je Zelle) in
+/// dezenter `onSurfaceVariant`-Färbung mit niedriger Alpha.
+/// Major-Linien: je ganze Zelle (an den Zellrändern) etwas stärker
+/// in der Primary-Farbe des ColorSchemes – modernes Material You
+/// statt hartcodiertem «Blueprint»-Blau. Die Linien folgen den
+/// tatsächlichen Zellpositionen inklusive Abstand (`spacing`), daher
+/// skaliert das Raster bei jedem Spaltenwechsel exakt mit Zellgröße
+/// und -lage mit. Gezeichnet wird hinter den (semi-transparenten)
+/// Zellen, sodass die feine Unterteilung auch durch die Tastenfelder
+/// dezent hindurchscheint und beim Ziehen die Orientierung stützt.
+/// Die Hit-Tests bleiben unberührt (das Widget sitzt unter einem
+/// `IgnorePointer`).
+class _EditorGridPainter extends CustomPainter {
+  final int columns;
+  final int rows;
+  final double cellWidth;
+  final double cellHeight;
+  final double spacing;
+  final Color minorColor;
+  final Color majorColor;
+
+  const _EditorGridPainter({
+    required this.columns,
+    required this.rows,
+    required this.cellWidth,
+    required this.cellHeight,
+    required this.spacing,
+    required this.minorColor,
+    required this.majorColor,
+  });
+
+  /// Unterteilungen je Zelle für die Minor-Linien (alle 1/4 Zelle).
+  static const int _subdivisions = 4;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty || cellWidth <= 0 || cellHeight <= 0) return;
+    final minorPaint = Paint()
+      ..color = minorColor
+      ..strokeWidth = 1
+      ..style = PaintingStyle.stroke;
+    final majorPaint = Paint()
+      ..color = majorColor
+      ..strokeWidth = 1.2
+      ..style = PaintingStyle.stroke;
+
+    // Vertikale Linien: je Spalte Viertel-Schritte innerhalb der
+    // Zelle, die Zellkante als Major-Linie. Dazu die rechte Kante
+    // der letzten Spalte, damit das Raster geschlossen wirkt.
+    for (var column = 0; column < columns; column++) {
+      final left = column * (cellWidth + spacing);
+      for (var step = 0; step < _subdivisions; step++) {
+        final x = left + step * cellWidth / _subdivisions;
+        canvas.drawLine(
+          Offset(x, 0),
+          Offset(x, size.height),
+          step == 0 ? majorPaint : minorPaint,
+        );
+      }
+    }
+    final rightEdge = columns * cellWidth + (columns - 1) * spacing;
+    canvas.drawLine(Offset(rightEdge, 0), Offset(rightEdge, size.height), majorPaint);
+
+    // Horizontale Linien analog (Zeilen × Viertel-Schritte).
+    for (var row = 0; row < rows; row++) {
+      final top = row * (cellHeight + spacing);
+      for (var step = 0; step < _subdivisions; step++) {
+        final y = top + step * cellHeight / _subdivisions;
+        canvas.drawLine(
+          Offset(0, y),
+          Offset(size.width, y),
+          step == 0 ? majorPaint : minorPaint,
+        );
+      }
+    }
+    final bottomEdge = rows * cellHeight + (rows - 1) * spacing;
+    canvas.drawLine(Offset(0, bottomEdge), Offset(size.width, bottomEdge), majorPaint);
+  }
+
+  @override
+  bool shouldRepaint(_EditorGridPainter oldDelegate) =>
+      oldDelegate.columns != columns ||
+      oldDelegate.rows != rows ||
+      oldDelegate.cellWidth != cellWidth ||
+      oldDelegate.cellHeight != cellHeight ||
+      oldDelegate.spacing != spacing ||
+      oldDelegate.minorColor != minorColor ||
+      oldDelegate.majorColor != majorColor;
 }

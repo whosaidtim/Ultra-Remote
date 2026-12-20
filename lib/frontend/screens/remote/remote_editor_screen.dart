@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../backend/ir/ir_code_describer.dart';
+import '../../../backend/models/ir_code.dart';
 import '../../../backend/models/ir_key.dart';
 import '../../../backend/models/remote_device.dart';
 import '../../dialogs/common_dialogs.dart';
@@ -47,8 +48,10 @@ const List<Color> _kButtonColorPresets = <Color>[
 /// `updateKeyLayout`/`setRemoteGridColumns`/`updateKey`); das sagt
 /// auch die Unterzeile im AppBar-Titel dem Nutzer.
 ///
-/// Aufbau: kompakte Werkzeugzeile (Spaltenzahl als Slider 2–12,
-/// „Taste hinzufügen“) oben, das große Raster-Canvas in einem
+/// Aufbau: schlanke M3-Werkzeugleiste oben (Raster/Spalten per
+/// aufklappbarem Slider 2–12, Form- und Farb-Button für die gewählte
+/// Taste, D-Pad-Vorlage, „Taste hinzufügen“, Fertig-Häkchen), das
+/// große Raster-Canvas mit feinem zweistufigem Hilfsraster in einem
 /// eigenen Scrollbereich in der Mitte (scrollbar nur, wenn das
 /// Raster höher als der Bildschirm ist; Ziehen auf Tasten löst
 /// über den Long-Press-Drag aus und scrollt nicht versehentlich)
@@ -73,6 +76,10 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
 
   /// Vorschau-Wert während des Slider-Ziehens (noch nicht gespeichert).
   int? _gridColumnsPreview;
+
+  /// Ob der Spalten-Slider in der Werkzeugleiste ausgeklappt ist
+  /// (Standard: eingeklappt, damit die Leiste schlank bleibt).
+  bool _columnsExpanded = false;
 
   /// Anzeige- wirksame Spaltenzahl (Vorschau, solange gezogen wird).
   int get _effectiveGridColumns =>
@@ -507,6 +514,89 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     }
   }
 
+  /// Fügt die D-Pad-Vorlage (Diamant + OK) als fünf neue Tasten ein.
+  ///
+  /// Die Vorlage (`dpadPresetForColumns` in
+  /// `remote_layout_editor.dart`) liefert relative Rasterpositionen
+  /// für 3 oder 4 Spalten; verankert wird sie unterhalb des höchsten
+  /// belegten Rasterendes, sodass sie weder bestehende Tasten
+  /// berührt noch verschiebt oder löscht (sie fügt ausschließlich
+  /// hinzu). Jede Vorlage-Taste bekommt einen gültigen
+  /// NEC-Platzhalter-Code (Adresse 00, Kommando je Richtung) ohne
+  /// eigene Farbe – das echte Signal weist der Nutzer danach über
+  /// „Signal bearbeiten“ zu. Gespeichert wird per `addKey` mit
+  /// Layout/Form und anschließendem `updateKeyLayout` (Autosave), die
+  /// OK-Taste wird danach gewählt.
+  Future<void> _addDpadPreset(List<IrKey> keys) async {
+    final columns = _effectiveGridColumns;
+    final preset = dpadPresetForColumns(columns);
+    if (preset == null) {
+      showAppSnackBar(
+        context,
+        'Die D-Pad-Vorlage gibt es nur bei 3 oder 4 Spalten. '
+        'Bitte die Spaltenzahl über das Raster-Symbol anpassen.',
+        error: true,
+      );
+      return;
+    }
+    Haptics.press();
+    final placements = normalizeKeyPlacements(keys, columns);
+    var anchorRow = 0;
+    for (final placement in placements.values) {
+      anchorRow = math.max(anchorRow, placement.endRow);
+    }
+    final repository = ref.read(remoteRepositoryProvider);
+    try {
+      IrKey? okKey;
+      for (final entry in preset) {
+        final added = await repository.addKey(
+          remoteId: widget.remoteId,
+          label: entry.label,
+          iconKey: entry.iconKey,
+          code: IrCode.protocol(
+            protocolId: 'nec',
+            params: <String, dynamic>{
+              'address': '00',
+              'command': entry.placeholderCommand,
+            },
+          ),
+          gridRow: anchorRow + entry.row,
+          gridColumn: entry.column,
+          colSpan: entry.colSpan,
+          rowSpan: entry.rowSpan,
+          buttonShape: entry.buttonShape,
+        );
+        // Layout zusätzlich explizit festschreiben (Autosave): So ist
+        // die Vorlage auch dann exakt verankert, falls `addKey` eine
+        // Taste zwischenzeitlich an die nächste freie Zeile legt.
+        await repository.updateKeyLayout(
+          added.id,
+          gridRow: anchorRow + entry.row,
+          gridColumn: entry.column,
+          colSpan: entry.colSpan,
+          rowSpan: entry.rowSpan,
+        );
+        if (entry.label == 'OK') okKey = added;
+      }
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        'D-Pad-Vorlage hinzugefügt. Bitte weise jeder Taste über '
+        '„Signal bearbeiten“ ein echtes Signal zu.',
+      );
+      final ok = okKey;
+      if (ok != null) {
+        setState(() {
+          _selectedKeyId = ok.id;
+          _panelKeyId = null;
+          _buttonLabelController.text = ok.label;
+        });
+      }
+    } on ArgumentError catch (error) {
+      if (mounted) showAppSnackBar(context, '${error.message}', error: true);
+    }
+  }
+
   Future<void> _deleteKey(IrKey key) async {
     final confirmed = await showConfirmDialog(
       context,
@@ -613,7 +703,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
       ),
       body: Column(
         children: <Widget>[
-          _buildToolbar(context, scheme, effectiveColumns, keys),
+          _buildToolbar(context, scheme, effectiveColumns, keys, selectedKey),
           Expanded(
             child: SingleChildScrollView(
               // Seitlich 20 dp, damit die herausragenden Resize-Griffe
@@ -669,7 +759,18 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   }
 
   // ---------------------------------------------------------------------
-  // Werkzeugzeile über dem Raster (Spaltenzahl, „Taste hinzufügen“)
+  // Werkzeugleiste über dem Raster (schlank, Material 3)
+  //
+  // Reihenfolge: Raster/Spalten (klappt den Spalten-Slider auf),
+  // Form (Menü für die gewählte Taste, sonst deaktiviert), Farbe
+  // (RGB-Picker für die gewählte Taste, sonst deaktiviert),
+  // D-Pad-Vorlage (nur bei 3/4 Spalten aktiv), Plus („Taste
+  // hinzufügen“), Häkchen („Fertig“ – schließt die Seite; alles ist
+  // Autosave, eine Rückmeldung braucht es nicht). Alle Aktionen sind
+  // flache M3-`IconButton.filledTonal` mit Tooltip auf
+  // `surfaceContainerLow`-Leiste (Elevation 0, Farben aus dem Scheme).
+  // Die vollständigen Einstellungen (Text, Symbol, Preset-Farben,
+  // Signal, Löschen/Duplizieren) bleiben im Auswahl-Panel darunter.
   // ---------------------------------------------------------------------
 
   Widget _buildToolbar(
@@ -677,56 +778,193 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     ColorScheme scheme,
     int effectiveColumns,
     List<IrKey> keys,
+    IrKey? selectedKey,
   ) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+    final dpadSupported = supportsDpadPreset(effectiveColumns);
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+      ),
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(Icons.grid_view, size: 18, color: scheme.onSurfaceVariant),
-              const SizedBox(width: 8),
-              Text(
-                'Spalten: $effectiveColumns',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurfaceVariant,
+              IconButton.filledTonal(
+                tooltip: _columnsExpanded
+                    ? 'Spalten-Slider schließen ($effectiveColumns Spalten)'
+                    : 'Raster und Spalten ($effectiveColumns Spalten)',
+                onPressed: () {
+                  Haptics.tap();
+                  setState(() => _columnsExpanded = !_columnsExpanded);
+                },
+                icon: Icon(
+                  _columnsExpanded ? Icons.grid_view : Icons.grid_view_outlined,
+                  size: 20,
                 ),
               ),
+              _buildToolbarShapeButton(context, scheme, selectedKey),
+              IconButton.filledTonal(
+                tooltip: selectedKey == null
+                    ? 'Farbe – erst eine Taste auswählen'
+                    : 'Farbe der gewählten Taste',
+                onPressed: selectedKey == null
+                    ? null
+                    : () => _openCustomColorPicker(selectedKey),
+                icon: const Icon(Icons.palette_outlined, size: 20),
+              ),
+              IconButton.filledTonal(
+                tooltip: dpadSupported
+                    ? 'D-Pad-Vorlage (Diamant) hinzufügen'
+                    : 'D-Pad-Vorlage – nur bei 3 oder 4 Spalten verfügbar',
+                onPressed: dpadSupported ? () => _addDpadPreset(keys) : null,
+                icon: const Icon(Icons.control_camera, size: 20),
+              ),
               const Spacer(),
-              TextButton.icon(
+              IconButton.filledTonal(
+                tooltip: 'Taste hinzufügen',
                 onPressed: () {
                   Haptics.tap();
                   _openSignalEditor();
                 },
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Taste hinzufügen'),
+                icon: const Icon(Icons.add, size: 20),
+              ),
+              const SizedBox(width: 4),
+              IconButton.filledTonal(
+                // Alles wird laufend gespeichert (Autosave) – „Fertig“
+                // schließt daher ohne Rückfrage.
+                tooltip: 'Fertig – Änderungen werden automatisch gespeichert',
+                onPressed: () {
+                  _flushLabelDraft();
+                  context.pop();
+                },
+                icon: const Icon(Icons.check, size: 20),
               ),
             ],
           ),
-          Slider(
-            value: effectiveColumns.toDouble(),
-            min: kMinKeyGridColumns.toDouble(),
-            max: kMaxKeyGridColumns.toDouble(),
-            divisions: kMaxKeyGridColumns - kMinKeyGridColumns,
-            label: '$effectiveColumns Spalten',
-            onChanged: (value) => _previewGridColumns(value.round()),
-            onChangeEnd: (value) =>
-                unawaited(_commitGridColumns(value.round(), keys)),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeInOut,
+            alignment: Alignment.topCenter,
+            child: _columnsExpanded
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Icon(
+                              Icons.grid_view,
+                              size: 18,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Spalten: $effectiveColumns',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Slider(
+                          value: effectiveColumns.toDouble(),
+                          min: kMinKeyGridColumns.toDouble(),
+                          max: kMaxKeyGridColumns.toDouble(),
+                          divisions: kMaxKeyGridColumns - kMinKeyGridColumns,
+                          label: '$effectiveColumns Spalten',
+                          onChanged: (value) =>
+                              _previewGridColumns(value.round()),
+                          onChangeEnd: (value) => unawaited(
+                            _commitGridColumns(value.round(), keys),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : const SizedBox.shrink(),
           ),
-          Text(
-            'Lang drücken und ziehen: Taste verschieben · zwei Finger '
-            'auf einer gewählten Taste auseinanderziehen: Größe ändern. '
-            'Mehr Spalten = feineres Raster.',
-            style: TextStyle(
-              fontSize: 12.5,
-              color: scheme.onSurfaceVariant,
-              height: 1.35,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+            child: Text(
+              'Lang drücken und ziehen: Taste verschieben · zwei Finger '
+              'auf einer gewählten Taste auseinanderziehen: Größe ändern. '
+              'Mehr Spalten = feineres Raster.',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: scheme.onSurfaceVariant,
+                height: 1.35,
+              ),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  /// Form-Button der Werkzeugleiste: öffnet die Formauswahl (M3-
+  /// `MenuAnchor`) für die gewählte Taste. Ohne Auswahl deaktiviert.
+  /// Die Auswahl wird wie im Panel sofort per `updateKey` gespeichert.
+  Widget _buildToolbarShapeButton(
+    BuildContext context,
+    ColorScheme scheme,
+    IrKey? selectedKey,
+  ) {
+    if (selectedKey == null) {
+      return const IconButton.filledTonal(
+        tooltip: 'Form – erst eine Taste auswählen',
+        onPressed: null,
+        icon: Icon(Icons.diamond_outlined, size: 20),
+      );
+    }
+    final currentShapeId = _shapeOf(selectedKey);
+    return MenuAnchor(
+      builder: (context, controller, child) {
+        return IconButton.filledTonal(
+          tooltip: 'Form der gewählten Taste',
+          onPressed: () {
+            Haptics.tap();
+            if (controller.isOpen) {
+              controller.close();
+            } else {
+              controller.open();
+            }
+          },
+          icon: const Icon(Icons.diamond_outlined, size: 20),
+        );
+      },
+      menuChildren: <Widget>[
+        for (final shape in IrButtonShape.values)
+          MenuItemButton(
+            leadingIcon: Icon(_iconForShape(shape), size: 20),
+            onPressed: () {
+              final latest = _keyById(_lastKeys, selectedKey.id) ?? selectedKey;
+              unawaited(
+                _saveAppearance(
+                  latest,
+                  label: _draftLabelOf(latest),
+                  iconKey: _iconOf(latest),
+                  colorValue: _colorOf(latest),
+                  buttonShape: shape.id,
+                ),
+              );
+            },
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text('Form: ${shape.label}'),
+                if (shape.id == currentShapeId) ...<Widget>[
+                  const SizedBox(width: 16),
+                  const Icon(Icons.check, size: 18),
+                ],
+              ],
+            ),
+          ),
+      ],
     );
   }
 
