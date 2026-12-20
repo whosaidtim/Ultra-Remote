@@ -275,7 +275,9 @@ class _FlipperDatabaseTileState extends ConsumerState<_FlipperDatabaseTile> {
       final stand = builtAt == null
           ? 'Version ${repository.catalogVersion}'
           : 'Stand vom ${_formatDate(builtAt)}';
-      return ('$stand · ${formatCount(stats.deviceCount)} Geräte', true);
+      // Gerätezahl in eigener Zeile, damit der Update-Button
+      // daneben nichts abschneidet.
+      return ('$stand\n${formatCount(stats.deviceCount)} Geräte', true);
     } catch (_) {
       return ('Nicht verfügbar', false);
     }
@@ -362,11 +364,7 @@ class _FlipperDatabaseTileState extends ConsumerState<_FlipperDatabaseTile> {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      subtitle: Text(
-        subtitle,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
+      subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
       trailing: _busy
           ? const SizedBox(
               width: 20,
