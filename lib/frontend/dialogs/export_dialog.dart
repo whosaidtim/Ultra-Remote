@@ -395,39 +395,48 @@ class _ExportActionsRow extends StatelessWidget {
       onPressed: onCancel,
       child: const Text('Abbrechen'),
     );
-    final pair = Row(
-      mainAxisSize: MainAxisSize.min,
+    final saveButton = OutlinedButton.icon(
+      onPressed: onSave,
+      icon: const Icon(Icons.save_alt, size: 18),
+      label: Text(saveLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+    final shareButton = FilledButton.icon(
+      onPressed: onShare,
+      icon: const Icon(Icons.share_outlined, size: 18),
+      label: Text(shareLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+    // KEIN LayoutBuilder: Der AlertDialog fragt die intrinsischen
+    // Maße seines Inhalts ab (IntrinsicWidth) – ein LayoutBuilder
+    // darin wirft bei jeder Layout-Runde eine Ausnahme und lässt
+    // den Dialog einfrieren. Die Breite kommt daher aus dem
+    // MediaQuery (Inhalt = min(440, Screen − 80) − 48 Padding).
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    if (screenWidth >= 508) {
+      return Row(
+        children: <Widget>[
+          cancelButton,
+          const Spacer(),
+          saveButton,
+          const SizedBox(width: 8),
+          shareButton,
+        ],
+      );
+    }
+    // Schmaler Dialog: Paar als flexible Hälften (Labels ellipsiert),
+    // damit Speichern/Teilen bei jeder Breite nebeneinander passen.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        OutlinedButton.icon(
-          onPressed: onSave,
-          icon: const Icon(Icons.save_alt, size: 18),
-          label: Text(saveLabel),
-        ),
-        const SizedBox(width: 8),
-        FilledButton.icon(
-          onPressed: onShare,
-          icon: const Icon(Icons.share_outlined, size: 18),
-          label: Text(shareLabel),
+        Align(alignment: Alignment.centerRight, child: cancelButton),
+        const SizedBox(height: 4),
+        Row(
+          children: <Widget>[
+            Expanded(child: saveButton),
+            const SizedBox(width: 8),
+            Expanded(child: shareButton),
+          ],
         ),
       ],
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // Genug Platz für alle drei in einer Zeile?
-        if (constraints.maxWidth >= 380) {
-          return Row(
-            children: <Widget>[
-              cancelButton,
-              const Spacer(),
-              pair,
-            ],
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[cancelButton, const SizedBox(height: 4), pair],
-        );
-      },
     );
   }
 }
