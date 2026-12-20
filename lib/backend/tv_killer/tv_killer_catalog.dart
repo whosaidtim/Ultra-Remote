@@ -27,13 +27,31 @@ class TvKillerCode {
   final TvKillerCodeSource source;
   final IrCode code;
 
+  /// Geräte-Modellname aus der Gerätedatenbank (z. B. `Samsung AR13TYHZC
+  /// WKN`) oder `null` bei den kuratierten tvkill-Mustern, die keinem
+  /// konkreten Modell zugeordnet sind.
+  final String? deviceName;
+
   const TvKillerCode({
     required this.brandId,
     required this.brandName,
     required this.label,
     required this.source,
     required this.code,
+    this.deviceName,
   });
+
+  /// Statuszeile für die Lauf-Anzeige, z. B. `Samsung AR13TYHZC WKN ·
+  /// Quelle: Datenbank`. Ohne Modellname nur `Quelle: TV-Kill`.
+  ///
+  /// Die Formatierung liegt bewusst hier im Backend, damit die Anzeige
+  /// keine eigenen Präfixe („Power“, „Datenbank: …“) mehr zusammenbaut.
+  String get statusLine {
+    final device = deviceName?.trim();
+    final sourceText = 'Quelle: ${source.label}';
+    if (device == null || device.isEmpty) return sourceText;
+    return '$device · $sourceText';
+  }
 }
 
 /// Alle Power-Codes einer Marke.
@@ -108,6 +126,8 @@ class TvKillerCatalog {
                 : 'Power-Muster ${i + 1}',
             source: TvKillerCodeSource.tvkill,
             code: code,
+            // Kuratierte Muster haben kein konkretes Modell.
+            deviceName: null,
           ),
         );
       }
@@ -120,9 +140,14 @@ class TvKillerCatalog {
             TvKillerCode(
               brandId: brandId,
               brandName: curated.name,
-              label: 'Power (Datenbank: ${entry.deviceName})',
+              // Entscheidung: `label` ist bei Katalog-Codes der reine
+              // Modellname (kein „Power (Datenbank: …)“ mehr); der
+              // Modellname steht zusätzlich in `deviceName`, aus dem
+              // die Anzeige ihre Statuszeile (`statusLine`) bildet.
+              label: entry.deviceName,
               source: TvKillerCodeSource.catalog,
               code: entry.code,
+              deviceName: entry.deviceName,
             ),
           );
         }
@@ -152,9 +177,11 @@ class TvKillerCatalog {
             TvKillerCode(
               brandId: brandId,
               brandName: brandName,
-              label: 'Power (Datenbank: ${entry.deviceName})',
+              // Wie oben: label und deviceName sind der reine Modellname.
+              label: entry.deviceName,
               source: TvKillerCodeSource.catalog,
               code: entry.code,
+              deviceName: entry.deviceName,
             ),
       ];
       if (codes.isEmpty) continue;

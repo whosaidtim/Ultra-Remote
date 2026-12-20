@@ -316,8 +316,12 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
       await tester.pump(const Duration(milliseconds: 80));
-      expect(find.textContaining('TV-Killer gestoppt'), findsOneWidget);
-      expect(find.text('Erneut starten'), findsOneWidget);
+      // Nach dem Stopp morpht die Leiste zurück (keine Ergebnis-Karte mehr).
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('TV-Killer starten'), findsOneWidget);
+      expect(find.text('TV-Killer läuft'), findsNothing);
+      expect(find.textContaining('gestoppt'), findsNothing);
+      expect(find.text('Erneut starten'), findsNothing);
       expect(find.text('Universal'), findsOneWidget);
     }, hasIrEmitter: true);
   });

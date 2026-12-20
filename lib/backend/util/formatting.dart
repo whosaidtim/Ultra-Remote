@@ -1,8 +1,9 @@
 /// Formatiert eine Dauer in Millisekunden auf Deutsch (z. B. `1,5 s`, `450 ms`).
 String formatDurationMs(int milliseconds) {
   if (milliseconds < 1000) return '$milliseconds ms';
+  // Ganze Sekunden ohne ",0" anzeigen (z. B. `2 s` statt `2,0 s`).
+  if (milliseconds % 1000 == 0) return '${milliseconds ~/ 1000} s';
   final seconds = milliseconds / 1000;
-  if (seconds == seconds.roundToDouble()) return '${seconds.round()} s';
   final text = seconds.toStringAsFixed(1).replaceAll('.', ',');
   return '$text s';
 }

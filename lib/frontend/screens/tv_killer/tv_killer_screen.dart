@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../backend/tv_killer/tv_killer_catalog.dart';
+import '../../../backend/util/formatting.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/tv_killer_providers.dart';
 import '../../utils/haptics.dart';
@@ -119,10 +121,12 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
     final popularBrands = _cachedPopularBrands;
     final otherBrands = _cachedOtherBrands;
 
+    // Slider-Maximum ist 2 s: gespeicherte Werte darüber werden hier auf
+    // 2000 ms geklemmt (der Slider akzeptiert keine Werte über seinem Max).
     final intervalMs =
         (_intervalDraft ?? settings.tvKillerIntervalMs.toDouble()).clamp(
           200.0,
-          5000.0,
+          2000.0,
         );
 
     return Scaffold(
@@ -142,15 +146,6 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                   sliver: SliverToBoxAdapter(
                     child: Column(
                       children: <Widget>[
-                        if (state.finished && state.lastMessage != null)
-                          _ResultCard(
-                            message: state.lastMessage!,
-                            error: state.lastWasError,
-                            onRestart: codes.isEmpty
-                                ? null
-                                : () => _start(codes),
-                          ),
-
                         // -------------------------------------------------------
                         // Modus
                         // -------------------------------------------------------
@@ -326,7 +321,6 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
           ),
           _ControlBar(
             running: state.running,
-            finished: state.finished,
             state: state,
             intervalMs: intervalMs,
             repeat: settings.tvKillerRepeat,
@@ -339,7 +333,7 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                 : (value) {
                     final rounded = ((value / 100).round() * 100).clamp(
                       200,
-                      5000,
+                      2000,
                     );
                     setState(() => _intervalDraft = null);
                     settingsController.apply(
@@ -547,7 +541,7 @@ class _RunningContent extends StatelessWidget {
         Text(
           progress == null
               ? ''
-              : '${progress.code.label} · Quelle: ${progress.code.source.label}',
+              : progress.code.statusLine,
           style: TextStyle(
             fontSize: 13,
             color: foreground.withValues(alpha: 0.85),
@@ -622,71 +616,6 @@ class _RunningContent extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _ResultCard extends StatelessWidget {
-  final String message;
-  final bool error;
-  final VoidCallback? onRestart;
-
-  const _ResultCard({
-    required this.message,
-    required this.error,
-    this.onRestart,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final background = error
-        ? scheme.errorContainer
-        : scheme.secondaryContainer;
-    final foreground = error
-        ? scheme.onErrorContainer
-        : scheme.onSecondaryContainer;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Icon(
-                error ? Icons.error_outline : Icons.check_circle_outline,
-                color: foreground,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  message,
-                  style: TextStyle(
-                    color: foreground,
-                    fontWeight: FontWeight.w600,
-                    height: 1.35,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (onRestart != null)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                style: TextButton.styleFrom(foregroundColor: foreground),
-                onPressed: onRestart,
-                icon: const Icon(Icons.replay, size: 18),
-                label: const Text('Erneut starten'),
-              ),
-            ),
-        ],
-      ),
     );
   }
 }
@@ -798,11 +727,15 @@ class _BrandList extends StatelessWidget {
   }
 }
 
-/// Material-3-Trackform: vollständig abgerundete 4-dp-Pill, kleiner Abstand
-/// zwischen aktivem Track-Ende und Thumb, Stop-Indikatoren als Punkte.
+/// Material-3-Trackform: durchgehende Pill (16 dp hoch, an beiden Enden
+/// voll abgerundet) mit Lücke zum Thumb und je einem Stop-Punkt an den
+/// Track-Enden – keine Punktreihe über die Teilungen.
 /// Aktiv = primary (aus dem Theme), inaktiv = surfaceContainerHighest.
 class _M3SliderTrackShape extends SliderTrackShape {
   const _M3SliderTrackShape();
+
+  @override
+  bool get isRounded => true;
 
   @override
   Rect getPreferredRect({
@@ -812,7 +745,7 @@ class _M3SliderTrackShape extends SliderTrackShape {
     bool isEnabled = false,
     bool isDiscrete = false,
   }) {
-    final trackHeight = sliderTheme.trackHeight ?? 4;
+    final trackHeight = sliderTheme.trackHeight ?? 16;
     return Rect.fromCenter(
       center: Offset(
         offset.dx + parentBox.size.width / 2,
@@ -836,6 +769,7 @@ class _M3SliderTrackShape extends SliderTrackShape {
     bool isEnabled = false,
     bool isDiscrete = false,
   }) {
+    if ((sliderTheme.trackHeight ?? 16) <= 0) return;
     final canvas = context.canvas;
     final trackRect = getPreferredRect(
       parentBox: parentBox,
@@ -845,99 +779,261 @@ class _M3SliderTrackShape extends SliderTrackShape {
       isDiscrete: isDiscrete,
     );
     final radius = Radius.circular(trackRect.height / 2);
-    // Abstand zwischen aktivem Track-Ende und Thumb (Material 3).
-    const gap = 2.0;
-    final thumbRadius =
-        (sliderTheme.thumbShape as RoundSliderThumbShape).enabledThumbRadius;
-    final activeEnd = textDirection == TextDirection.ltr
-        ? thumbCenter.dx - thumbRadius - gap
-        : thumbCenter.dx + thumbRadius + gap;
-    final inactiveStart = activeEnd;
+    // Lücke zwischen den Tracksegmenten und dem Balken-Thumb: Material 3
+    // misst die Lücke ab der Thumb-Mitte (`trackGap`, Standard 6 dp).
+    final gap = sliderTheme.trackGap ?? 6.0;
+    final isLtr = textDirection == TextDirection.ltr;
+    final activePaint = Paint()
+      ..color =
+          ColorTween(
+            begin: sliderTheme.disabledActiveTrackColor,
+            end: sliderTheme.activeTrackColor,
+          ).evaluate(enableAnimation) ??
+          sliderTheme.activeTrackColor ??
+          Colors.blue;
+    final inactivePaint = Paint()
+      ..color =
+          ColorTween(
+            begin: sliderTheme.disabledInactiveTrackColor,
+            end: sliderTheme.inactiveTrackColor,
+          ).evaluate(enableAnimation) ??
+          sliderTheme.inactiveTrackColor ??
+          Colors.grey;
 
-    final activeRect = textDirection == TextDirection.ltr
-        ? Rect.fromLTWH(
-            trackRect.left,
-            trackRect.top,
-            (activeEnd - trackRect.left).clamp(0, trackRect.width),
-            trackRect.height,
-          )
-        : Rect.fromLTWH(
-            activeEnd,
-            trackRect.top,
-            (trackRect.right - activeEnd).clamp(0, trackRect.width),
-            trackRect.height,
-          );
-    final inactiveRect = textDirection == TextDirection.ltr
-        ? Rect.fromLTWH(
-            inactiveStart + (thumbRadius + gap) * 2 - 0,
-            trackRect.top,
-            trackRect.width,
-            trackRect.height,
-          )
-        : Rect.fromLTWH(0, trackRect.top, 0, trackRect.height);
-    // Inaktiver Teil: vom rechten Thumb-Rand bis zum Track-Ende.
-    final inactive = textDirection == TextDirection.ltr
-        ? Rect.fromLTWH(
-            thumbCenter.dx + thumbRadius + gap,
-            trackRect.top,
-            trackRect.right - (thumbCenter.dx + thumbRadius + gap),
-            trackRect.height,
-          )
-        : Rect.fromLTWH(
-            trackRect.left,
-            trackRect.top,
-            (thumbCenter.dx - thumbRadius - gap) - trackRect.left,
-            trackRect.height,
-          );
-    // Grundfläche (inaktiv) zuerst, dann aktiver Teil darüber.
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(trackRect, radius),
-      Paint()..color = sliderTheme.inactiveTrackColor ?? Colors.grey,
+    // Segmente links und rechts vom Thumb, durch die Lücke getrennt.
+    final leftSegment = Rect.fromLTRB(
+      trackRect.left,
+      trackRect.top,
+      (thumbCenter.dx - gap).clamp(trackRect.left, trackRect.right),
+      trackRect.bottom,
     );
-    if (activeRect.width > 0) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(activeRect, radius),
-        Paint()..color = sliderTheme.activeTrackColor ?? Colors.blue,
+    final rightSegment = Rect.fromLTRB(
+      (thumbCenter.dx + gap).clamp(trackRect.left, trackRect.right),
+      trackRect.top,
+      trackRect.right,
+      trackRect.bottom,
+    );
+    final activeSegment = isLtr ? leftSegment : rightSegment;
+    final inactiveSegment = isLtr ? rightSegment : leftSegment;
+    // Gesamt-Pill als Clip: außen voll abgerundete Enden, innen an der
+    // Lücke nahezu gerade Segmentenden (kleiner Innenradius wie in M3).
+    const innerRadius = Radius.circular(2);
+    RRect segmentRRect(Rect segment, {required bool outerLeft}) {
+      return RRect.fromLTRBAndCorners(
+        segment.left,
+        segment.top,
+        segment.right,
+        segment.bottom,
+        topLeft: outerLeft ? radius : innerRadius,
+        bottomLeft: outerLeft ? radius : innerRadius,
+        topRight: outerLeft ? innerRadius : radius,
+        bottomRight: outerLeft ? innerRadius : radius,
       );
     }
-    // Stop-Indikatoren: kleine Punkte an den Teilungspositionen.
-    final divisions = _divisionsOf(sliderTheme);
-    if (divisions > 0) {
-      final activePaint = Paint()
-        ..color = sliderTheme.activeTickMarkColor ?? Colors.white;
-      final inactivePaint = Paint()
-        ..color = sliderTheme.inactiveTickMarkColor ?? Colors.grey;
-      for (var i = 0; i <= divisions; i++) {
-        final fraction = i / divisions;
-        final x = textDirection == TextDirection.ltr
-            ? trackRect.left + trackRect.width * fraction
-            : trackRect.right - trackRect.width * fraction;
-        final isActive = textDirection == TextDirection.ltr
-            ? x < thumbCenter.dx
-            : x > thumbCenter.dx;
-        canvas.drawCircle(
-          Offset(x, trackRect.center.dy),
-          1.5,
-          isActive ? activePaint : inactivePaint,
-        );
-      }
+
+    canvas.save();
+    canvas.clipRRect(RRect.fromRectAndRadius(trackRect, radius));
+    if (inactiveSegment.width > 0) {
+      canvas.drawRRect(
+        segmentRRect(inactiveSegment, outerLeft: !isLtr),
+        inactivePaint,
+      );
     }
-    // Verweis auf Hilfsgröße, damit der Compiler die Pill-Geometrie prüft.
-    assert(inactiveRect.width >= 0 && inactive.width >= 0);
+    if (activeSegment.width > 0) {
+      canvas.drawRRect(
+        segmentRRect(activeSegment, outerLeft: isLtr),
+        activePaint,
+      );
+    }
+    canvas.restore();
+
+    // Stop-Indikatoren: je ein kleiner Punkt nur an den Track-Enden in der
+    // Kontrastfarbe des jeweiligen Segments – keine Punktreihe über die
+    // Teilungen. Der Punkt verschwindet, wenn der Thumb darübersteht.
+    const stopRadius = 2.0;
+    final startDot = Offset(
+      isLtr
+          ? trackRect.left + trackRect.height / 2
+          : trackRect.right - trackRect.height / 2,
+      trackRect.center.dy,
+    );
+    final endDot = Offset(
+      isLtr
+          ? trackRect.right - trackRect.height / 2
+          : trackRect.left + trackRect.height / 2,
+      trackRect.center.dy,
+    );
+    final activeTickPaint = Paint()
+      ..color =
+          ColorTween(
+            begin: sliderTheme.disabledActiveTickMarkColor,
+            end: sliderTheme.activeTickMarkColor,
+          ).evaluate(enableAnimation) ??
+          sliderTheme.activeTickMarkColor ??
+          Colors.white;
+    final inactiveTickPaint = Paint()
+      ..color =
+          ColorTween(
+            begin: sliderTheme.disabledInactiveTickMarkColor,
+            end: sliderTheme.inactiveTickMarkColor,
+          ).evaluate(enableAnimation) ??
+          sliderTheme.inactiveTickMarkColor ??
+          Colors.grey;
+    if (isLtr ? thumbCenter.dx > startDot.dx : thumbCenter.dx < startDot.dx) {
+      canvas.drawCircle(
+        startDot,
+        stopRadius,
+        isLtr ? activeTickPaint : inactiveTickPaint,
+      );
+    }
+    if (isLtr ? thumbCenter.dx < endDot.dx : thumbCenter.dx > endDot.dx) {
+      canvas.drawCircle(
+        endDot,
+        stopRadius,
+        isLtr ? inactiveTickPaint : activeTickPaint,
+      );
+    }
+  }
+}
+
+/// Material-3-Thumb: schmaler vertikaler Balken (4 × 44 dp, voll abgerundete
+/// Pille) deutlich höher als der Track, in der Theme-Thumbfarbe (primary).
+class _M3SliderThumbShape extends SliderComponentShape {
+  const _M3SliderThumbShape();
+
+  static const Size _thumbSize = Size(4, 44);
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => _thumbSize;
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {
+    final color =
+        ColorTween(
+          begin: sliderTheme.disabledThumbColor,
+          end: sliderTheme.thumbColor,
+        ).evaluate(enableAnimation) ??
+        sliderTheme.thumbColor ??
+        Colors.blue;
+    final rect = Rect.fromCenter(
+      center: center,
+      width: _thumbSize.width,
+      height: _thumbSize.height,
+    );
+    context.canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, Radius.circular(_thumbSize.width / 2)),
+      Paint()..color = color,
+    );
+  }
+}
+
+/// Runde Wert-Bubble (ca. 40 dp hoch, bei längeren Labels als Stadium)
+/// direkt über dem Balken-Thumb, mit dem Label-Text (z. B. `1,5 s`).
+/// Sie wächst beim Ziehen um ihre Unterkante über dem Thumb.
+class _M3SliderValueIndicatorShape extends SliderComponentShape {
+  const _M3SliderValueIndicatorShape();
+
+  static const double _bubbleHeight = 40;
+  // Abstand der Bubble-Unterkante zur Thumb-Mitte: Balken-Oberkante
+  // (44/2) plus kleiner Abstand, damit die Bubble über dem Balken schwebt.
+  static const double _bottomOffset = 28;
+
+  @override
+  Size getPreferredSize(
+    bool isEnabled,
+    bool isDiscrete, {
+    TextPainter? labelPainter,
+    double? textScaleFactor,
+  }) {
+    final scale = textScaleFactor ?? 1;
+    final height = _bubbleHeight * scale;
+    if (labelPainter == null) return Size(height, height);
+    return Size(math.max(height, labelPainter.width + 16 * scale), height);
   }
 
-  // Teilungen werden vom Slider gesetzt; ohne Zugriffspunkt über das Theme
-  // hier fest auf den Intervall-Schritten (48expect). Der Slider übergibt die
-  // Anzahl über die Tick-Marks des Themes nicht direkt – daher Konstantwert
-  // passend zum Slider in der Steuerleiste.
-  int _divisionsOf(SliderThemeData sliderTheme) => 48;
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {
+    final scale = activationAnimation.value;
+    if (scale == 0) return;
+    final canvas = context.canvas;
+    final height = _bubbleHeight * textScaleFactor;
+    final unscaledWidth = math.max(
+      height,
+      labelPainter.width + 16 * textScaleFactor,
+    );
+    // Bubble an den Bildschirmrändern nach innen schieben, damit sie bei
+    // den äußersten Slider-Werten nicht abgeschnitten wird.
+    var shift = 0.0;
+    if (!sizeWithOverflow.isEmpty) {
+      final scaledWidth = unscaledWidth * scale;
+      final globalCenter = parentBox.localToGlobal(center);
+      const edgePadding = 8.0;
+      final overflowLeft = math.max(
+        0.0,
+        scaledWidth / 2 - globalCenter.dx + edgePadding,
+      );
+      final overflowRight = math.max(
+        0.0,
+        scaledWidth / 2 -
+            (sizeWithOverflow.width - globalCenter.dx - edgePadding),
+      );
+      shift = overflowLeft - overflowRight;
+    }
+    final color =
+        sliderTheme.valueIndicatorColor ??
+        sliderTheme.thumbColor ??
+        Colors.blue;
+    canvas.save();
+    canvas.translate(center.dx + shift, center.dy - _bottomOffset);
+    canvas.scale(scale, scale);
+    final rect = Rect.fromLTWH(
+      -unscaledWidth / 2,
+      -height,
+      unscaledWidth,
+      height,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, Radius.circular(height / 2)),
+      Paint()..color = color,
+    );
+    labelPainter.paint(
+      canvas,
+      Offset(-labelPainter.width / 2, -height / 2 - labelPainter.height / 2),
+    );
+    canvas.restore();
+  }
 }
 
 /// Persistente Steuerleiste unten: morpht zwischen Intervall/Start und dem
 /// laufenden Status (gleicher Container, animierte Farbe und CrossFade).
 class _ControlBar extends StatelessWidget {
   final bool running;
-  final bool finished;
   final TvKillerState state;
   final double intervalMs;
   final bool repeat;
@@ -950,7 +1046,6 @@ class _ControlBar extends StatelessWidget {
 
   const _ControlBar({
     required this.running,
-    required this.finished,
     required this.state,
     required this.intervalMs,
     required this.repeat,
@@ -962,25 +1057,94 @@ class _ControlBar extends StatelessWidget {
     required this.onStop,
   });
 
-  void _showIntervalInfo(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-        child: Text(
-          'Pause zwischen zwei Power-Signalen. Kurze Intervalle senden '
-          'schneller, längere geben dem Fernseher Zeit zum Reagieren.',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-      ),
+  // Kleines Inline-Popup direkt am Info-Symbol statt eines BottomSheets:
+  // Die Karte sitzt oberhalb des Symbols, wächst per Fade+Scale aus ihm
+  // heraus und schließt beim Tippen außerhalb (Barrier).
+  void _showIntervalInfo(BuildContext anchorContext) {
+    final box = anchorContext.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final anchorRect = box.localToGlobal(Offset.zero) & box.size;
+    final screenSize = MediaQuery.sizeOf(anchorContext);
+    final scheme = Theme.of(anchorContext).colorScheme;
+    final cardWidth = screenSize.width - 24 < 280
+        ? screenSize.width - 24
+        : 280.0;
+    var left = anchorRect.right - cardWidth;
+    if (left < 12) left = 12;
+    final maxLeft = screenSize.width - 12 - cardWidth;
+    if (left > maxLeft) left = maxLeft;
+    final bottom = screenSize.height - anchorRect.top + 8;
+
+    showGeneralDialog<void>(
+      context: anchorContext,
+      barrierDismissible: true,
+      barrierLabel: 'Hinweis schließen',
+      barrierColor: Colors.black.withValues(alpha: 0.08),
+      transitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        return Stack(
+          children: <Widget>[
+            Positioned(
+              left: left,
+              bottom: bottom,
+              width: cardWidth,
+              child: Material(
+                elevation: 6,
+                color: scheme.primaryContainer,
+                shadowColor: Colors.black.withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        'Pause zwischen 2 Power-Signalen',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onPrimaryContainer,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Kurze Intervalle senden schneller, längere geben '
+                        'dem Fernseher Zeit zum Reagieren.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.35,
+                          color: scheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+      transitionBuilder:
+          (context, animation, secondaryAnimation, child) =>
+              FadeTransition(
+                opacity: animation,
+                child: ScaleTransition(
+                  alignment: Alignment.bottomRight,
+                  scale: Tween<double>(
+                    begin: 0.92,
+                    end: 1,
+                  ).animate(animation),
+                  child: child,
+                ),
+              ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final intervalText =
-        '${(intervalMs / 1000).toStringAsFixed(1).replaceAll('.', ',')} s';
+    final intervalText = formatDurationMs(intervalMs.toInt());
     final idle = Column(
       key: const ValueKey<String>('tvk-control-idle'),
       mainAxisSize: MainAxisSize.min,
@@ -992,11 +1156,13 @@ class _ControlBar extends StatelessWidget {
               'Intervall',
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
-            IconButton(
-              tooltip: 'Hinweis zum Intervall',
-              icon: const Icon(Icons.info_outline, size: 19),
-              visualDensity: VisualDensity.compact,
-              onPressed: () => _showIntervalInfo(context),
+            Builder(
+              builder: (buttonContext) => IconButton(
+                tooltip: 'Hinweis zum Intervall',
+                icon: const Icon(Icons.info_outline, size: 19),
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _showIntervalInfo(buttonContext),
+              ),
             ),
             const Spacer(),
             Text(
@@ -1008,34 +1174,44 @@ class _ControlBar extends StatelessWidget {
             ),
           ],
         ),
-        // Material-3-Slider: 4dp-Pill-Track, 20-dp-Thumb, Stop-Punkte und
-        // Wert-Anzeige beim Ziehen (siehe _M3SliderTrackShape unten).
+        // Material-3-Slider: 16-dp-Pill-Track mit Lücke und Endpunkten,
+        // schmaler Balken-Thumb und runde Wert-Bubble beim Ziehen
+        // (siehe _M3SliderTrackShape/_M3SliderThumbShape unten).
+        // Maximum 2000 ms (2 s), 18 Teilungen à 100 ms.
         SliderTheme(
           data: SliderTheme.of(context).copyWith(
-            trackHeight: 4,
-            thumbShape: const RoundSliderThumbShape(
-              enabledThumbRadius: 10,
-              elevation: 0,
-            ),
+            trackHeight: 16,
+            trackGap: 6,
+            thumbShape: const _M3SliderThumbShape(),
             trackShape: const _M3SliderTrackShape(),
+            tickMarkShape: SliderTickMarkShape.noTickMark,
             activeTrackColor: scheme.primary,
             inactiveTrackColor: scheme.surfaceContainerHighest,
             activeTickMarkColor: scheme.onPrimary,
             inactiveTickMarkColor: scheme.onSurfaceVariant,
             thumbColor: scheme.primary,
+            disabledThumbColor: scheme.onSurface.withValues(alpha: 0.38),
+            disabledActiveTrackColor: scheme.onSurface.withValues(alpha: 0.38),
+            disabledInactiveTrackColor: scheme.onSurface.withValues(
+              alpha: 0.12,
+            ),
             overlayColor: scheme.primary.withValues(alpha: 0.12),
             valueIndicatorColor: scheme.primary,
+            valueIndicatorShape: const _M3SliderValueIndicatorShape(),
             valueIndicatorTextStyle: TextStyle(color: scheme.onPrimary),
             showValueIndicator: ShowValueIndicator.onDrag,
           ),
-          child: Slider(
-            value: intervalMs,
-            min: 200,
-            max: 5000,
-            divisions: 48,
-            label: intervalText,
-            onChanged: onIntervalChanged,
-            onChangeEnd: onIntervalEnd,
+          child: SizedBox(
+            height: 56,
+            child: Slider(
+              value: intervalMs.clamp(200.0, 2000.0),
+              min: 200,
+              max: 2000,
+              divisions: 18,
+              label: formatDurationMs(intervalMs.toInt()),
+              onChanged: onIntervalChanged,
+              onChangeEnd: onIntervalEnd,
+            ),
           ),
         ),
         if (codesEmpty)
@@ -1090,9 +1266,12 @@ class _ControlBar extends StatelessWidget {
       onStop: onStop,
     );
 
+    // Weicher Morph: AnimatedSize interpoliert die Höhe zwischen beiden
+    // Inhalten, der Stack im Switcher verhindert das schlagartige
+    // Layout-Umschalten des Default-Layouts.
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
+      curve: Curves.easeInOutCubic,
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
       decoration: BoxDecoration(
@@ -1101,21 +1280,33 @@ class _ControlBar extends StatelessWidget {
             : scheme.surfaceContainerHighest,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      child: AnimatedSwitcher(
+      child: AnimatedSize(
         duration: const Duration(milliseconds: 300),
-        switchInCurve: Curves.easeInOut,
-        switchOutCurve: Curves.easeInOut,
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.08),
-              end: Offset.zero,
-            ).animate(animation),
-            child: child,
+        curve: Curves.easeInOutCubic,
+        alignment: Alignment.topCenter,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          switchInCurve: Curves.easeInOutCubic,
+          switchOutCurve: Curves.easeInOutCubic,
+          layoutBuilder: (currentChild, previousChildren) => Stack(
+            alignment: Alignment.topLeft,
+            children: <Widget>[
+              ...previousChildren,
+              ?currentChild,
+            ],
           ),
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.06),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          ),
+          child: running ? active : idle,
         ),
-        child: running ? active : idle,
       ),
     );
   }
