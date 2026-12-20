@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../backend/models/app_settings.dart';
 import '../../backend/models/catalog_models.dart';
 import '../../backend/tv_killer/tv_killer_catalog.dart';
 import '../../backend/tv_killer/tv_killer_runner.dart';
@@ -182,17 +181,16 @@ class TvKillerState {
 }
 
 /// Ermittelt die Codeliste für die aktuelle Auswahl.
+///
+/// Im Universal-Modus wird immer alles gesendet (kuratierte tvkill-Muster
+/// plus alle Datenbank-Power-Codes), um die höchste Trefferquote zu
+/// erreichen – [catalog.universalCodes] enthält bereits beides.
 List<TvKillerCode> plannedTvKillerCodes(
   TvKillerCatalog catalog,
   TvKillerState state,
-  AppSettings settings,
 ) {
   if (state.mode == TvKillerMode.universal) {
-    if (settings.tvKillerIncludeCatalog) return catalog.universalCodes;
-    return <TvKillerCode>[
-      for (final brand in catalog.brands.where((b) => b.curated))
-        ...brand.codes.where((code) => code.source == TvKillerCodeSource.tvkill),
-    ];
+    return catalog.universalCodes;
   }
   return <TvKillerCode>[
     for (final brand in catalog.brands)

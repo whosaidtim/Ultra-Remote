@@ -321,9 +321,8 @@ void main() {
       final defaults = repo.load();
       expect(defaults.themePreference, AppThemePreference.system);
       expect(defaults.dynamicColorEnabled, isTrue);
-      expect(defaults.tvKillerIntervalMs, 1000);
+      expect(defaults.tvKillerIntervalMs, 200);
       expect(defaults.tvKillerRepeat, isFalse);
-      expect(defaults.tvKillerIncludeCatalog, isTrue);
 
       final changed = defaults.copyWith(
         themePreference: AppThemePreference.dark,
@@ -332,7 +331,6 @@ void main() {
         hapticsEnabled: false,
         tvKillerIntervalMs: 1500,
         tvKillerRepeat: true,
-        tvKillerIncludeCatalog: false,
       );
       await repo.save(changed);
 
@@ -344,7 +342,6 @@ void main() {
       expect(loaded.hapticsEnabled, isFalse);
       expect(loaded.tvKillerIntervalMs, 1500);
       expect(loaded.tvKillerRepeat, isTrue);
-      expect(loaded.tvKillerIncludeCatalog, isFalse);
     });
 
     test('begrenzt das TV-Killer-Intervall auf sinnvolle Werte', () {

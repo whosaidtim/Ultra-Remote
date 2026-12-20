@@ -10,7 +10,6 @@ class SettingsRepository {
   static const String _hapticsKey = 'haptics_enabled';
   static const String _tvKillerIntervalKey = 'tv_killer_interval_ms';
   static const String _tvKillerRepeatKey = 'tv_killer_repeat';
-  static const String _tvKillerCatalogKey = 'tv_killer_include_catalog';
 
   final SharedPreferences _prefs;
 
@@ -33,7 +32,6 @@ class SettingsRepository {
         AppSettings.maxTvKillerIntervalMs,
       ),
       tvKillerRepeat: _prefs.getBool(_tvKillerRepeatKey) ?? false,
-      tvKillerIncludeCatalog: _prefs.getBool(_tvKillerCatalogKey) ?? true,
     );
   }
 
@@ -44,6 +42,5 @@ class SettingsRepository {
     await _prefs.setBool(_hapticsKey, settings.hapticsEnabled);
     await _prefs.setInt(_tvKillerIntervalKey, settings.tvKillerIntervalMs);
     await _prefs.setBool(_tvKillerRepeatKey, settings.tvKillerRepeat);
-    await _prefs.setBool(_tvKillerCatalogKey, settings.tvKillerIncludeCatalog);
   }
 }

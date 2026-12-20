@@ -27,22 +27,20 @@ class AppSettings {
   final bool hapticsEnabled;
 
   /// Pause zwischen zwei TV-Killer-Codes in Millisekunden.
+  /// Standard ist der Minimalwert, damit der TV-Killer so schnell wie
+  /// möglich sendet (höchste Trefferquote in kürzester Zeit).
   final int tvKillerIntervalMs;
 
   /// Wiederholungsmodus des TV-Killers.
   final bool tvKillerRepeat;
-
-  /// Katalog-Power-Codes im Universal-Modus mitsenden.
-  final bool tvKillerIncludeCatalog;
 
   const AppSettings({
     this.themePreference = AppThemePreference.system,
     this.dynamicColorEnabled = true,
     this.seedColorIndex = 0,
     this.hapticsEnabled = true,
-    this.tvKillerIntervalMs = 1000,
+    this.tvKillerIntervalMs = minTvKillerIntervalMs,
     this.tvKillerRepeat = false,
-    this.tvKillerIncludeCatalog = true,
   });
 
   static const int minTvKillerIntervalMs = 200;
@@ -55,7 +53,6 @@ class AppSettings {
     bool? hapticsEnabled,
     int? tvKillerIntervalMs,
     bool? tvKillerRepeat,
-    bool? tvKillerIncludeCatalog,
   }) {
     return AppSettings(
       themePreference: themePreference ?? this.themePreference,
@@ -68,8 +65,6 @@ class AppSettings {
         maxTvKillerIntervalMs,
       ),
       tvKillerRepeat: tvKillerRepeat ?? this.tvKillerRepeat,
-      tvKillerIncludeCatalog:
-          tvKillerIncludeCatalog ?? this.tvKillerIncludeCatalog,
     );
   }
 }

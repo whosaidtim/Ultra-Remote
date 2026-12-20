@@ -30,7 +30,6 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
   TvKillerCatalog? _cachedCatalog;
   TvKillerMode? _cachedMode;
   Set<String>? _cachedSelection;
-  bool? _cachedIncludeCatalog;
   List<TvKillerCode> _cachedCodes = const <TvKillerCode>[];
   int _cachedCuratedCount = 0;
   int _cachedCuratedCodeCount = 0;
@@ -80,14 +79,12 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
     if (!identical(_cachedCatalog, catalog) ||
         _cachedMode != state.mode ||
         selectionChanged ||
-        _cachedIncludeCatalog != settings.tvKillerIncludeCatalog ||
         _cachedQuery != query) {
       _cachedCatalog = catalog;
       _cachedMode = state.mode;
       _cachedSelection = state.selectedBrandIds;
-      _cachedIncludeCatalog = settings.tvKillerIncludeCatalog;
       _cachedQuery = query;
-      _cachedCodes = plannedTvKillerCodes(catalog, state, settings);
+      _cachedCodes = plannedTvKillerCodes(catalog, state);
       final curated = catalog.brands.where((b) => b.curated).toList();
       _cachedCuratedCount = curated.length;
       _cachedCuratedCodeCount = curated.fold<int>(
@@ -133,14 +130,16 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
       body: Column(
         children: <Widget>[
           const IrHardwareBanner(),
+          // Ein einziger Scrollbereich für den gesamten Kopf (Modus,
+          // Umfang/Markensuche) und die Markenliste: Die Steuerleiste
+          // darunter behält ihre natürliche Höhe, der Scrollbereich
+          // schrumpft bei Bedarf statt zu überlaufen oder abgeschnitten zu sein.
           Expanded(
-            child: Column(
-              children: <Widget>[
-                // Kopfbereich flexibel: Bei hoher Steuerleiste (laufender
-                // Zustand) darf er schrumpfen/scrollen statt zu überlaufen.
-                Flexible(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: CustomScrollView(
+              slivers: <Widget>[
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  sliver: SliverToBoxAdapter(
                     child: Column(
                       children: <Widget>[
                         if (state.finished && state.lastMessage != null)
@@ -187,9 +186,7 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                             const SizedBox(height: 10),
                             Text(
                               state.mode == TvKillerMode.universal
-                                  ? 'Sendet nacheinander die Power-Signale aller bekannten '
-                                        'TV-Marken – die kuratierten TV-Kill-Muster zuerst, danach '
-                                        'die Power-Codes der Gerätedatenbank.'
+                                  ? 'Universal sendet bei jedem Start automatisch alle Power-Codes aller Marken: zuerst die kuratierten TV-Kill-Muster, danach sämtliche Codes aus der Datenbank. So ist die Chance am größten, dass der Fernseher reagiert.'
                                   : 'Wähle eine oder mehrere Marken aus. Es werden alle bekannten '
                                         'Power-Codes dieser Marken gesendet.',
                               style: TextStyle(
@@ -224,26 +221,7 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                                   color: scheme.onSurfaceVariant,
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: const Text('Datenbank-Codes mitsenden'),
-                                subtitle: Text(
-                                  'Aus: nur die $curatedBrandsCount kuratierten TV-Kill-Marken '
-                                  '($tvkillOnlyCount Codes).',
-                                ),
-                                value: settings.tvKillerIncludeCatalog,
-                                onChanged: state.running
-                                    ? null
-                                    : (value) {
-                                        Haptics.tap();
-                                        settingsController.apply(
-                                          (current) => current.copyWith(
-                                            tvKillerIncludeCatalog: value,
-                                          ),
-                                        );
-                                      },
-                              ),
+
                             ],
                           )
                         else
@@ -332,20 +310,17 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                   ),
                 ),
                 if (state.mode == TvKillerMode.brands && brandList.isNotEmpty)
-                  Expanded(
-                    child: _BrandList(
-                      popularBrands: popularBrands,
-                      otherBrands: otherBrands,
-                      selectedBrandIds: state.selectedBrandIds,
-                      running: state.running,
-                      onToggle: (id) {
-                        Haptics.tap();
-                        controller.toggleBrand(id);
-                      },
-                    ),
-                  )
-                else
-                  const Expanded(child: SizedBox.shrink()),
+                  _BrandList(
+                    popularBrands: popularBrands,
+                    otherBrands: otherBrands,
+                    selectedBrandIds: state.selectedBrandIds,
+                    running: state.running,
+                    onToggle: (id) {
+                      Haptics.tap();
+                      controller.toggleBrand(id);
+                    },
+                  ),
+                const SliverToBoxAdapter(child: SizedBox(height: 12)),
               ],
             ),
           ),
@@ -811,8 +786,9 @@ class _BrandList extends StatelessWidget {
       items.add(header('Keine weiteren Marken.'));
     }
 
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 12),
+    // Als Sliver in der gemeinsamen CustomScrollView (Kopf + Liste in
+    // einem Scrollbereich, lazy per Builder).
+    return SliverList.builder(
       itemCount: items.length,
       itemBuilder: (context, index) => RepaintBoundary(
         key: ValueKey<String>('tvk-list-item-$index'),
@@ -820,6 +796,141 @@ class _BrandList extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Material-3-Trackform: vollständig abgerundete 4-dp-Pill, kleiner Abstand
+/// zwischen aktivem Track-Ende und Thumb, Stop-Indikatoren als Punkte.
+/// Aktiv = primary (aus dem Theme), inaktiv = surfaceContainerHighest.
+class _M3SliderTrackShape extends SliderTrackShape {
+  const _M3SliderTrackShape();
+
+  @override
+  Rect getPreferredRect({
+    required RenderBox parentBox,
+    Offset offset = Offset.zero,
+    required SliderThemeData sliderTheme,
+    bool isEnabled = false,
+    bool isDiscrete = false,
+  }) {
+    final trackHeight = sliderTheme.trackHeight ?? 4;
+    return Rect.fromCenter(
+      center: Offset(
+        offset.dx + parentBox.size.width / 2,
+        offset.dy + parentBox.size.height / 2,
+      ),
+      width: parentBox.size.width,
+      height: trackHeight,
+    );
+  }
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required TextDirection textDirection,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isEnabled = false,
+    bool isDiscrete = false,
+  }) {
+    final canvas = context.canvas;
+    final trackRect = getPreferredRect(
+      parentBox: parentBox,
+      offset: offset,
+      sliderTheme: sliderTheme,
+      isEnabled: isEnabled,
+      isDiscrete: isDiscrete,
+    );
+    final radius = Radius.circular(trackRect.height / 2);
+    // Abstand zwischen aktivem Track-Ende und Thumb (Material 3).
+    const gap = 2.0;
+    final thumbRadius =
+        (sliderTheme.thumbShape as RoundSliderThumbShape).enabledThumbRadius;
+    final activeEnd = textDirection == TextDirection.ltr
+        ? thumbCenter.dx - thumbRadius - gap
+        : thumbCenter.dx + thumbRadius + gap;
+    final inactiveStart = activeEnd;
+
+    final activeRect = textDirection == TextDirection.ltr
+        ? Rect.fromLTWH(
+            trackRect.left,
+            trackRect.top,
+            (activeEnd - trackRect.left).clamp(0, trackRect.width),
+            trackRect.height,
+          )
+        : Rect.fromLTWH(
+            activeEnd,
+            trackRect.top,
+            (trackRect.right - activeEnd).clamp(0, trackRect.width),
+            trackRect.height,
+          );
+    final inactiveRect = textDirection == TextDirection.ltr
+        ? Rect.fromLTWH(
+            inactiveStart + (thumbRadius + gap) * 2 - 0,
+            trackRect.top,
+            trackRect.width,
+            trackRect.height,
+          )
+        : Rect.fromLTWH(0, trackRect.top, 0, trackRect.height);
+    // Inaktiver Teil: vom rechten Thumb-Rand bis zum Track-Ende.
+    final inactive = textDirection == TextDirection.ltr
+        ? Rect.fromLTWH(
+            thumbCenter.dx + thumbRadius + gap,
+            trackRect.top,
+            trackRect.right - (thumbCenter.dx + thumbRadius + gap),
+            trackRect.height,
+          )
+        : Rect.fromLTWH(
+            trackRect.left,
+            trackRect.top,
+            (thumbCenter.dx - thumbRadius - gap) - trackRect.left,
+            trackRect.height,
+          );
+    // Grundfläche (inaktiv) zuerst, dann aktiver Teil darüber.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(trackRect, radius),
+      Paint()..color = sliderTheme.inactiveTrackColor ?? Colors.grey,
+    );
+    if (activeRect.width > 0) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(activeRect, radius),
+        Paint()..color = sliderTheme.activeTrackColor ?? Colors.blue,
+      );
+    }
+    // Stop-Indikatoren: kleine Punkte an den Teilungspositionen.
+    final divisions = _divisionsOf(sliderTheme);
+    if (divisions > 0) {
+      final activePaint = Paint()
+        ..color = sliderTheme.activeTickMarkColor ?? Colors.white;
+      final inactivePaint = Paint()
+        ..color = sliderTheme.inactiveTickMarkColor ?? Colors.grey;
+      for (var i = 0; i <= divisions; i++) {
+        final fraction = i / divisions;
+        final x = textDirection == TextDirection.ltr
+            ? trackRect.left + trackRect.width * fraction
+            : trackRect.right - trackRect.width * fraction;
+        final isActive = textDirection == TextDirection.ltr
+            ? x < thumbCenter.dx
+            : x > thumbCenter.dx;
+        canvas.drawCircle(
+          Offset(x, trackRect.center.dy),
+          1.5,
+          isActive ? activePaint : inactivePaint,
+        );
+      }
+    }
+    // Verweis auf Hilfsgröße, damit der Compiler die Pill-Geometrie prüft.
+    assert(inactiveRect.width >= 0 && inactive.width >= 0);
+  }
+
+  // Teilungen werden vom Slider gesetzt; ohne Zugriffspunkt über das Theme
+  // hier fest auf den Intervall-Schritten (48expect). Der Slider übergibt die
+  // Anzahl über die Tick-Marks des Themes nicht direkt – daher Konstantwert
+  // passend zum Slider in der Steuerleiste.
+  int _divisionsOf(SliderThemeData sliderTheme) => 48;
 }
 
 /// Persistente Steuerleiste unten: morpht zwischen Intervall/Start und dem
@@ -897,14 +1008,35 @@ class _ControlBar extends StatelessWidget {
             ),
           ],
         ),
-        Slider(
-          value: intervalMs,
-          min: 200,
-          max: 5000,
-          divisions: 48,
-          label: intervalText,
-          onChanged: onIntervalChanged,
-          onChangeEnd: onIntervalEnd,
+        // Material-3-Slider: 4dp-Pill-Track, 20-dp-Thumb, Stop-Punkte und
+        // Wert-Anzeige beim Ziehen (siehe _M3SliderTrackShape unten).
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: 4,
+            thumbShape: const RoundSliderThumbShape(
+              enabledThumbRadius: 10,
+              elevation: 0,
+            ),
+            trackShape: const _M3SliderTrackShape(),
+            activeTrackColor: scheme.primary,
+            inactiveTrackColor: scheme.surfaceContainerHighest,
+            activeTickMarkColor: scheme.onPrimary,
+            inactiveTickMarkColor: scheme.onSurfaceVariant,
+            thumbColor: scheme.primary,
+            overlayColor: scheme.primary.withValues(alpha: 0.12),
+            valueIndicatorColor: scheme.primary,
+            valueIndicatorTextStyle: TextStyle(color: scheme.onPrimary),
+            showValueIndicator: ShowValueIndicator.onDrag,
+          ),
+          child: Slider(
+            value: intervalMs,
+            min: 200,
+            max: 5000,
+            divisions: 48,
+            label: intervalText,
+            onChanged: onIntervalChanged,
+            onChangeEnd: onIntervalEnd,
+          ),
         ),
         if (codesEmpty)
           Padding(
