@@ -536,7 +536,7 @@ class _RemoteKeyPickerSheetState extends State<_RemoteKeyPickerSheet> {
                         ListTile(
                           key: ValueKey<String>('picker-key-${key.id}'),
                           leading: key.iconKey == null
-                              ? const Icon(Icons.touch_app)
+                              ? const SizedBox(width: 24, height: 24)
                               : IconCatalog.iconWidget(
                                   key.iconKey!,
                                   size: 24,

@@ -132,12 +132,10 @@ class _KeySelectionDialogState extends ConsumerState<_KeySelectionDialog> {
       ),
       // Über den Widget-Helfer zeichnen, damit eigene Glyphen
       // (Sonne +/−, K+/K−) statt ihrer Platzhalter erscheinen.
+      // Ohne festgelegtes Symbol bleibt die Box leer (kein
+      // Ersatz-Icon davor).
       child: iconKey == null
-          ? Icon(
-              Icons.touch_app,
-              size: 18,
-              color: scheme.onSecondaryContainer,
-            )
+          ? null
           : IconCatalog.iconWidget(
               iconKey,
               size: 18,
