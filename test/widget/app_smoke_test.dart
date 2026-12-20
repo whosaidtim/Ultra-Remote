@@ -377,10 +377,12 @@ void main() {
       // Update-Kachel (Version · Gerätezahl) und Datenquellen-Zeile
       // zeigen beide die Gerätezahl.
       expect(find.textContaining('2.043 Geräte'), findsWidgets);
-      expect(find.textContaining('android-ir-blaster'), findsOneWidget);
-      expect(find.textContaining('22 Protokolle'), findsOneWidget);
-      expect(find.textContaining('tvkill'), findsOneWidget);
-      expect(find.textContaining('16 Marken'), findsOneWidget);
+      // Datenquellen listet dynamisch nur geladene Datenbanken
+      // (hier nur die Flipper-IRDB, keine Zusatzdatenbanken im Test).
+      expect(find.textContaining('android-ir-blaster'), findsNothing);
+      expect(find.textContaining('22 Protokolle'), findsNothing);
+      expect(find.textContaining('tvkill'), findsNothing);
+      expect(find.textContaining('16 Marken'), findsNothing);
 
       await tester.scrollUntilVisible(
         find.text('Hardware erneut prüfen'),

@@ -134,6 +134,18 @@ class CatalogRepository {
   int get catalogVersion =>
       _sources.isEmpty ? 0 : _sources.first.repository.catalogVersion;
 
+  /// Anzeige-Label und Gerätezahl je aktiver Quelle (Hauptquelle
+  /// zuerst, dann Zusatzdatenbanken in ihrer Reihenfolge) – für
+  /// die dynamische Datenquellen-Anzeige in den Einstellungen.
+  List<({String label, int deviceCount})> get sourceStats =>
+      <({String label, int deviceCount})>[
+        for (final source in _sources)
+          (
+            label: source.label,
+            deviceCount: source.repository.getStats().deviceCount,
+          ),
+      ];
+
   /// Schließt die Hauptquellen-Datenbank, öffnet die Datei an [path]
   /// schreibgeschützt neu und verwirft alle Fassaden-Indizes. Wird nach
   /// einem Katalog-Download verwendet, damit der Rest der App ohne

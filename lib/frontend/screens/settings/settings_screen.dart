@@ -7,10 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import '../../../backend/catalog/catalog_addon_store.dart';
 import '../../../backend/catalog/catalog_repository.dart';
 import '../../../backend/catalog/catalog_update_service.dart';
-import '../../../backend/ir/ir_encoder_registry.dart';
 import '../../../backend/models/app_settings.dart';
 import '../../../backend/platform/ir_transmitter.dart';
-import '../../../backend/tv_killer/tv_kill_data.dart';
 import '../../../backend/util/formatting.dart';
 import '../../dialogs/common_dialogs.dart';
 import '../../providers/app_providers.dart';
@@ -773,23 +771,26 @@ class _DataSourcesBlock extends StatelessWidget {
 
   const _DataSourcesBlock({required this.catalog});
 
+  /// Alle geladenen Datenbanken dynamisch: zuerst die gebündelte
+  /// Flipper-IRDB, dann jede aktivierte Zusatzdatenbank mit ihrer
+  /// echten Gerätezahl aus der Datenbank selbst (nichts hartcodiert).
   List<(String, String)> _sources() {
     final rows = <(String, String)>[];
-    if (catalog != null) {
-      try {
-        final stats = catalog!.getStats();
-        rows.add(('Flipper-IRDB', '${formatCount(stats.deviceCount)} Geräte'));
-      } catch (_) {
-        rows.add(('Flipper-IRDB', 'nicht verfügbar'));
+    final repository = catalog;
+    if (repository == null) {
+      rows.add(('Flipper-IRDB', 'nicht verfügbar'));
+      return rows;
+    }
+    try {
+      for (final source in repository.sourceStats) {
+        rows.add((
+          source.label,
+          '${formatCount(source.deviceCount)} Geräte',
+        ));
       }
-    } else {
+    } catch (_) {
       rows.add(('Flipper-IRDB', 'nicht verfügbar'));
     }
-    rows.add((
-      'android-ir-blaster',
-      '${IrEncoderRegistry.instance.encoders.length} Protokolle',
-    ));
-    rows.add(('tvkill', '${tvKillBrands.length} Marken'));
     return rows;
   }
 
