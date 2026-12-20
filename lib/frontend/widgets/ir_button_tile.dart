@@ -287,10 +287,13 @@ class _IrButtonTileState extends State<IrButtonTile> {
                           // (tri_up/'triangle' nach unten, tri_down nach
                           // oben, tri_left nach rechts, tri_right nach
                           // links – jeweils zum Schwerpunkt der Fläche).
-                          // Die Sektor-Segmente (wedge*) bleiben bewusst
-                          // mittig ohne Versatz. Bei Raute,
-                          // Halbkreis und Kreis nur die Breite begrenzen,
-                          // damit nichts über die Silhouette hinausragt.
+                          // Die Sektor-Segmente (wedge*) werden um
+                          // 10 % zur Segmentseite (nach außen) versetzt,
+                          // sodass der Inhalt in der Mitte des Donut-
+                          // Bandes sitzt und nicht in der Kachelmitte.
+                          // Bei Raute, Halbkreis und Kreis nur die
+                          // Breite begrenzen, damit nichts über die
+                          // Silhouette hinausragt.
                           final Widget shiftedContent = switch (shape) {
                             'triangle' || 'tri_up' => Transform.translate(
                               offset: Offset(0, constraints.maxHeight * 0.10),
@@ -306,6 +309,22 @@ class _IrButtonTileState extends State<IrButtonTile> {
                             ),
                             'tri_right' => Transform.translate(
                               offset: Offset(-constraints.maxWidth * 0.12, 0),
+                              child: content,
+                            ),
+                            'wedge' || 'wedge_up' => Transform.translate(
+                              offset: Offset(0, -constraints.maxHeight * 0.10),
+                              child: content,
+                            ),
+                            'wedge_down' => Transform.translate(
+                              offset: Offset(0, constraints.maxHeight * 0.10),
+                              child: content,
+                            ),
+                            'wedge_right' => Transform.translate(
+                              offset: Offset(constraints.maxWidth * 0.10, 0),
+                              child: content,
+                            ),
+                            'wedge_left' => Transform.translate(
+                              offset: Offset(-constraints.maxWidth * 0.10, 0),
                               child: content,
                             ),
                             _ => content,
