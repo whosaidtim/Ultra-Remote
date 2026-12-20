@@ -120,7 +120,7 @@ class _IrButtonTileState extends State<IrButtonTile> {
         : Icon(icon!, size: size, color: resolvedIconColor);
     final isShortLabel = widget.label.trim().length <= 2;
     // Einheitlicher, sehr dezenter Schatten für ALLE Tasten im
-    // Light Mode (schwarz 6 %, Blur 8, Versatz (0,2) – siehe
+    // Light Mode (schwarz 16 %, Blur 11, Versatz (0,3) – siehe
     // `_TileSoftShadowPainter` unten), damit auch helle Eigenfarben
     // sauber vom Hintergrund abheben. Im Dark Mode bleibt alles
     // unverändert ohne Schatten.
@@ -383,8 +383,17 @@ class _IrButtonTileState extends State<IrButtonTile> {
     return Stack(
       clipBehavior: Clip.none,
       children: <Widget>[
-        Positioned.fill(
-          child: CustomPaint(painter: _TileSoftShadowPainter(shapeBorder)),
+        // Schatten mit 16 dp Freiraum um die Kachel, damit der
+        // Blur an runden Tasten und Sektoren nicht abgeschnitten
+        // wird (der Pfad wird im Painter um den Freiraum versetzt).
+        Positioned(
+          left: -16,
+          top: -16,
+          right: -16,
+          bottom: -16,
+          child: CustomPaint(
+            painter: _TileSoftShadowPainter(shapeBorder, inset: 16),
+          ),
         ),
         RepaintBoundary(child: result),
       ],
@@ -443,26 +452,36 @@ class _IrButtonShapeBorder extends ShapeBorder {
 }
 
 /// Weicher, formfolgender Schatten unter der Taste (nur Light Mode):
-/// die Silhouette der Form wird mit 6 % Schwarz, Blur ≈ 8 und
-/// Versatz (0, 2) als Schatten gezeichnet, damit alle Tasten
-/// gleichmäßig über dem Hintergrund schweben – unabhängig von
-/// ihrer eingestellten Farbe. `drawShadow` mit Elevation 8 ≈
-/// Blur-Radius 8 (Sigma 4).
+/// die Silhouette der Form wird mit 16 % Schwarz, Blur ≈ 11 und
+/// Versatz (0, 3) als Schatten gezeichnet, damit alle Tasten –
+/// auch sehr helle Eigenfarben – klar und einheitlich vom
+/// Hintergrund abheben. `drawShadow` mit Elevation 11 ≈
+/// Blur-Radius 11 (Sigma 5,5). [inset] ist der Freiraum der
+/// Zeichenfläche um die Kachel (siehe Aufrufer).
 class _TileSoftShadowPainter extends CustomPainter {
-  const _TileSoftShadowPainter(this.border);
+  const _TileSoftShadowPainter(this.border, {required this.inset});
 
   final ShapeBorder border;
+
+  /// Freiraum der Zeichenfläche um die Kachel herum (in dp).
+  final double inset;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final rect = Offset.zero & size;
+    final rect = Rect.fromLTWH(
+      inset,
+      inset,
+      size.width - inset * 2,
+      size.height - inset * 2,
+    );
+    if (rect.isEmpty) return;
     canvas.save();
-    canvas.translate(0, 2);
+    canvas.translate(0, 3);
     canvas.drawShadow(
       border.getOuterPath(rect),
-      const Color(0x0F000000),
-      8.0,
+      const Color(0x29000000),
+      11.0,
       true,
     );
     canvas.restore();
@@ -470,7 +489,7 @@ class _TileSoftShadowPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TileSoftShadowPainter oldDelegate) =>
-      oldDelegate.border != border;
+      oldDelegate.border != border || oldDelegate.inset != inset;
 }
 
 /// Silhouette einer Sonderform für das Rechteck [rect].
