@@ -123,7 +123,21 @@ class UltraRemoteService {
     bool asCopy = false,
   }) async {
     final package = codec.decode(jsonText);
+    return importPackage(package, asCopy: asCopy);
+  }
 
+  /// Importiert ein bereits dekodiertes `.ultraremote`-Paket.
+  ///
+  /// Räume und Makros werden immer vollständig übernommen (damit die
+  /// Zuordnungen der Fernbedienungen stimmen). Mit [selectedRemoteIds]
+  /// lässt sich die Auswahl auf die angegebenen Fernbedienungen
+  /// beschränken (`null` = alle). [asCopy] vergibt – wie bei [importJson] –
+  /// neue IDs und den Namenszusatz „(Kopie)“.
+  Future<UltraRemoteImportResult> importPackage(
+    UltraRemotePackage package, {
+    Set<String>? selectedRemoteIds,
+    bool asCopy = false,
+  }) async {
     var roomsAdded = 0;
     var roomsUpdated = 0;
     for (final room in package.rooms) {
@@ -136,10 +150,16 @@ class UltraRemoteService {
       }
     }
 
+    final remotesToImport = selectedRemoteIds == null
+        ? package.remotes
+        : package.remotes
+            .where((remote) => selectedRemoteIds.contains(remote.device.id))
+            .toList(growable: false);
+
     var remotesAdded = 0;
     var remotesUpdated = 0;
     final remoteNames = <String>[];
-    for (final remote in package.remotes) {
+    for (final remote in remotesToImport) {
       final toImport = asCopy ? _duplicateRemote(remote) : remote;
       final existing = await remotesRepo.getRemote(toImport.device.id);
       await remotesRepo.upsertRemoteWithKeys(toImport);
@@ -170,6 +190,39 @@ class UltraRemoteService {
       remotesUpdated: remotesUpdated,
       macrosAdded: macrosAdded,
       macrosUpdated: macrosUpdated,
+      remoteNames: remoteNames,
+    );
+  }
+
+  /// Importiert bereits umgewandelte Fernbedienungen (z. B. aus einer
+  /// „IR Blaster“-Sicherung) ohne Räume und Makros.
+  ///
+  /// Bestehende Einträge werden anhand ihrer IDs aktualisiert; da die
+  /// Umwandlung neue IDs vergibt, entstehen in der Regel neue
+  /// Fernbedienungen. Mit [asCopy] = true erhalten die Fernbedienungen
+  /// zusätzlich neue IDs und den Namenszusatz „(Kopie)“.
+  Future<UltraRemoteImportResult> importRemotes(
+    List<RemoteWithKeys> remotes, {
+    bool asCopy = false,
+  }) async {
+    var remotesAdded = 0;
+    var remotesUpdated = 0;
+    final remoteNames = <String>[];
+    for (final remote in remotes) {
+      final toImport = asCopy ? _duplicateRemote(remote) : remote;
+      final existing = await remotesRepo.getRemote(toImport.device.id);
+      await remotesRepo.upsertRemoteWithKeys(toImport);
+      remoteNames.add(toImport.device.name);
+      if (existing == null) {
+        remotesAdded++;
+      } else {
+        remotesUpdated++;
+      }
+    }
+
+    return UltraRemoteImportResult(
+      remotesAdded: remotesAdded,
+      remotesUpdated: remotesUpdated,
       remoteNames: remoteNames,
     );
   }

@@ -1,14 +1,58 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../backend/exchange/import_detector.dart';
 import '../../backend/exchange/ultraremote_codec.dart';
 import '../../backend/exchange/ultraremote_service.dart';
+import '../../backend/models/remote_device.dart';
 import '../../backend/models/ultra_remote_package.dart';
 import '../providers/app_providers.dart';
+import '../utils/feedback.dart';
 import '../utils/haptics.dart';
+import 'common_dialogs.dart';
+import 'flipper_import_dialog.dart';
+
+/// Ein Eintrag im Geräte-Auswahl-Dialog eines Imports.
+///
+/// Bewusst eine kleine, eigenständige Datenklasse statt direkt
+/// `RemoteDevice`, damit der Auswahl-Dialog unabhängig vom jeweiligen
+/// Quellformat (`.ultraremote` oder IR-Blaster/iodn) funktioniert.
+class ImportDeviceChoice {
+  final String id;
+  final String name;
+  final String? subtitle;
+  final int keyCount;
+
+  const ImportDeviceChoice({
+    required this.id,
+    required this.name,
+    this.subtitle,
+    required this.keyCount,
+  });
+}
+
+/// Ergebnis des Geräte-Auswahl-Dialogs: die gewählten Geräte-IDs plus die
+/// Stellung des Schalters „Als Kopie importieren“ (wird nur im
+/// IR-Blaster/iodn-Flow im Auswahl-Dialog selbst gezeigt; bei
+/// `.ultraremote` steht der Schalter erst in der Importvorschau).
+class ImportDeviceSelection {
+  final Set<String> selectedIds;
+  final bool asCopy;
+
+  const ImportDeviceSelection({
+    required this.selectedIds,
+    this.asCopy = false,
+  });
+}
 
 /// Zeigt eine Importvorschau für den Inhalt einer `.ultraremote`-Datei und
 /// importiert sie nach Bestätigung.
+///
+/// [package] darf mitgegeben werden, wenn das Paket bereits dekodiert
+/// vorliegt (z. B. aus der Import-Erkennung); sonst wird [content]
+/// dekodiert. Mit [selectedRemoteIds] werden nur diese Fernbedienungen
+/// aus dem Paket importiert (`null` bedeutet: alle).
 ///
 /// Liefert das Import-Ergebnis oder `null` bei Abbruch bzw. Fehler.
 Future<UltraRemoteImportResult?> showUltraRemoteImportDialog(
@@ -16,12 +60,213 @@ Future<UltraRemoteImportResult?> showUltraRemoteImportDialog(
   WidgetRef ref, {
   required String fileName,
   required String content,
+  UltraRemotePackage? package,
+  Set<String>? selectedRemoteIds,
 }) {
   return showDialog<UltraRemoteImportResult>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => _ImportDialog(fileName: fileName, content: content),
+    builder: (context) => _ImportDialog(
+      fileName: fileName,
+      content: content,
+      package: package,
+      selectedRemoteIds: selectedRemoteIds,
+    ),
   );
+}
+
+/// Zeigt eine scrollbare Liste erkannter Fernbedienungen, aus der der
+/// Nutzer einzeln auswählen kann, welche importiert werden sollen.
+///
+/// Zu Beginn sind alle Einträge ausgewählt. Mit [showAsCopySwitch] wird
+/// zusätzlich der Schalter „Als Kopie importieren“ gezeigt (IR-Blaster/
+/// iodn-Flow). Liefert die Auswahl oder `null` bei Abbruch.
+Future<ImportDeviceSelection?> showImportDeviceSelectionDialog(
+  BuildContext context, {
+  required String title,
+  required String fileName,
+  required List<ImportDeviceChoice> devices,
+  bool showAsCopySwitch = false,
+  bool initialAsCopy = false,
+}) {
+  return showDialog<ImportDeviceSelection>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => _ImportDeviceSelectionDialog(
+      title: title,
+      fileName: fileName,
+      devices: devices,
+      showAsCopySwitch: showAsCopySwitch,
+      initialAsCopy: initialAsCopy,
+    ),
+  );
+}
+
+/// Untertitel für einen Auswahl-Eintrag: Kategorie sowie – falls vorhanden
+/// – Marke und Modell, z. B. „Fernseher · Samsung · UE43…“.
+String _subtitleForDevice(RemoteDevice device) {
+  final parts = <String>[device.category.label];
+  final brand = device.brand?.trim();
+  if (brand != null && brand.isNotEmpty) parts.add(brand);
+  final model = device.model?.trim();
+  if (model != null && model.isNotEmpty) parts.add(model);
+  return parts.join(' · ');
+}
+
+ImportDeviceChoice _choiceFromRemote(RemoteWithKeys remote) {
+  return ImportDeviceChoice(
+    id: remote.device.id,
+    name: remote.device.name,
+    subtitle: _subtitleForDevice(remote.device),
+    keyCount: remote.keys.length,
+  );
+}
+
+/// Erkennt das Format einer Importdatei und führt den passenden
+/// Import-Flow aus:
+///
+/// - `.ultraremote`: Geräte-Auswahl, danach die bestehende
+///   Importvorschau (mit „Als Kopie“-Schalter) für die gewählten Geräte.
+/// - IR-Blaster/iodn: Geräte-Auswahl mit „Als Kopie“-Schalter, danach
+///   direkter Import der gewählten Geräte.
+/// - Flipper-`.ir`: bestehender Flipper-Import-Dialog mit Vorschau
+///   (Name, Kategorie, Ort) – es wird nichts ohne Bestätigung importiert.
+/// - Unbekannt / Fehler: Hinweisdialog mit deutscher Meldung.
+Future<void> showDetectedImportDialog(
+  BuildContext context,
+  WidgetRef ref, {
+  required String fileName,
+  required String content,
+}) async {
+  final detected = ImportDetector.detect(fileName: fileName, content: content);
+
+  if (detected.errorMessage != null ||
+      detected.format == ImportFileFormat.unknown) {
+    if (!context.mounted) return;
+    await showInfoDialog(
+      context,
+      title: 'Import nicht möglich',
+      message: detected.errorMessage ??
+          'Unbekanntes Format: Die Datei „$fileName“ konnte nicht erkannt '
+              'werden. Unterstützt werden Ultra-Remote-, IR-Blaster- und '
+              'Flipper-Dateien.',
+    );
+    return;
+  }
+
+  switch (detected.format) {
+    case ImportFileFormat.ultraRemote:
+      final package = detected.ultraRemotePackage;
+      if (package == null) {
+        if (!context.mounted) return;
+        await showInfoDialog(
+          context,
+          title: 'Import nicht möglich',
+          message: 'Die Datei „$fileName“ enthält keine lesbaren Daten.',
+        );
+        return;
+      }
+      Set<String>? selectedRemoteIds;
+      if (package.remotes.isNotEmpty) {
+        final selection = await showImportDeviceSelectionDialog(
+          context,
+          title: 'Geräte auswählen',
+          fileName: fileName,
+          devices: <ImportDeviceChoice>[
+            for (final remote in package.remotes) _choiceFromRemote(remote),
+          ],
+        );
+        if (selection == null || !context.mounted) return;
+        selectedRemoteIds = selection.selectedIds;
+        if (selectedRemoteIds.isEmpty) return;
+      }
+      final result = await showUltraRemoteImportDialog(
+        context,
+        ref,
+        fileName: fileName,
+        content: content,
+        package: package,
+        selectedRemoteIds: selectedRemoteIds,
+      );
+      if (result != null && context.mounted) {
+        await showImportResultDialog(context, result);
+      }
+    case ImportFileFormat.iodnBackup:
+      if (detected.iodnRemotes.isEmpty) {
+        if (!context.mounted) return;
+        await showInfoDialog(
+          context,
+          title: 'Import nicht möglich',
+          message: 'In der Datei „$fileName“ wurden keine Fernbedienungen gefunden.',
+        );
+        return;
+      }
+      final selection = await showImportDeviceSelectionDialog(
+        context,
+        title: 'Geräte auswählen',
+        fileName: fileName,
+        devices: <ImportDeviceChoice>[
+          for (final remote in detected.iodnRemotes) _choiceFromRemote(remote),
+        ],
+        showAsCopySwitch: true,
+      );
+      if (selection == null || !context.mounted) return;
+      final selected = <RemoteWithKeys>[
+        for (final remote in detected.iodnRemotes)
+          if (selection.selectedIds.contains(remote.device.id)) remote,
+      ];
+      if (selected.isEmpty) return;
+      try {
+        final result = await ref.read(exchangeServiceProvider).importRemotes(
+              selected,
+              asCopy: selection.asCopy,
+            );
+        if (!context.mounted) return;
+        await showImportResultDialog(context, result);
+      } catch (_) {
+        if (!context.mounted) return;
+        await showInfoDialog(
+          context,
+          title: 'Import nicht möglich',
+          message: 'Die Geräte aus „$fileName“ konnten nicht importiert werden.',
+        );
+      }
+    case ImportFileFormat.flipperIr:
+      final flipperFile = detected.flipperFile;
+      if (flipperFile == null) {
+        if (!context.mounted) return;
+        await showInfoDialog(
+          context,
+          title: 'Import nicht möglich',
+          message: 'Die Flipper-Datei „$fileName“ konnte nicht gelesen werden.',
+        );
+        return;
+      }
+      final router = GoRouter.of(context);
+      final rooms = await ref.read(roomRepositoryProvider).getRooms();
+      if (!context.mounted) return;
+      final result = await showFlipperImportDialog(
+        context,
+        ref,
+        file: flipperFile,
+        fileName: fileName,
+        rooms: rooms,
+      );
+      if (result == null || !context.mounted) return;
+      final skippedText = result.skippedCount > 0
+          ? ' ${result.skippedCount} ${result.skippedCount == 1 ? 'Signal wurde' : 'Signale wurden'} übersprungen.'
+          : '';
+      showAppSnackBar(
+        context,
+        '„${result.remote.device.name}“ mit ${result.importedCount} ${result.importedCount == 1 ? 'Taste' : 'Tasten'} importiert.$skippedText',
+        action: SnackBarAction(
+          label: 'Öffnen',
+          onPressed: () => router.push('/remote/${result.remote.device.id}'),
+        ),
+      );
+    case ImportFileFormat.unknown:
+      return;
+  }
 }
 
 /// Zeigt das Ergebnis eines Imports als Dialog.
@@ -60,7 +305,20 @@ class _ImportDialog extends ConsumerStatefulWidget {
   final String fileName;
   final String content;
 
-  const _ImportDialog({required this.fileName, required this.content});
+  /// Bereits dekodiertes Paket (z. B. aus der Import-Erkennung); wenn
+  /// gesetzt, wird [content] nicht erneut dekodiert.
+  final UltraRemotePackage? package;
+
+  /// Nur diese Fernbedienungen aus dem Paket importieren
+  /// (`null` bedeutet: alle).
+  final Set<String>? selectedRemoteIds;
+
+  const _ImportDialog({
+    required this.fileName,
+    required this.content,
+    this.package,
+    this.selectedRemoteIds,
+  });
 
   @override
   ConsumerState<_ImportDialog> createState() => _ImportDialogState();
@@ -76,6 +334,10 @@ class _ImportDialogState extends ConsumerState<_ImportDialog> {
   @override
   void initState() {
     super.initState();
+    if (widget.package != null) {
+      _package = widget.package;
+      return;
+    }
     try {
       _package = ref.read(exchangeServiceProvider).codec.decode(widget.content);
     } on UltraRemoteFormatException catch (error) {
@@ -92,8 +354,9 @@ class _ImportDialogState extends ConsumerState<_ImportDialog> {
       _importError = null;
     });
     try {
-      final result = await ref.read(exchangeServiceProvider).importJson(
-            widget.content,
+      final result = await ref.read(exchangeServiceProvider).importPackage(
+            _package!,
+            selectedRemoteIds: widget.selectedRemoteIds,
             asCopy: _asCopy,
           );
       if (!mounted) return;
@@ -153,7 +416,14 @@ class _ImportDialogState extends ConsumerState<_ImportDialog> {
     }
 
     final package = _package!;
-    final remotes = package.remotes;
+    // Nur die im Auswahl-Dialog gewählten Fernbedienungen anzeigen und
+    // importieren; Makros und Räume kommen wie bisher aus dem Paket.
+    final remotes = widget.selectedRemoteIds == null
+        ? package.remotes
+        : <RemoteWithKeys>[
+            for (final remote in package.remotes)
+              if (widget.selectedRemoteIds!.contains(remote.device.id)) remote,
+          ];
     final macros = package.macros;
     final rooms = package.rooms;
 
@@ -269,6 +539,184 @@ class _ImportDialogState extends ConsumerState<_ImportDialog> {
                 )
               : const Icon(Icons.file_download_outlined, size: 18),
           label: const Text('Importieren'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Auswahl-Dialog für erkannte Fernbedienungen eines Imports.
+///
+/// Zu Beginn sind alle Einträge ausgewählt; „Alle auswählen“ und „Alle
+/// abwählen“ werden deaktiviert, sobald bereits alles bzw. nichts gewählt
+/// ist. Optional zeigt der Dialog den Schalter „Als Kopie importieren“
+/// (IR-Blaster/iodn-Flow).
+class _ImportDeviceSelectionDialog extends StatefulWidget {
+  final String title;
+  final String fileName;
+  final List<ImportDeviceChoice> devices;
+  final bool showAsCopySwitch;
+  final bool initialAsCopy;
+
+  const _ImportDeviceSelectionDialog({
+    required this.title,
+    required this.fileName,
+    required this.devices,
+    required this.showAsCopySwitch,
+    required this.initialAsCopy,
+  });
+
+  @override
+  State<_ImportDeviceSelectionDialog> createState() =>
+      _ImportDeviceSelectionDialogState();
+}
+
+class _ImportDeviceSelectionDialogState
+    extends State<_ImportDeviceSelectionDialog> {
+  late final Set<String> _selected;
+  late bool _asCopy;
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = <String>{for (final device in widget.devices) device.id};
+    _asCopy = widget.initialAsCopy;
+  }
+
+  bool get _allSelected => _selected.length == widget.devices.length;
+
+  String _subtitleText(ImportDeviceChoice device) {
+    final parts = <String>[];
+    final subtitle = device.subtitle?.trim();
+    if (subtitle != null && subtitle.isNotEmpty) parts.add(subtitle);
+    parts.add(
+      device.keyCount == 1 ? '1 Taste' : '${device.keyCount} Tasten',
+    );
+    return parts.join(' · ');
+  }
+
+  void _selectAll() {
+    Haptics.tap();
+    setState(() {
+      _selected
+        ..clear()
+        ..addAll(widget.devices.map((device) => device.id));
+    });
+  }
+
+  void _selectNone() {
+    Haptics.tap();
+    setState(() => _selected.clear());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      icon: const Icon(Icons.settings_remote),
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              widget.fileName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: <Widget>[
+                TextButton(
+                  onPressed: _allSelected ? null : _selectAll,
+                  child: const Text('Alle auswählen'),
+                ),
+                TextButton(
+                  onPressed: _selected.isEmpty ? null : _selectNone,
+                  child: const Text('Alle abwählen'),
+                ),
+                const Spacer(),
+                Text(
+                  '${_selected.length} ausgewählt',
+                  style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                ),
+              ],
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 360),
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: widget.devices.length,
+                itemBuilder: (context, index) {
+                  final device = widget.devices[index];
+                  final checked = _selected.contains(device.id);
+                  return CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: checked,
+                    onChanged: (value) {
+                      Haptics.tap();
+                      setState(() {
+                        if (value == true) {
+                          _selected.add(device.id);
+                        } else {
+                          _selected.remove(device.id);
+                        }
+                      });
+                    },
+                    title: Text(
+                      device.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      _subtitleText(device),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  );
+                },
+              ),
+            ),
+            if (widget.showAsCopySwitch) ...<Widget>[
+              const SizedBox(height: 4),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Als Kopie importieren'),
+                subtitle: const Text('Neue IDs und Namenszusatz „(Kopie)“ – Originale bleiben unverändert.'),
+                value: _asCopy,
+                onChanged: (value) {
+                  Haptics.tap();
+                  setState(() => _asCopy = value);
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Abbrechen'),
+        ),
+        FilledButton.icon(
+          onPressed: _selected.isEmpty
+              ? null
+              : () {
+                  Haptics.press();
+                  Navigator.of(context).pop(
+                    ImportDeviceSelection(
+                      selectedIds: Set<String>.of(_selected),
+                      asCopy: _asCopy,
+                    ),
+                  );
+                },
+          icon: const Icon(Icons.file_download_outlined, size: 18),
+          label: Text('Importieren (${_selected.length})'),
         ),
       ],
     );

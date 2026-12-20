@@ -10,9 +10,10 @@ import '../../utils/haptics.dart';
 /// Rahmen der App mit der unteren Navigationsleiste (4 Hauptbereiche).
 ///
 /// Makros ist kein eigener Tab mehr und wird über den Startbildschirm als
-/// Root-Route geöffnet. Kümmert sich außerdem um eingehende
-/// `.ultraremote`-Dateien: Beim Start und bei neuen Intents (Datei angetippt
-/// oder geteilt) wird die Importvorschau angezeigt.
+/// Root-Route geöffnet. Kümmert sich außerdem um eingehende Importdateien:
+/// Beim Start und bei neuen Intents (Datei angetippt oder geteilt) wird
+/// das Format automatisch erkannt (Ultra Remote, IR-Blaster/iodn oder
+/// Flipper-`.ir`) und der passende Import-Flow angezeigt.
 class AppShell extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
@@ -71,15 +72,15 @@ class _AppShellState extends ConsumerState<AppShell> {
       }
       final content = incoming.content;
       if (content == null) return;
-      final result = await showUltraRemoteImportDialog(
+      // Smart-Flow statt direkter Ultra-Remote-Vorschau, damit auch
+      // geteilte/angetippte IR-Blaster- (iodn) und Flipper-Dateien
+      // erkannt und passend importiert werden.
+      await showDetectedImportDialog(
         context,
         ref,
         fileName: incoming.name,
         content: content,
       );
-      if (result != null && mounted) {
-        await showImportResultDialog(context, result);
-      }
     } finally {
       _checking = false;
     }

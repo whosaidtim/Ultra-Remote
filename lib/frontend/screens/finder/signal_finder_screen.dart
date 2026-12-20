@@ -25,27 +25,62 @@ import '../../widgets/ir_button_tile.dart';
 class SignalFinderScreen extends ConsumerWidget {
   const SignalFinderScreen({super.key});
 
+  // Kategorie-Slug (wie in `CatalogRepository.categoryLabels`, alle
+  // 44 Slugs der gebündelten Datenbank) → kleines Material-Symbol für
+  // das geschlossene Geräteart-Feld, die Menü-Einträge und die
+  // Marken-Zeilen. Unbekannte Slugs fallen auf `category_outlined`
+  // zurück, `null` („Alle Kategorien“) nutzt das Apps-Symbol.
+  static const Map<String, IconData> _categoryIcons =
+      <String, IconData>{
+        'TVs': Icons.tv,
+        'SoundBars': Icons.speaker,
+        'Speakers': Icons.headphones,
+        'Projectors': Icons.videocam,
+        'Blu-Ray': Icons.album,
+        'Streaming_Devices': Icons.live_tv,
+        'Audio_and_Video_Receivers': Icons.surround_sound,
+        'DVD_Players': Icons.movie,
+        'Monitors': Icons.monitor,
+        'ACs': Icons.ac_unit,
+        'Fans': Icons.wind_power,
+        'LED_Lighting': Icons.lightbulb,
+        'CD_Players': Icons.music_note,
+        'TV_Tuner': Icons.satellite,
+        'Universal_TV_Remotes': Icons.settings_remote,
+        'Cable_Boxes': Icons.dvr,
+        'Air_Purifiers': Icons.air,
+        'Bidet': Icons.water_drop,
+        'CCTV': Icons.security,
+        'Cameras': Icons.photo_camera,
+        'Car_Multimedia': Icons.directions_car,
+        'Clocks': Icons.access_time,
+        'Computers': Icons.computer,
+        'Consoles': Icons.sports_esports,
+        'Converters': Icons.swap_horiz,
+        'DVB-T': Icons.settings_input_antenna,
+        'Digital_Signs': Icons.smart_display,
+        'Dust_Collectors': Icons.factory,
+        'Fireplaces': Icons.fireplace,
+        'Head_Units': Icons.radio,
+        'Heaters': Icons.whatshot,
+        'Humidifiers': Icons.waves,
+        'KVM': Icons.keyboard,
+        'Laserdisc': Icons.play_circle_outline,
+        'Miscellaneous': Icons.category_outlined,
+        'Multimedia': Icons.music_video,
+        'Picture_Frames': Icons.photo,
+        'Toys': Icons.toys,
+        'Touchscreen_Displays': Icons.touch_app,
+        'VCR': Icons.video_library,
+        'Vacuum_Cleaners': Icons.cleaning_services,
+        'Videoconferencing': Icons.video_call,
+        'Whiteboards': Icons.dashboard,
+        'Window_cleaners': Icons.window,
+      };
+
   static IconData _categoryIcon(String? slug) {
-    switch (slug) {
-      case 'TVs':
-        return Icons.tv;
-      case 'SoundBars':
-        return Icons.speaker;
-      case 'Audio_and_Video_Receivers':
-        return Icons.surround_sound;
-      case 'Projectors':
-        return Icons.videocam;
-      case 'ACs':
-        return Icons.ac_unit;
-      case 'Streaming_Devices':
-        return Icons.live_tv;
-      case 'Fans':
-        return Icons.wind_power;
-      case 'LED_Lighting':
-        return Icons.lightbulb;
-      default:
-        return Icons.devices_other;
-    }
+    if (slug == null) return Icons.apps;
+    return _categoryIcons[slug] ?? Icons.category_outlined;
   }
 
   static DeviceCategory _mapCategory(String slug) {
@@ -312,6 +347,76 @@ class _BrandSelectionViewState extends ConsumerState<_BrandSelectionView> {
     setState(() {});
   }
 
+  // Kleines Anker-Popup direkt unter dem Info-Symbol (wie beim
+  // Intervall im TV-Killer, nur nach unten geöffnet): Die Karte
+  // wächst per Fade+Scale aus dem Symbol heraus und schließt beim
+  // Tippen außerhalb (Barrier). Ersetzt die frühere große
+  // Erklärungs-Card; der Text ist derselbe Hinweistext, ohne
+  // zusätzliche Überschrift.
+  void _showFinderInfo(BuildContext anchorContext) {
+    final box = anchorContext.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final anchorRect = box.localToGlobal(Offset.zero) & box.size;
+    final screenSize = MediaQuery.sizeOf(anchorContext);
+    final scheme = Theme.of(anchorContext).colorScheme;
+    final cardWidth = screenSize.width - 24 < 280
+        ? screenSize.width - 24
+        : 280.0;
+    var left = anchorRect.right - cardWidth;
+    if (left < 12) left = 12;
+    final maxLeft = screenSize.width - 12 - cardWidth;
+    if (left > maxLeft) left = maxLeft;
+    final top = anchorRect.bottom + 8;
+
+    showGeneralDialog<void>(
+      context: anchorContext,
+      barrierDismissible: true,
+      barrierLabel: 'Hinweis schließen',
+      barrierColor: Colors.black.withValues(alpha: 0.08),
+      transitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        return Stack(
+          children: <Widget>[
+            Positioned(
+              left: left,
+              top: top,
+              width: cardWidth,
+              child: Material(
+                elevation: 6,
+                color: scheme.primaryContainer,
+                shadowColor: Colors.black.withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  child: Text(
+                    'Modell unbekannt? Wähle die Marke und probiere '
+                    'die passenden Fernbedienungen aus der Datenbank '
+                    'durch – am besten mit Lauter/Leiser oder Stumm, '
+                    'ohne das Gerät auszuschalten.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.35,
+                      color: scheme.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+      transitionBuilder: (context, animation, secondaryAnimation, child) =>
+          FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              alignment: Alignment.topRight,
+              scale: Tween<double>(begin: 0.92, end: 1).animate(animation),
+              child: child,
+            ),
+          ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(signalFinderProvider);
@@ -343,12 +448,57 @@ class _BrandSelectionViewState extends ConsumerState<_BrandSelectionView> {
     // steht klein als Prefix im Feld, rechts die Auswahl mit Zähler und
     // der Pfeil. Das Menü folgt der `getCategories()`-Reihenfolge
     // („Alle Kategorien“ zuerst, dann die Kategorien wie geliefert).
+    // Die Menühöhe ist auf 60 % der Screenhöhe gedeckelt (das Panel
+    // scrollt intern), die Breite auf 320 dp; die Einträge sind nur
+    // 42 dp hoch statt der üblichen 48 dp.
+    final menuMaxHeight = MediaQuery.sizeOf(context).height * 0.6;
+
+    Widget categoryMenuItem({
+      required IconData icon,
+      required String label,
+      required bool selected,
+      required VoidCallback onPressed,
+    }) {
+      return MenuItemButton(
+        onPressed: onPressed,
+        style: MenuItemButton.styleFrom(
+          minimumSize: const Size(0, 42),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.centerLeft,
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 14),
+              ),
+            ),
+            const SizedBox(width: 8),
+            // Reservierter Platz rechts, damit alle Labels bündig
+            // beginnen; das Häkchen erscheint nur bei der Auswahl.
+            SizedBox(
+              width: 18,
+              child: selected
+                  ? Icon(Icons.check, size: 18, color: scheme.primary)
+                  : null,
+            ),
+          ],
+        ),
+      );
+    }
+
     final categoryField = MenuAnchor(
-      style: const MenuStyle(
+      style: MenuStyle(
         alignment: AlignmentDirectional.bottomStart,
-        minimumSize: WidgetStatePropertyAll<Size?>(Size(240, 0)),
+        minimumSize: const WidgetStatePropertyAll<Size?>(Size(240, 0)),
         maximumSize: WidgetStatePropertyAll<Size?>(
-          Size(320, double.infinity),
+          Size(320, menuMaxHeight),
         ),
       ),
       crossAxisUnconstrained: false,
@@ -379,54 +529,24 @@ class _BrandSelectionViewState extends ConsumerState<_BrandSelectionView> {
         );
       },
       menuChildren: <Widget>[
-        MenuItemButton(
+        categoryMenuItem(
+          icon: SignalFinderScreen._categoryIcon(null),
+          label: 'Alle Kategorien',
+          selected: state.category == null,
           onPressed: () {
             Haptics.tap();
             controller.setCategory(null);
           },
-          child: Row(
-            children: <Widget>[
-              SizedBox(
-                width: 18,
-                child: state.category == null
-                    ? Icon(Icons.check, size: 18, color: scheme.primary)
-                    : null,
-              ),
-              const SizedBox(width: 8),
-              const Flexible(
-                child: Text(
-                  'Alle Kategorien',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
         ),
         for (final category in categories)
-          MenuItemButton(
+          categoryMenuItem(
+            icon: SignalFinderScreen._categoryIcon(category.slug),
+            label: '${category.label} (${category.deviceCount})',
+            selected: state.category == category.slug,
             onPressed: () {
               Haptics.tap();
               controller.setCategory(category.slug);
             },
-            child: Row(
-              children: <Widget>[
-                SizedBox(
-                  width: 18,
-                  child: state.category == category.slug
-                      ? Icon(Icons.check, size: 18, color: scheme.primary)
-                      : null,
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    '${category.label} (${category.deviceCount})',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
           ),
       ],
       child: Row(
@@ -554,27 +674,6 @@ class _BrandSelectionViewState extends ConsumerState<_BrandSelectionView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Icon(Icons.lightbulb_outline, color: scheme.primary),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'Modell unbekannt? Wähle die Marke und probiere die passenden '
-                            'Fernbedienungen aus der Datenbank durch – am besten mit '
-                            'Lauter/Leiser oder Stumm, ohne das Gerät auszuschalten.',
-                            style: TextStyle(color: scheme.onSurfaceVariant, height: 1.4),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
                 categoryField,
                 const SizedBox(height: 12),
                 TextField(
@@ -613,6 +712,18 @@ class _BrandSelectionViewState extends ConsumerState<_BrandSelectionView> {
                         ),
                       ),
                       const SizedBox(width: 8),
+                      // Schlankes Info-Symbol statt der früheren
+                      // großen Erklärungs-Card: ein Anker-Popup
+                      // unterhalb des Symbols zeigt denselben Text.
+                      Builder(
+                        builder: (buttonContext) => IconButton(
+                          tooltip: 'Hilfe zum Signal-Finder',
+                          icon: const Icon(Icons.info_outline, size: 19),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _showFinderInfo(buttonContext),
+                        ),
+                      ),
+                      const SizedBox(width: 2),
                       sortButton,
                     ],
                   ),
@@ -640,62 +751,55 @@ class _BrandSelectionViewState extends ConsumerState<_BrandSelectionView> {
               itemBuilder: (context, index) {
                 final brand = brands[index];
                 final isLast = index == brands.length - 1;
-                // Schlanke einzeilige Zeile (44 dp statt zweizeiliger
-                // ~72 dp): kleine Icon-Box (28 dp, Icon 16 dp), Markenname
-                // 14 sp fett und die Gerätezahl klein inline dahinter.
-                // Der Name ist `Flexible` mit Ellipsis, damit lange Namen
-                // (auch in der Ahem-Testschrift) nicht überlaufen; die
-                // Gerätezahl bleibt als eigener Text erhalten.
+                // Kompakte zweizeilige Zeile (~56 dp): Icon-Box
+                // (36 dp) mit dem Kategorie-Symbol der aktuellen
+                // Geräteart, Markenname fett in Zeile 1 und die
+                // Gerätezahl als eigene zweite Zeile darunter.
+                // Beide Texte kürzen mit Ellipsis, damit lange Namen
+                // (auch in der Ahem-Testschrift) nicht überlaufen.
                 return RepaintBoundary(
                   key: ValueKey<String>('finder-brand-${brand.id}'),
                   child: Card(
                     margin: EdgeInsets.only(bottom: isLast ? 0 : 2),
                     child: ListTile(
-                      dense: true,
-                      visualDensity: VisualDensity.compact,
-                      minTileHeight: 44,
-                      minVerticalPadding: 4,
-                      contentPadding:
-                          const EdgeInsets.symmetric(horizontal: 12),
+                      minTileHeight: 56,
+                      minVerticalPadding: 8,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
                       leading: Container(
-                        width: 28,
-                        height: 28,
+                        width: 36,
+                        height: 36,
                         decoration: BoxDecoration(
                           color: scheme.secondaryContainer,
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Icon(
                           categoryIcon,
-                          size: 16,
+                          size: 18,
                           color: scheme.onSecondaryContainer,
                         ),
                       ),
-                      title: Row(
-                        children: <Widget>[
-                          Flexible(
-                            child: Text(
-                              brand.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            brand.deviceCount == 1
-                                ? '1 Gerät'
-                                : '${brand.deviceCount} Geräte',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+                      title: Text(
+                        brand.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: Text(
+                        brand.deviceCount == 1
+                            ? '1 Gerät'
+                            : '${brand.deviceCount} Geräte',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                       trailing: Icon(
                         Icons.chevron_right,

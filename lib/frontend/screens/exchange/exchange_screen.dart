@@ -3,16 +3,12 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../backend/exchange/ultraremote_codec.dart';
 import '../../../backend/exchange/ultraremote_service.dart';
-import '../../../backend/flipper/flipper_ir_parser.dart';
 import '../../../backend/models/remote_device.dart';
 import '../../../backend/models/room.dart';
-import '../../dialogs/common_dialogs.dart';
-import '../../dialogs/flipper_import_dialog.dart';
 import '../../dialogs/import_dialog.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/home_providers.dart';
@@ -21,7 +17,9 @@ import '../../utils/feedback.dart';
 import '../../utils/haptics.dart';
 import '../../utils/icon_catalog.dart';
 
-/// Import, Export und Teilen von `.ultraremote`-Dateien sowie Flipper-`.ir`-Import.
+/// Import, Export und Teilen von `.ultraremote`-Dateien. Beim Import wird
+/// das Format automatisch erkannt (Ultra Remote, IR-Blaster/iodn oder
+/// Flipper-`.ir`); der passende Import-Flow wird im Smart-Dialog gestartet.
 class ExchangeScreen extends ConsumerStatefulWidget {
   const ExchangeScreen({super.key});
 
@@ -168,55 +166,18 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
     }
   }
 
-  Future<void> _importUltraRemote() async {
+  /// Wählt eine Datei aus und startet den Smart-Import: Das Format
+  /// (Ultra Remote, IR-Blaster/iodn oder Flipper-`.ir`) wird automatisch
+  /// erkannt, danach zeigt der passende Flow Geräte-Auswahl bzw. Vorschau.
+  /// Beide Import-Buttons (allgemein und Flipper) nutzen diesen Weg.
+  Future<void> _importDetectedFile() async {
     final picked = await _pickTextFile();
     if (picked == null || !mounted) return;
-    final result = await showUltraRemoteImportDialog(
+    await showDetectedImportDialog(
       context,
       ref,
       fileName: picked.name,
       content: picked.content,
-    );
-    if (result == null || !mounted) return;
-    await showImportResultDialog(context, result);
-  }
-
-  Future<void> _importFlipper() async {
-    final picked = await _pickTextFile();
-    if (picked == null || !mounted) return;
-    final FlipperIrFile parsed;
-    try {
-      parsed = FlipperIrParser.parse(picked.content);
-    } on FlipperParseException catch (error) {
-      await showInfoDialog(
-        context,
-        title: 'Flipper-Datei nicht lesbar',
-        message: error.message,
-      );
-      return;
-    }
-    if (!mounted) return;
-    final rooms = await ref.read(roomRepositoryProvider).getRooms();
-    if (!mounted) return;
-    final result = await showFlipperImportDialog(
-      context,
-      ref,
-      file: parsed,
-      fileName: picked.name,
-      rooms: rooms,
-    );
-    if (result == null || !mounted) return;
-    final router = GoRouter.of(context);
-    final skippedText = result.skippedCount > 0
-        ? ' ${result.skippedCount} ${result.skippedCount == 1 ? 'Signal wurde' : 'Signale wurden'} übersprungen.'
-        : '';
-    showAppSnackBar(
-      context,
-      '„${result.remote.device.name}“ mit ${result.importedCount} ${result.importedCount == 1 ? 'Taste' : 'Tasten'} importiert.$skippedText',
-      action: SnackBarAction(
-        label: 'Öffnen',
-        onPressed: () => router.push('/remote/${result.remote.device.id}'),
-      ),
     );
   }
 
@@ -380,17 +341,20 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
           // Import
           // -----------------------------------------------------------
           _Section(
-            title: 'Importieren (.ultraremote)',
+            title: 'Importieren',
             icon: Icons.file_download_outlined,
             children: <Widget>[
               Text(
-                'Öffnet eine .ultraremote-Datei, zeigt eine Vorschau und fügt die '
-                'enthaltenen Fernbedienungen, Makros und Räume hinzu.',
+                'Wähle eine Ultra-Remote-Datei (.ultraremote), eine '
+                'IR-Blaster-Datei (iodn) oder eine Flipper-.ir-Datei aus. '
+                'Das Format wird automatisch erkannt – danach kannst du '
+                'auswählen, welche Geräte aus der Datei importiert werden '
+                'sollen.',
                 style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
               ),
               const SizedBox(height: 12),
               FilledButton.tonalIcon(
-                onPressed: _importUltraRemote,
+                onPressed: _importDetectedFile,
                 icon: const Icon(Icons.folder_open, size: 18),
                 label: const Text('Datei auswählen'),
               ),
@@ -407,13 +371,16 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
               Text(
                 'Liest eine Flipper-.ir-Datei nach dem offiziellen Standard und legt '
                 'daraus eine neue Fernbedienung mit deutschen Tastennamen an. '
-                'Unterstützt werden NEC, NECext, NEC42, Samsung32, RC5/RC5X, RC6, '
-                'SIRC, Kaseikyo, Pioneer, RCA und Raw-Signale.',
+                'Auch hier wird das Format automatisch erkannt: '
+                'Ultra-Remote- und IR-Blaster-Dateien werden ebenfalls '
+                'verstanden. Unterstützt werden NEC, NECext, NEC42, '
+                'Samsung32, RC5/RC5X, RC6, SIRC, Kaseikyo, Pioneer, RCA '
+                'und Raw-Signale.',
                 style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
               ),
               const SizedBox(height: 12),
               FilledButton.tonalIcon(
-                onPressed: _importFlipper,
+                onPressed: _importDetectedFile,
                 icon: const Icon(Icons.folder_open, size: 18),
                 label: const Text('Flipper-.ir-Datei auswählen'),
               ),
@@ -430,8 +397,9 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Tipp: Tippst du eine .ultraremote-Datei im Dateimanager an, schlägt '
-                    'Android Ultra Remote direkt zum Öffnen vor.',
+                    'Tipp: Tippst du eine Ultra-Remote- oder IR-Blaster-Datei im '
+                    'Dateimanager an, schlägt Android Ultra Remote direkt zum '
+                    'Öffnen vor – das Format wird automatisch erkannt.',
                     style: TextStyle(fontSize: 12.5, height: 1.35, color: scheme.onSurfaceVariant),
                   ),
                 ),
