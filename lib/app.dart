@@ -86,39 +86,53 @@ class _CatalogGateState extends ConsumerState<_CatalogGate> {
   }
 
   /// Lädt die Gerätedatenbank herunter, baut sie lokal auf und setzt das
-  /// fertige Repository in [catalogRepositoryProvider]. Fehler landen in
-  /// [_errorMessage] (Anzeige mit „Erneut versuchen“/„Offline
-  /// fortfahren“); es gibt keinen automatischen Retry.
+  /// fertige Repository in [catalogRepositoryProvider]. Ein transienter
+  /// Fehler beim allerersten Start (z. B. abgebrochener Download) wird
+  /// einmal automatisch nach 2 Sekunden wiederholt; danach landen
+  /// Fehler in [_errorMessage] (Anzeige mit „Erneut versuchen“/
+  /// „Offline fortfahren“).
   Future<void> _startSetup() async {
     if (_running) return;
     _running = true;
-    if (mounted) {
-      setState(() {
-        _errorMessage = null;
-        _status = 'Wird heruntergeladen …';
-      });
-    }
+    Object? lastError;
     try {
-      final supportDirectory = await getApplicationSupportDirectory();
-      if (!mounted) return;
-      final repository =
-          await CatalogUpdateService(supportDirectory).downloadAndInstall(
+      for (var attempt = 0; attempt < 2; attempt++) {
+        if (mounted) {
+          setState(() {
+            _errorMessage = null;
+            _status = 'Wird heruntergeladen …';
+          });
+        }
+        try {
+          final supportDirectory = await getApplicationSupportDirectory();
+          if (!mounted) return;
+          final repository = await CatalogUpdateService(
+            supportDirectory,
+          ).downloadAndInstall(
             onProgress: (stage) {
               if (!mounted) return;
               setState(() => _status = stage);
             },
           );
-      if (!mounted) return;
-      ref.read(catalogRepositoryProvider.notifier).state = repository;
-    } on CatalogUpdateException catch (error) {
-      if (!mounted) return;
-      setState(() => _errorMessage = error.message);
-    } catch (_) {
+          if (!mounted) return;
+          ref.read(catalogRepositoryProvider.notifier).state = repository;
+          return;
+        } catch (error) {
+          lastError = error;
+          debugPrint('Erststart-Katalog Versuch ${attempt + 1} fehlgeschlagen: $error');
+          if (attempt == 0) {
+            if (mounted) setState(() => _status = 'Erneut versuchen …');
+            await Future<void>.delayed(const Duration(seconds: 2));
+            if (!mounted) return;
+          }
+        }
+      }
       if (!mounted) return;
       setState(
-        () => _errorMessage =
-            'Die Gerätedatenbank konnte nicht eingerichtet werden. '
-            'Bitte die Internetverbindung prüfen und es erneut versuchen.',
+        () => _errorMessage = lastError is CatalogUpdateException
+            ? lastError.message
+            : 'Die Gerätedatenbank konnte nicht eingerichtet werden. '
+                  'Bitte die Internetverbindung prüfen und es erneut versuchen.',
       );
     } finally {
       _running = false;

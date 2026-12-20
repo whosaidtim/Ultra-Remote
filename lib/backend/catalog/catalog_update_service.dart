@@ -205,7 +205,8 @@ class CatalogUpdateService {
       }
     } on CatalogUpdateException {
       rethrow;
-    } catch (_) {
+    } catch (error) {
+      stderr.writeln('Katalog-Aufbau im Isolate fehlgeschlagen: $error');
       throw const CatalogUpdateException(
         'Die heruntergeladene Datenbank ist ungültig.',
       );
@@ -485,7 +486,8 @@ class CatalogUpdateService {
     }
     try {
       return ZipDecoder().decodeBytes(bytes, throwOnError: true);
-    } on Exception {
+    } on Exception catch (error) {
+      stderr.writeln('Zip-Dekodierung fehlgeschlagen ($bytes Bytes): $error');
       throw const CatalogUpdateException(
         'Die heruntergeladene Datenbank ist ungültig.',
       );
@@ -778,8 +780,10 @@ Map<String, Object?> _buildCatalogIsolateEntry(Map<String, Object?> args) {
     );
     return const <String, Object?>{'ok': true};
   } on CatalogUpdateException catch (error) {
+    stderr.writeln('Katalog-Aufbau (Isolate): ${error.message}');
     return <String, Object?>{'ok': false, 'message': error.message};
-  } catch (_) {
+  } catch (error) {
+    stderr.writeln('Katalog-Aufbau (Isolate, unerwartet): $error');
     return const <String, Object?>{
       'ok': false,
       'message': 'Die heruntergeladene Datenbank ist ungültig.',
