@@ -26,6 +26,10 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
   double? _intervalDraft;
   Timer? _searchDebounce;
 
+  // Anzeige-Sortierung nur für den Abschnitt „Beliebte Marken“ (nicht
+  // persistent; Auswahl und Cache bleiben unberührt).
+  PopularBrandSortMode _popularSortMode = PopularBrandSortMode.manufacturer;
+
   // Cache für teure Aggregation (Coderlisten/Zusammenfassungen): wird nur
   // neu berechnet, wenn sich Katalog, Modus, Auswahl oder Einstellungen
   // ändern – nicht bei jedem Rebuild (z. B. Fortschritts-Updates).
@@ -118,7 +122,12 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
     final tvkillOnlyCount = _cachedCuratedCodeCount;
     final catalogCodeCount = _cachedCatalogCodeCount;
     final brandList = _cachedBrandList;
-    final popularBrands = _cachedPopularBrands;
+    // Reine Anzeige-Sortierung der beliebten Marken aus dem (ungeänderten)
+    // Cache – die übrigen Marken bleiben alphabetisch (siehe Cache oben).
+    final popularBrands = sortPopularTvBrands(
+      _cachedPopularBrands,
+      _popularSortMode,
+    );
     final otherBrands = _cachedOtherBrands;
 
     // Slider-Maximum ist 2 s: gespeicherte Werte darüber werden hier auf
@@ -310,6 +319,11 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                     otherBrands: otherBrands,
                     selectedBrandIds: state.selectedBrandIds,
                     running: state.running,
+                    sortMode: _popularSortMode,
+                    onSortModeChanged: (mode) {
+                      Haptics.tap();
+                      setState(() => _popularSortMode = mode);
+                    },
                     onToggle: (id) {
                       Haptics.tap();
                       controller.toggleBrand(id);
@@ -628,6 +642,10 @@ class _BrandList extends StatelessWidget {
   final List<TvKillerBrand> otherBrands;
   final Set<String> selectedBrandIds;
   final bool running;
+
+  /// Aktueller Sortiermodus nur für den Abschnitt „Beliebte Marken“.
+  final PopularBrandSortMode sortMode;
+  final ValueChanged<PopularBrandSortMode> onSortModeChanged;
   final ValueChanged<String> onToggle;
 
   const _BrandList({
@@ -635,6 +653,8 @@ class _BrandList extends StatelessWidget {
     required this.otherBrands,
     required this.selectedBrandIds,
     required this.running,
+    required this.sortMode,
+    required this.onSortModeChanged,
     required this.onToggle,
   });
 
@@ -660,15 +680,91 @@ class _BrandList extends StatelessWidget {
       );
     }
 
+    final headerStyle = TextStyle(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w700,
+      color: scheme.onSurfaceVariant,
+    );
+
     Widget header(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w700,
-          color: scheme.onSurfaceVariant,
-        ),
+      child: Text(text, style: headerStyle),
+    );
+
+    // Kopfzeile der beliebten Marken mit kompakter Sortier-Auswahl: Sie
+    // gilt nur für diesen Abschnitt (die übrigen Marken bleiben A–Z).
+    Widget popularHeader() => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              'Beliebte Marken',
+              style: headerStyle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          PopupMenuButton<PopularBrandSortMode>(
+            tooltip: 'Sortierung der beliebten Marken',
+            initialValue: sortMode,
+            onSelected: onSortModeChanged,
+            itemBuilder: (context) => <PopupMenuEntry<PopularBrandSortMode>>[
+              for (final mode in PopularBrandSortMode.values)
+                PopupMenuItem<PopularBrandSortMode>(
+                  value: mode,
+                  child: Row(
+                    children: <Widget>[
+                      SizedBox(
+                        width: 18,
+                        child: mode == sortMode
+                            ? Icon(
+                                Icons.check,
+                                size: 18,
+                                color: scheme.primary,
+                              )
+                            : null,
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          mode.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(
+                    Icons.sort,
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      sortMode.label,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
 
@@ -694,7 +790,7 @@ class _BrandList extends StatelessWidget {
     }
 
     if (popularBrands.isNotEmpty) {
-      items.add(header('Beliebte Marken'));
+      items.add(popularHeader());
       addBrands(<Widget>[
         for (final b in popularBrands)
           brandTile(
@@ -730,7 +826,11 @@ class _BrandList extends StatelessWidget {
 /// Material-3-Trackform: durchgehende Pill (16 dp hoch, an beiden Enden
 /// voll abgerundet) mit Lücke zum Thumb und je einem Stop-Punkt an den
 /// Track-Enden – keine Punktreihe über die Teilungen.
-/// Aktiv = primary (aus dem Theme), inaktiv = surfaceContainerHighest.
+/// Aktiv = primary (aus dem Theme), inaktiv = kontrastreiches
+/// `onSurfaceVariant` (Alpha 0,5, s. SliderTheme der Steuerleiste) – nicht
+/// der Leisten-Hintergrund. Die Endpunkte nutzen die Tick-Farben des Themes
+/// (aktiv: `onPrimary` auf primary, inaktiv: Leisten-Hintergrund auf Grau),
+/// sodass sie auf beiden Segmenten sichtbar sind.
 class _M3SliderTrackShape extends SliderTrackShape {
   const _M3SliderTrackShape();
 
@@ -1186,9 +1286,16 @@ class _ControlBar extends StatelessWidget {
             trackShape: const _M3SliderTrackShape(),
             tickMarkShape: SliderTickMarkShape.noTickMark,
             activeTrackColor: scheme.primary,
-            inactiveTrackColor: scheme.surfaceContainerHighest,
+            // Deutlicher Kontrast zum Leisten-Hintergrund
+            // (surfaceContainerHighest): sonst wäre der rechte (inaktive)
+            // Track praktisch unsichtbar.
+            inactiveTrackColor: scheme.onSurfaceVariant.withValues(
+              alpha: 0.5,
+            ),
             activeTickMarkColor: scheme.onPrimary,
-            inactiveTickMarkColor: scheme.onSurfaceVariant,
+            // Endpunkt auf dem inaktiven Track in der Hintergrundfarbe der
+            // Leiste – als sichtbarer Kontrastpunkt auf dem Grau.
+            inactiveTickMarkColor: scheme.surfaceContainerHighest,
             thumbColor: scheme.primary,
             disabledThumbColor: scheme.onSurface.withValues(alpha: 0.38),
             disabledActiveTrackColor: scheme.onSurface.withValues(alpha: 0.38),
@@ -1228,6 +1335,15 @@ class _ControlBar extends StatelessWidget {
               child: SizedBox(
                 height: 52,
                 child: FilledButton.icon(
+                  // Gleiche Formensprache wie der Repeat-Button daneben:
+                  // volle Rundung (20 dp) und 52 dp Höhe.
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 52),
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
                   onPressed: onStart,
                   icon: const Icon(Icons.play_arrow_rounded, size: 24),
                   label: const Text(
@@ -1240,18 +1356,29 @@ class _ControlBar extends StatelessWidget {
             const SizedBox(width: 10),
             Tooltip(
               message: repeat ? 'Wiederholen aktiv' : 'Wiederholen',
-              child: IconButton.filledTonal(
-                style: IconButton.styleFrom(
-                  minimumSize: const Size(52, 52),
-                  backgroundColor: repeat
-                      ? scheme.primaryContainer
-                      : scheme.surfaceContainerHighest,
-                  foregroundColor: repeat
-                      ? scheme.onPrimaryContainer
-                      : scheme.onSurfaceVariant,
+              // Eckig-abgerundeter FilledButton (kein Kreis-IconButton):
+              // gleiche Höhe (52) und Eckenradius (20) wie der Start-Button.
+              child: SizedBox(
+                width: 52,
+                height: 52,
+                child: FilledButton.tonal(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(52, 52),
+                    padding: EdgeInsets.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    backgroundColor: repeat
+                        ? scheme.primaryContainer
+                        : scheme.surfaceContainerHighest,
+                    foregroundColor: repeat
+                        ? scheme.primary
+                        : scheme.onSurfaceVariant,
+                  ),
+                  onPressed: onRepeatToggle,
+                  child: const Icon(Icons.repeat, size: 22),
                 ),
-                onPressed: onRepeatToggle,
-                icon: const Icon(Icons.repeat),
               ),
             ),
           ],
@@ -1266,19 +1393,32 @@ class _ControlBar extends StatelessWidget {
       onStop: onStop,
     );
 
-    // Weicher Morph: AnimatedSize interpoliert die Höhe zwischen beiden
-    // Inhalten, der Stack im Switcher verhindert das schlagartige
-    // Layout-Umschalten des Default-Layouts.
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOutCubic,
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-      decoration: BoxDecoration(
-        color: running
+    // Weicher Höhen-Morph ohne Sprung: Genau EIN AnimatedSize interpoliert
+    // die Höhe zwischen beiden Inhalten. Im Switcher-Layout bestimmt nur
+    // das aktuelle Kind die Stack-Höhe – ausgehende Kinder werden als
+    // Positioned darübergelegt und halten die Höhe nicht fest (früher
+    // blieben sie im Stack und ließen die Leiste beim Stoppen auf der
+    // Running-Höhe „hängen“, bis sie schlagartig auf das Idle-Kind fiel).
+    // Die Hintergrundfarbe läuft separat per TweenAnimationBuilder weich
+    // mit (kein AnimatedContainer um die Größenanimation).
+    return TweenAnimationBuilder<Color?>(
+      tween: ColorTween(
+        end: running
             ? scheme.primaryContainer
             : scheme.surfaceContainerHighest,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeInOutCubic,
+      builder: (context, color, child) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(24),
+          ),
+        ),
+        child: child,
       ),
       child: AnimatedSize(
         duration: const Duration(milliseconds: 300),
@@ -1290,9 +1430,15 @@ class _ControlBar extends StatelessWidget {
           switchOutCurve: Curves.easeInOutCubic,
           layoutBuilder: (currentChild, previousChildren) => Stack(
             alignment: Alignment.topLeft,
+            fit: StackFit.loose,
             children: <Widget>[
-              ...previousChildren,
-              ?currentChild,
+              // Ausgehende Kinder: fixiert an der oberen linken Kante,
+              // volle Breite, aber ohne Einfluss auf die Stack-Höhe.
+              for (final previous in previousChildren)
+                Positioned(left: 0, top: 0, right: 0, child: previous),
+              // Aktuelles Kind: bestimmt allein die Höhe, volle Breite.
+              if (currentChild != null)
+                SizedBox(width: double.infinity, child: currentChild),
             ],
           ),
           transitionBuilder: (child, animation) => FadeTransition(

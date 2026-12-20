@@ -259,7 +259,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('TV an'), findsOneWidget);
-      expect(find.textContaining('Pause danach: 500 ms'), findsOneWidget);
+      expect(find.textContaining('Pause danach: 0,5 s'), findsOneWidget);
 
       final steps = await harness.database.select(harness.database.macroSteps).get();
       expect(steps.single.label, 'TV an');

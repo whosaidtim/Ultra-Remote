@@ -71,6 +71,31 @@ class TvKillerBrand {
   });
 }
 
+/// Mischt die Codes mehrerer Marken im Round-Robin-Verfahren (reine
+/// Hilfsfunktion): zuerst der 1. Code jeder Marke, dann der 2. Code jeder
+/// Marke usw.
+///
+/// Dadurch wird nicht lange dieselbe Marke hintereinander gesendet, sondern
+/// möglichst schnell möglichst viele verschiedene Geräte/Fernbedienungen
+/// erreicht. Die Reihenfolge der Codes innerhalb einer Marke bleibt
+/// unverändert (die kuratierten Muster stehen je Marke weiterhin zuerst);
+/// die Marken-Reihenfolge ist die Eingabereihenfolge. Marken mit weniger
+/// Codes fallen in den späteren Runden einfach aus.
+List<TvKillerCode> interleaveTvKillerBrands(Iterable<TvKillerBrand> brands) {
+  final brandList = brands.toList(growable: false);
+  var maxCodes = 0;
+  for (final brand in brandList) {
+    if (brand.codes.length > maxCodes) maxCodes = brand.codes.length;
+  }
+  final result = <TvKillerCode>[];
+  for (var index = 0; index < maxCodes; index++) {
+    for (final brand in brandList) {
+      if (index < brand.codes.length) result.add(brand.codes[index]);
+    }
+  }
+  return result;
+}
+
 /// Kombiniert die kuratierten tvkill-Muster mit den Power-Codes des
 /// Gerätekatalogs.
 class TvKillerCatalog {
@@ -80,10 +105,10 @@ class TvKillerCatalog {
 
   const TvKillerCatalog(this.brands);
 
-  /// Alle Codes in Sende-Reihenfolge (Universal-Modus).
-  List<TvKillerCode> get universalCodes => <TvKillerCode>[
-        for (final brand in brands) ...brand.codes,
-      ];
+  /// Alle Codes in Sende-Reihenfolge (Universal-Modus): die Marken werden
+  /// per Round-Robin gemischt (siehe [interleaveTvKillerBrands]), statt alle
+  /// Codes einer Marke am Stück zu senden.
+  List<TvKillerCode> get universalCodes => interleaveTvKillerBrands(brands);
 
   int get codeCount => universalCodes.length;
 

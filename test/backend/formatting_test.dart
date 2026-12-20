@@ -27,10 +27,14 @@ void main() {
   });
 
   group('formatDurationMs', () {
-    test('formatiert Millisekunden und Sekunden auf Deutsch', () {
-      expect(formatDurationMs(450), '450 ms');
+    test('formatiert Sekunden auf Deutsch, auch unter einer Sekunde', () {
+      expect(formatDurationMs(0), '0 s');
+      expect(formatDurationMs(200), '0,2 s');
+      expect(formatDurationMs(400), '0,4 s');
+      expect(formatDurationMs(900), '0,9 s');
       expect(formatDurationMs(1000), '1 s');
       expect(formatDurationMs(1500), '1,5 s');
+      expect(formatDurationMs(2000), '2 s');
       expect(formatDurationMs(20000), '20 s');
     });
   });
