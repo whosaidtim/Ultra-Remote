@@ -1,6 +1,7 @@
 import '../ir/ir_encoder_registry.dart';
 import '../ir/ir_validation_exception.dart';
 import '../models/macro.dart';
+import '../platform/ir_transmitter.dart';
 import '../util/ir_callbacks.dart';
 
 /// Fortschritt während der Ausführung eines Makros.
@@ -86,6 +87,14 @@ class MacroEngine {
         final signal = registry.compile(step.code);
         await send(signal);
       } on IrValidationException catch (error) {
+        return MacroRunResult(
+          completed: false,
+          cancelled: false,
+          executedSteps: executed,
+          errorMessage:
+              'Schritt ${i + 1} („${step.label}“): ${error.message}',
+        );
+      } on IrTransmissionException catch (error) {
         return MacroRunResult(
           completed: false,
           cancelled: false,

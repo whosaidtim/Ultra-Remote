@@ -75,13 +75,13 @@ Das Flutter-Projekt liegt im Repository-Root. Die fachliche Trennung erfolgt üb
 │   │   ├── catalog/              catalog_schema, catalog_database, catalog_repository, catalog_loader
 │   │   ├── database/             tables.dart, app_database.dart (+ generiertes app_database.g.dart)
 │   │   ├── repositories/         room_, remote_, sort_, macro_, settings_repository
-│   │   ├── platform/             ir_transmitter (IrTransmitter, DemoIrTransmitter, IrGateway),
+│   │   ├── platform/             ir_transmitter (IrTransmitter, IrTransmissionException),
 │   │   │                         file_intent_channel
 │   │   └── util/                 button_naming, formatting, ir_callbacks
 │   └── frontend/                 Alles Sichtbare – nutzt nur die Backend-Schnittstellen
 │       ├── theme/                app_theme.dart (Fallback-Seeds, AMOLED-Dark, Material-3-Komponenten)
 │       ├── router/               app_router.dart (Shell + Unterseiten)
-│       ├── providers/            app_ (Infrastruktur, Settings, IrGateway, IrSendService),
+│       ├── providers/            app_ (Infrastruktur, Settings, IrSendService),
 │       │                         home_, remote_, macro_, finder_, tv_killer_providers
 │       ├── screens/
 │       │   ├── shell/            app_shell.dart – NavigationBar + Empfang eingehender .ultraremote-Dateien
@@ -96,7 +96,7 @@ Das Flutter-Projekt liegt im Repository-Root. Die fachliche Trennung erfolgt üb
 │       ├── dialogs/              common_dialogs, room_dialog, room_actions, remote_dialog, remote_actions,
 │       │                         room_picker_dialog, signal_editor_dialog, macro_dialog, delay_dialog,
 │       │                         import_dialog, flipper_import_dialog
-│       ├── widgets/              ir_button_tile, remote_tile, room_card (+ RoomTile), demo_banner,
+│       ├── widgets/              ir_button_tile, remote_tile, room_card (+ RoomTile), ir_hardware_banner,
 │       │                         empty_state, section_header, sort_menu_button, icon_picker
 │       └── utils/                haptics, icon_catalog, feedback, export_files
 ├── tool/
@@ -121,8 +121,9 @@ Das Flutter-Projekt liegt im Repository-Root. Die fachliche Trennung erfolgt üb
 
 1. Ein `IrCode` beschreibt ein Signal: Format (`protocol`, `pronto`, `raw`), Protokoll-ID, Parameter, Frequenz und Timing-Muster.
 2. `IrEncoderRegistry.instance.compile(code)` erzeugt ein `IrSignal` (Frequenz + Puls-/Pausenfolge in µs). Protokolle mit Toggle-Bit (RC5, RC5X, RC6, Marantz, Thomson7) verwalten ihren Toggle-Zustand im Encoder (`preview: true` verändert ihn nicht).
-3. `IrGateway.send(signal)` sendet echt über `IrTransmitter` (Platform Channel) oder simuliert im Demo-Modus (`DemoIrTransmitter`). `IrGateway` entscheidet anhand `DemoModePreference` (auto/on/off) und `IrHardwareInfo.hasIrEmitter`.
-4. `IrSendService.sendCode(code)` (Provider `irSendServiceProvider`) liefert ein `IrSendOutcome` mit deutschen Meldungen; `showSendOutcome` zeigt Fehler bzw. Demo-Hinweise als Snackbar.
+3. `IrTransmitter.transmit(signal)` sendet über den Platform Channel an den `ConsumerIrManager`; ohne IR-Blaster wirft er eine `IrTransmissionException` mit deutscher Meldung. Einen Demo-Modus gibt es bewusst nicht.
+4. `IrSendService.sendCode(code)` (Provider `irSendServiceProvider`) liefert ein `IrSendOutcome` (`ok`, `errorMessage`); `showSendOutcome` zeigt Fehler als Snackbar.
+5. `IrHardwareBanner` (Widget `ir_hardware_banner.dart`) erscheint nur, wenn `hardwareInfoProvider` abgeschlossen ist und `hasIrEmitter == false` liefert – nie während der Prüfung und nie auf Geräten mit IR-Blaster. `IrHardwareBanner` wird auf allen Hauptbildschirmen sowie in Raum- und Fernbedienungsansichten oben eingebunden.
 
 ### Protokolle (22)
 
@@ -216,7 +217,7 @@ $env:JAVA_HOME = "C:\Users\whosaidtim\jdk21"
 - [x] Signal-Finder mit Pflicht-Testtasten und Übernahme als Fernbedienung
 - [x] Import/Export/Teilen (`.ultraremote`) und Flipper-`.ir`-Import (UI)
 - [x] TV-Killer-Modus (Universal/Marken, Intervall, Wiederholung, Fortschritt, Stopp)
-- [x] Einstellungen (Theme, Dynamic Colors, Akzentfarben, Haptik, IR-Hardware, Demo-Modus, Datenquellen)
+- [x] Einstellungen (Theme, Dynamic Colors, Akzentfarben, Haptik, IR-Hardware, Datenquellen)
 - [x] Tests: 101 Tests (Backend, Plattform, 8 Widget-Tests) grün; `flutter analyze` ohne Befunde
 - [x] Debug-APK erfolgreich gebaut (`flutter build apk --debug`)
 

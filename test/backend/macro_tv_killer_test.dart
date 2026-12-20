@@ -10,6 +10,7 @@ import 'package:ultra_remote/backend/models/catalog_models.dart';
 import 'package:ultra_remote/backend/models/ir_code.dart';
 import 'package:ultra_remote/backend/models/ir_signal.dart';
 import 'package:ultra_remote/backend/models/macro.dart';
+import 'package:ultra_remote/backend/platform/ir_transmitter.dart';
 import 'package:ultra_remote/backend/repositories/settings_repository.dart';
 import 'package:ultra_remote/backend/tv_killer/tv_kill_data.dart';
 import 'package:ultra_remote/backend/tv_killer/tv_killer_catalog.dart';
@@ -100,11 +101,26 @@ void main() {
 
     test('meldet Fehler beim Senden', () async {
       final engine = MacroEngine(
-        send: (signal) async => throw Exception('kein IR-Blaster'),
+        send: (signal) async => throw Exception('unbekannt'),
       );
       final result = await engine.run(_macro(<MacroStep>[_step('a', 0, _nec, 0)]));
       expect(result.completed, isFalse);
       expect(result.errorMessage, contains('Senden fehlgeschlagen'));
+    });
+
+    test('meldet fehlenden IR-Blaster mit deutscher Meldung', () async {
+      final engine = MacroEngine(
+        send: (signal) async => throw const IrTransmissionException(
+          'Auf diesem Gerät ist kein IR-Blaster verfügbar.',
+        ),
+      );
+      final result = await engine.run(_macro(<MacroStep>[_step('a', 0, _nec, 0)]));
+      expect(result.completed, isFalse);
+      expect(result.errorMessage, contains('Schritt 1 („Schritt a“)'));
+      expect(
+        result.errorMessage,
+        contains('kein IR-Blaster verfügbar'),
+      );
     });
 
     test('lässt sich während einer Pause abbrechen', () async {
@@ -305,7 +321,6 @@ void main() {
       final defaults = repo.load();
       expect(defaults.themePreference, AppThemePreference.system);
       expect(defaults.dynamicColorEnabled, isTrue);
-      expect(defaults.demoMode, DemoModePreference.auto);
       expect(defaults.tvKillerIntervalMs, 1000);
       expect(defaults.tvKillerRepeat, isFalse);
       expect(defaults.tvKillerIncludeCatalog, isTrue);
@@ -314,7 +329,6 @@ void main() {
         themePreference: AppThemePreference.dark,
         dynamicColorEnabled: false,
         seedColorIndex: 3,
-        demoMode: DemoModePreference.on,
         hapticsEnabled: false,
         tvKillerIntervalMs: 1500,
         tvKillerRepeat: true,
@@ -327,7 +341,6 @@ void main() {
       expect(loaded.themePreference, AppThemePreference.dark);
       expect(loaded.dynamicColorEnabled, isFalse);
       expect(loaded.seedColorIndex, 3);
-      expect(loaded.demoMode, DemoModePreference.on);
       expect(loaded.hapticsEnabled, isFalse);
       expect(loaded.tvKillerIntervalMs, 1500);
       expect(loaded.tvKillerRepeat, isTrue);

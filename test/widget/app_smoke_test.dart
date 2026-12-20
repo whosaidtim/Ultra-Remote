@@ -127,13 +127,14 @@ Finder dialogTextField(int index) => find
     .at(index);
 
 void main() {
-  testWidgets('Startbildschirm zeigt Leerzustände und Demo-Hinweis',
+  testWidgets('Startbildschirm zeigt Leerzustände und Hardware-Hinweis',
       (tester) async {
     await runAppTest(tester, (harness) async {
       expect(find.text('Ultra Remote'), findsOneWidget);
       expect(find.text('Noch keine Fernbedienungen hier'), findsOneWidget);
       expect(find.text('Noch keine Räume'), findsOneWidget);
-      expect(find.textContaining('Kein IR-Blaster erkannt'), findsOneWidget);
+      expect(find.textContaining('Kein IR-Blaster gefunden'), findsOneWidget);
+      expect(find.textContaining('Demo'), findsNothing);
       expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('Start')), findsOneWidget);
       expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('Makros')), findsOneWidget);
       expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('Finder')), findsOneWidget);
@@ -282,7 +283,7 @@ void main() {
     });
   });
 
-  testWidgets('TV-Killer startet im Demo-Modus und lässt sich stoppen',
+  testWidgets('TV-Killer startet und lässt sich stoppen',
       (tester) async {
     await runAppTest(tester, (_) async {
       await tapTab(tester, 'TV-Killer');
@@ -310,24 +311,29 @@ void main() {
       expect(find.textContaining('TV-Killer gestoppt'), findsOneWidget);
       expect(find.text('Erneut starten'), findsOneWidget);
       expect(find.text('Universal'), findsOneWidget);
-    });
+    }, hasIrEmitter: true);
   });
 
   testWidgets('Einstellungen zeigen Hardware-Status und Theme-Auswahl',
       (tester) async {
     await runAppTest(tester, (_) async {
+      // Mit IR-Blaster erscheint kein Hardware-Hinweis.
+      expect(find.textContaining('Kein IR-Blaster'), findsNothing);
+
       await tapTab(tester, 'Einstellungen');
 
       expect(find.text('Darstellung'), findsOneWidget);
-      expect(find.text('IR-Blaster & Demo-Modus'), findsOneWidget);
       expect(find.text('Dynamic Colors (Material You)'), findsOneWidget);
+      expect(find.textContaining('Demo'), findsNothing);
 
       await tester.scrollUntilVisible(
         find.text('IR-Blaster vorhanden'),
         250,
         scrollable: find.byType(Scrollable).first,
       );
+      expect(find.text('IR-Blaster'), findsOneWidget);
       expect(find.text('IR-Blaster vorhanden'), findsOneWidget);
+      expect(find.text('Hardware erneut prüfen'), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.text('Daten & Backup'),

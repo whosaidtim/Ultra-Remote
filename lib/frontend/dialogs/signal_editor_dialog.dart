@@ -248,11 +248,10 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
       _testing = false;
       if (outcome.ok) {
         final totalMs = (signal.totalDurationUs / 1000).round();
-        _testMessage = outcome.demo
-            ? '${outcome.infoMessage}'
-            : 'Signal gesendet: ${IrEncoderRegistry.instance.definitionFor(code.protocolId ?? '')?.displayName ?? IrCodeDescriber.describe(code)} · '
-                '${IrCodeDescriber.formatFrequency(signal.frequencyHz)} · '
-                '${signal.pattern.length} Werte · $totalMs ms.';
+        _testMessage =
+            'Signal gesendet: ${IrEncoderRegistry.instance.definitionFor(code.protocolId ?? '')?.displayName ?? IrCodeDescriber.describe(code)} · '
+            '${IrCodeDescriber.formatFrequency(signal.frequencyHz)} · '
+            '${signal.pattern.length} Werte · $totalMs ms.';
       } else {
         _error = outcome.errorMessage;
       }

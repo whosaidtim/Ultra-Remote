@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../providers/macro_providers.dart';
 import '../../utils/haptics.dart';
 import '../../utils/icon_catalog.dart';
-import '../../widgets/demo_banner.dart';
+import '../../widgets/ir_hardware_banner.dart';
 
 /// Führt ein Makro aus und zeigt den Fortschritt mit Stopp-Schaltfläche.
 class MacroRunScreen extends ConsumerStatefulWidget {
@@ -65,7 +65,7 @@ class _MacroRunScreenState extends ConsumerState<MacroRunScreen> {
       appBar: AppBar(title: const Text('Makro ausführen')),
       body: Column(
         children: <Widget>[
-          const DemoModeBanner(),
+          const IrHardwareBanner(),
           Expanded(
             child: Center(
               child: SingleChildScrollView(

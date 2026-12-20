@@ -164,10 +164,10 @@ class TvKillerController extends Notifier<TvKillerState> {
     if (state.running || codes.isEmpty) return;
     _runner?.stop();
     final settings = ref.read(effectiveSettingsProvider);
-    // Gateway einmalig festhalten, damit ein Einstellungswechsel den laufenden
+    // Sender einmalig festhalten, damit ein Einstellungswechsel den laufenden
     // Durchlauf nicht stört.
-    final gateway = ref.read(irGatewayProvider);
-    final runner = TvKillerRunner(send: gateway.send);
+    final transmitter = ref.read(irTransmitterProvider);
+    final runner = TvKillerRunner(send: transmitter.transmit);
     _runner = runner;
     state = state.copyWith(
       running: true,

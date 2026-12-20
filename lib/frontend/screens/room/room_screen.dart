@@ -11,7 +11,7 @@ import '../../dialogs/room_actions.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/home_providers.dart';
 import '../../utils/haptics.dart';
-import '../../widgets/demo_banner.dart';
+import '../../widgets/ir_hardware_banner.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/remote_tile.dart';
 import '../../widgets/sort_menu_button.dart';
@@ -123,7 +123,7 @@ class RoomScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 110),
         children: <Widget>[
-          const DemoModeBanner(),
+          const IrHardwareBanner(),
           if (remotes.isEmpty)
             EmptyState(
               icon: Icons.settings_remote_outlined,

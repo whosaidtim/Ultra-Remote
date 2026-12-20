@@ -11,7 +11,7 @@ import '../../providers/macro_providers.dart';
 import '../../utils/feedback.dart';
 import '../../utils/haptics.dart';
 import '../../utils/icon_catalog.dart';
-import '../../widgets/demo_banner.dart';
+import '../../widgets/ir_hardware_banner.dart';
 import '../../widgets/empty_state.dart';
 
 /// Übersicht aller Makros mit Start-, Bearbeiten- und Löschfunktion.
@@ -70,7 +70,7 @@ class MacrosScreen extends ConsumerWidget {
       ),
       body: Column(
         children: <Widget>[
-          const DemoModeBanner(),
+          const IrHardwareBanner(),
           Expanded(
             child: macrosAsync.isLoading && macros.isEmpty
                 ? const Center(child: CircularProgressIndicator())

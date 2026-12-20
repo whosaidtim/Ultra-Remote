@@ -14,7 +14,7 @@ import '../../providers/home_providers.dart';
 import '../../utils/feedback.dart';
 import '../../utils/haptics.dart';
 import '../../utils/icon_catalog.dart';
-import '../../widgets/demo_banner.dart';
+import '../../widgets/ir_hardware_banner.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/remote_tile.dart';
 import '../../widgets/room_card.dart';
@@ -105,7 +105,7 @@ class HomeScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 120),
         children: <Widget>[
-          const DemoModeBanner(),
+          const IrHardwareBanner(),
 
           // -------------------------------------------------------------
           // Favoriten (angeheftete Fernbedienungen)

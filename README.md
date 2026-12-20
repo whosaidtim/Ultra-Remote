@@ -2,7 +2,7 @@
 
 **Ultra Remote** ist eine universelle, moderne IR-Blaster-Fernbedienungs-App für Android – gebaut mit Flutter, Material 3 (Material You) und einem eigenen nativen Kotlin-Platform-Channel für den `ConsumerIrManager`.
 
-Primär entwickelt für ein Xiaomi 17 Ultra, aber kompatibel mit jedem Android-Gerät mit IR-Blaster (Android 7.0+ / API 24+). Geräte ohne IR-Blaster erhalten einen Demo-Modus mit verständlicher Meldung.
+Primär entwickelt für ein Xiaomi 17 Ultra, aber kompatibel mit jedem Android-Gerät mit IR-Blaster (Android 7.0+ / API 24+). Auf Geräten ohne IR-Blaster erscheint ein deutlicher Hinweis; Sendeversuche unterbleiben dann mit klarer Fehlermeldung.
 
 ## Funktionen
 

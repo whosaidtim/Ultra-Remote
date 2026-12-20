@@ -1,9 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ultra_remote/backend/models/app_settings.dart';
+import 'package:ultra_remote/backend/models/ir_code.dart';
 import 'package:ultra_remote/backend/models/ir_signal.dart';
 import 'package:ultra_remote/backend/platform/file_intent_channel.dart';
 import 'package:ultra_remote/backend/platform/ir_transmitter.dart';
+import 'package:ultra_remote/frontend/providers/app_providers.dart';
 
 const IrSignal _signal = IrSignal(
   frequencyHz: 38000,
@@ -95,78 +96,38 @@ void main() {
     });
   });
 
-  group('IrGateway', () {
-    const hardware = IrHardwareInfo(hasIrEmitter: true);
+  group('IrSendService', () {
+    const code = IrCode.raw(
+      frequencyHz: 38000,
+      pattern: <int>[9000, 4500],
+    );
 
-    test('Demo-Modus ohne IR-Blaster simuliert Signale', () async {
-      final demo = DemoIrTransmitter();
-      final gateway = IrGateway(
-        transmitter: IrTransmitter(),
-        demo: demo,
-        hardware: IrHardwareInfo.none,
-        preference: DemoModePreference.auto,
-      );
-      expect(gateway.isDemoMode, isTrue);
-      expect(gateway.hasIrHardware, isFalse);
-      await gateway.send(_signal);
-      expect(demo.sentCount, 1);
-      expect(demo.lastSignal?.frequencyHz, 38000);
-    });
-
-    test('mit IR-Blaster wird echt gesendet', () async {
-      var sent = 0;
+    test('sendet erfolgreich über den Kanal', () async {
+      final calls = <MethodCall>[];
       messenger.setMockMethodCallHandler(irChannel, (call) async {
-        sent++;
+        calls.add(call);
         return null;
       });
-      final gateway = IrGateway(
-        transmitter: IrTransmitter(),
-        demo: DemoIrTransmitter(),
-        hardware: hardware,
-        preference: DemoModePreference.auto,
-      );
-      expect(gateway.isDemoMode, isFalse);
-      await gateway.send(_signal);
-      expect(sent, 1);
+      final outcome =
+          await IrSendService(transmitter: IrTransmitter()).sendCode(code);
+      expect(outcome.ok, isTrue);
+      expect(outcome.errorMessage, isNull);
+      expect(calls.single.method, 'transmit');
     });
 
-    test('erzwungener Demo-Modus sendet nicht an die Hardware', () async {
-      var sent = 0;
-      messenger.setMockMethodCallHandler(irChannel, (call) async {
-        sent++;
-        return null;
-      });
-      final demo = DemoIrTransmitter();
-      final gateway = IrGateway(
-        transmitter: IrTransmitter(),
-        demo: demo,
-        hardware: hardware,
-        preference: DemoModePreference.on,
-      );
-      expect(gateway.isDemoMode, isTrue);
-      expect(gateway.isDemoForced, isTrue);
-      await gateway.send(_signal);
-      expect(sent, 0);
-      expect(demo.sentCount, 1);
+    test('meldet fehlende native Schnittstelle', () async {
+      final outcome =
+          await IrSendService(transmitter: IrTransmitter()).sendCode(code);
+      expect(outcome.ok, isFalse);
+      expect(outcome.errorMessage, contains('nicht verfügbar'));
     });
 
-    test('ohne Hardware und ohne Demo meldet sich ein klarer Fehler', () async {
-      final gateway = IrGateway(
-        transmitter: IrTransmitter(),
-        demo: DemoIrTransmitter(),
-        hardware: IrHardwareInfo.none,
-        preference: DemoModePreference.off,
+    test('meldet ungültige Codes', () async {
+      final outcome = await IrSendService(transmitter: IrTransmitter()).sendCode(
+        const IrCode.raw(frequencyHz: 38000, pattern: <int>[9000]),
       );
-      expect(gateway.isDemoMode, isFalse);
-      expect(gateway.isUnavailable, isTrue);
-      await expectLater(
-        gateway.send(_signal),
-        throwsA(isA<IrTransmissionException>().having(
-          (e) => e.message,
-          'message',
-          contains('kein IR-Blaster verfügbar'),
-        )),
-      );
+      expect(outcome.ok, isFalse);
+      expect(outcome.errorMessage, isNotEmpty);
     });
   });
 

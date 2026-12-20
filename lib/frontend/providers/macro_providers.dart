@@ -129,7 +129,7 @@ class MacroRunController extends Notifier<MacroRunState> {
       return;
     }
 
-    final engine = MacroEngine(send: ref.read(irGatewayProvider).send);
+    final engine = MacroEngine(send: ref.read(irTransmitterProvider).transmit);
     _engine = engine;
     state = MacroRunState(
       macroId: macroId,

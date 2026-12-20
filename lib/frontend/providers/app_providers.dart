@@ -71,14 +71,10 @@ final exchangeServiceProvider = Provider<UltraRemoteService>(
 );
 
 // ---------------------------------------------------------------------
-// IR-Hardware, Demo-Modus und Einstellungen
+// IR-Hardware und Einstellungen
 // ---------------------------------------------------------------------
 
 final irTransmitterProvider = Provider<IrTransmitter>((ref) => IrTransmitter());
-
-final demoIrTransmitterProvider = Provider<DemoIrTransmitter>(
-  (ref) => DemoIrTransmitter(),
-);
 
 final fileIntentChannelProvider = Provider<FileIntentChannel>(
   (ref) => FileIntentChannel(),
@@ -127,79 +123,43 @@ final themeModeProvider = Provider<ThemeMode>((ref) {
   }
 });
 
-/// Verbindet Hardware-Prüfung, Einstellungen und Transmitter.
-final irGatewayProvider = Provider<IrGateway>((ref) {
-  final settings = ref.watch(effectiveSettingsProvider);
-  final hardware =
-      ref.watch(hardwareInfoProvider).value ?? IrHardwareInfo.none;
-  return IrGateway(
-    transmitter: ref.watch(irTransmitterProvider),
-    demo: ref.watch(demoIrTransmitterProvider),
-    hardware: hardware,
-    preference: settings.demoMode,
-  );
-});
-
-/// Ergebnis eines Sendeversuchs (für Snackbars und Statusanzeigen).
+/// Ergebnis eines Sendeversuchs (für Fehlermeldungen in Snackbars).
 class IrSendOutcome {
   final bool ok;
-  final bool demo;
   final String? errorMessage;
-  final String? infoMessage;
 
-  const IrSendOutcome({
-    required this.ok,
-    required this.demo,
-    this.errorMessage,
-    this.infoMessage,
-  });
+  const IrSendOutcome({required this.ok, this.errorMessage});
 }
 
-/// Kodiert einen `IrCode` und sendet ihn über das [IrGateway] – oder
-/// simuliert das Senden im Demo-Modus.
+/// Kodiert einen `IrCode` und sendet ihn über den nativen IR-Blaster.
 class IrSendService {
-  final IrGateway gateway;
+  final IrTransmitter transmitter;
   final IrEncoderRegistry registry;
 
   IrSendService({
-    required this.gateway,
+    required this.transmitter,
     IrEncoderRegistry? registry,
   }) : registry = registry ?? IrEncoderRegistry.instance;
-
-  bool get isDemoMode => gateway.isDemoMode;
 
   Future<IrSendOutcome> sendCode(IrCode code) async {
     final IrSignal signal;
     try {
       signal = registry.compile(code);
     } on IrValidationException catch (error) {
-      return IrSendOutcome(ok: false, demo: gateway.isDemoMode, errorMessage: error.message);
+      return IrSendOutcome(ok: false, errorMessage: error.message);
     }
     return sendSignal(signal);
   }
 
   Future<IrSendOutcome> sendSignal(IrSignal signal) async {
     try {
-      await gateway.send(signal);
-      return IrSendOutcome(
-        ok: true,
-        demo: gateway.isDemoMode,
-        infoMessage: gateway.isDemoMode
-            ? 'Demo-Modus: Signal simuliert (${signal.frequencyHz} Hz, '
-                '${signal.pattern.length} Werte, '
-                '${(signal.totalDurationUs / 1000).round()} ms).'
-            : null,
-      );
+      await transmitter.transmit(signal);
+      return const IrSendOutcome(ok: true);
     } on IrTransmissionException catch (error) {
-      return IrSendOutcome(
+      return IrSendOutcome(ok: false, errorMessage: error.message);
+    } catch (_) {
+      return const IrSendOutcome(
         ok: false,
-        demo: gateway.isDemoMode,
-        errorMessage: error.message,
-      );
-    } catch (error) {
-      return IrSendOutcome(
-        ok: false,
-        demo: gateway.isDemoMode,
         errorMessage: 'Das IR-Signal konnte nicht gesendet werden.',
       );
     }
@@ -207,5 +167,5 @@ class IrSendService {
 }
 
 final irSendServiceProvider = Provider<IrSendService>(
-  (ref) => IrSendService(gateway: ref.watch(irGatewayProvider)),
+  (ref) => IrSendService(transmitter: ref.watch(irTransmitterProvider)),
 );

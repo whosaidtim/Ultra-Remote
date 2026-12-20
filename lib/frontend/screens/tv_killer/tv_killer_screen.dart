@@ -5,7 +5,7 @@ import '../../../backend/tv_killer/tv_killer_catalog.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/tv_killer_providers.dart';
 import '../../utils/haptics.dart';
-import '../../widgets/demo_banner.dart';
+import '../../widgets/ir_hardware_banner.dart';
 
 /// TV-Killer-Modus: Universal- und Marken-Modus mit Intervall, Wiederholung,
 /// Fortschrittsanzeige und Stopp-Schaltfläche.
@@ -50,7 +50,6 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
     final catalog = ref.watch(tvKillerCatalogProvider);
     final settings = ref.watch(effectiveSettingsProvider);
     final settingsController = ref.read(settingsProvider.notifier);
-    final isDemo = ref.watch(irGatewayProvider).isDemoMode;
     final codes = plannedTvKillerCodes(catalog, state, settings);
 
     final curatedBrands = catalog.brands.where((b) => b.curated).toList();
@@ -75,7 +74,7 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
       appBar: AppBar(title: const Text('TV-Killer')),
       body: Column(
         children: <Widget>[
-          const DemoModeBanner(),
+          const IrHardwareBanner(),
           Expanded(
             child: ListView(
               controller: _scrollController,
@@ -87,7 +86,6 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                 if (state.running)
                   _RunningCard(
                     state: state,
-                    isDemo: isDemo,
                     repeatActive: settings.tvKillerRepeat,
                     onStop: () {
                       Haptics.heavy();
@@ -349,15 +347,6 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                 ),
 
                 const SizedBox(height: 16),
-                if (isDemo && !state.running)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Text(
-                      'Demo-Modus: Der Ablauf wird nur simuliert (keine echten IR-Signale).',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
-                    ),
-                  ),
                 SizedBox(
                   width: double.infinity,
                   height: 56,
@@ -435,13 +424,11 @@ class _KillerCard extends StatelessWidget {
 
 class _RunningCard extends StatelessWidget {
   final TvKillerState state;
-  final bool isDemo;
   final bool repeatActive;
   final VoidCallback onStop;
 
   const _RunningCard({
     required this.state,
-    required this.isDemo,
     required this.repeatActive,
     required this.onStop,
   });
@@ -473,22 +460,6 @@ class _RunningCard extends StatelessWidget {
                 style: TextStyle(fontWeight: FontWeight.w800, color: foreground),
               ),
               const Spacer(),
-              if (isDemo)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: foreground.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    'Demo',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: foreground,
-                    ),
-                  ),
-                ),
             ],
           ),
           const SizedBox(height: 12),

@@ -25,16 +25,13 @@ void showAppSnackBar(
     );
 }
 
-/// Zeigt das Ergebnis eines Sendeversuchs an (nur Fehler und Demo-Hinweise,
-/// damit das Tippen auf Fernbedienungstasten nicht zugeplappert wird).
+/// Zeigt das Ergebnis eines Sendeversuchs an (nur Fehler, damit das Tippen
+/// auf Fernbedienungstasten nicht zugeplappert wird).
 void showSendOutcome(BuildContext context, IrSendOutcome outcome) {
-  if (!outcome.ok) {
-    showAppSnackBar(
-      context,
-      outcome.errorMessage ?? 'Das Signal konnte nicht gesendet werden.',
-      error: true,
-    );
-  } else if (outcome.demo && outcome.infoMessage != null) {
-    showAppSnackBar(context, outcome.infoMessage!);
-  }
+  if (outcome.ok) return;
+  showAppSnackBar(
+    context,
+    outcome.errorMessage ?? 'Das Signal konnte nicht gesendet werden.',
+    error: true,
+  );
 }

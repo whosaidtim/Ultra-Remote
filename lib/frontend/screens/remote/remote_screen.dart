@@ -10,7 +10,7 @@ import '../../providers/app_providers.dart';
 import '../../providers/remote_providers.dart';
 import '../../utils/feedback.dart';
 import '../../utils/haptics.dart';
-import '../../widgets/demo_banner.dart';
+import '../../widgets/ir_hardware_banner.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/ir_button_tile.dart';
 
@@ -149,7 +149,6 @@ class RemoteScreen extends ConsumerWidget {
 
     final device = data.device;
     final keys = data.keys;
-    final isDemo = ref.watch(irGatewayProvider).isDemoMode;
 
     return Scaffold(
       appBar: AppBar(
@@ -259,7 +258,7 @@ class RemoteScreen extends ConsumerWidget {
       ),
       body: Column(
         children: <Widget>[
-          const DemoModeBanner(),
+          const IrHardwareBanner(),
           if (keys.isEmpty)
             Expanded(
               child: EmptyState(
@@ -314,14 +313,6 @@ class RemoteScreen extends ConsumerWidget {
                     },
                   );
                 },
-              ),
-            ),
-          if (isDemo && keys.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-              child: Text(
-                'Tipp: Langdruck auf eine Taste öffnet Bearbeiten/Löschen.',
-                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
               ),
             ),
         ],

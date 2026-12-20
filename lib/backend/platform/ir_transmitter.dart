@@ -1,8 +1,5 @@
-import 'dart:async';
-
 import 'package:flutter/services.dart';
 
-import '../models/app_settings.dart';
 import '../models/ir_signal.dart';
 
 /// Von der Hardware unterstützter Trägerfrequenzbereich.
@@ -118,79 +115,5 @@ class IrTransmitter {
       return 'Das IR-Signal konnte nicht gesendet werden.';
     }
     return 'Das IR-Signal konnte nicht gesendet werden: $detail';
-  }
-}
-
-/// Simuliert das Senden im Demo-Modus (Geräte ohne IR-Blaster).
-class DemoIrTransmitter {
-  static const int _maxHistory = 50;
-
-  final List<IrSignal> _history = <IrSignal>[];
-  final StreamController<IrSignal> _controller =
-      StreamController<IrSignal>.broadcast();
-  int _sentCount = 0;
-
-  /// Broadcast-Stream aller simulierten Signale.
-  Stream<IrSignal> get signals => _controller.stream;
-
-  /// Die zuletzt simulierten Signale (maximal 50).
-  List<IrSignal> get history => List<IrSignal>.unmodifiable(_history);
-
-  IrSignal? get lastSignal => _history.isEmpty ? null : _history.last;
-
-  /// Anzahl aller simulierten Sendevorgänge.
-  int get sentCount => _sentCount;
-
-  Future<void> transmit(IrSignal signal) async {
-    _sentCount++;
-    _history.add(signal);
-    if (_history.length > _maxHistory) _history.removeAt(0);
-    _controller.add(signal);
-  }
-}
-
-/// Entscheidet je nach Hardware-Status und Einstellung, ob echt gesendet
-/// oder simuliert wird.
-class IrGateway {
-  final IrTransmitter transmitter;
-  final DemoIrTransmitter demo;
-  final IrHardwareInfo hardware;
-  final DemoModePreference preference;
-
-  IrGateway({
-    required this.transmitter,
-    required this.demo,
-    required this.hardware,
-    required this.preference,
-  });
-
-  bool get hasIrHardware => hardware.hasIrEmitter;
-
-  /// `true`, wenn Sendevorgänge nur simuliert werden.
-  bool get isDemoMode =>
-      preference == DemoModePreference.on ||
-      (preference == DemoModePreference.auto && !hardware.hasIrEmitter);
-
-  /// `true`, wenn der Demo-Modus zwangsweise aktiviert wurde, obwohl ein
-  /// IR-Blaster vorhanden ist.
-  bool get isDemoForced => preference == DemoModePreference.on && hasIrHardware;
-
-  /// `true`, wenn weder IR-Blaster noch Demo-Modus verfügbar sind.
-  bool get isUnavailable =>
-      !isDemoMode && !hasIrHardware;
-
-  /// Sendet [signal] oder simuliert es im Demo-Modus.
-  Future<void> send(IrSignal signal) async {
-    if (isDemoMode) {
-      await demo.transmit(signal);
-      return;
-    }
-    if (!hasIrHardware) {
-      throw const IrTransmissionException(
-        'Auf diesem Gerät ist kein IR-Blaster verfügbar. Aktiviere in den '
-        'Einstellungen den Demo-Modus, um die App ohne Hardware zu testen.',
-      );
-    }
-    await transmitter.transmit(signal);
   }
 }

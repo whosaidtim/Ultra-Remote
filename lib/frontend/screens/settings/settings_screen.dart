@@ -8,9 +8,9 @@ import '../../../backend/platform/ir_transmitter.dart';
 import '../../providers/app_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/haptics.dart';
-import '../../widgets/demo_banner.dart';
+import '../../widgets/ir_hardware_banner.dart';
 
-/// Einstellungen: Darstellung, IR-Blaster/Demo-Modus, Daten und Über.
+/// Einstellungen: Darstellung, IR-Blaster, Daten und Über.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -19,7 +19,6 @@ class SettingsScreen extends ConsumerWidget {
     final settings = ref.watch(effectiveSettingsProvider);
     final controller = ref.read(settingsProvider.notifier);
     final hardwareAsync = ref.watch(hardwareInfoProvider);
-    final gateway = ref.watch(irGatewayProvider);
     final catalog = ref.watch(catalogRepositoryProvider);
 
     return Scaffold(
@@ -27,7 +26,7 @@ class SettingsScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: <Widget>[
-          const DemoModeBanner(),
+          const IrHardwareBanner(),
 
           // -------------------------------------------------------------
           // Darstellung
@@ -140,51 +139,12 @@ class SettingsScreen extends ConsumerWidget {
           ),
 
           // -------------------------------------------------------------
-          // IR-Blaster & Demo-Modus
+          // IR-Blaster
           // -------------------------------------------------------------
           _SectionCard(
-            title: 'IR-Blaster & Demo-Modus',
+            title: 'IR-Blaster',
             children: <Widget>[
-              _HardwareStatus(hardwareAsync: hardwareAsync, gateway: gateway),
-              const SizedBox(height: 12),
-              const _Label('Demo-Modus'),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<DemoModePreference>(
-                  showSelectedIcon: false,
-                  segments: const <ButtonSegment<DemoModePreference>>[
-                    ButtonSegment<DemoModePreference>(
-                      value: DemoModePreference.auto,
-                      label: Text('Automatisch'),
-                    ),
-                    ButtonSegment<DemoModePreference>(
-                      value: DemoModePreference.on,
-                      label: Text('Immer an'),
-                    ),
-                    ButtonSegment<DemoModePreference>(
-                      value: DemoModePreference.off,
-                      label: Text('Aus'),
-                    ),
-                  ],
-                  selected: <DemoModePreference>{settings.demoMode},
-                  onSelectionChanged: (selection) {
-                    Haptics.tap();
-                    controller.apply(
-                      (current) => current.copyWith(demoMode: selection.first),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _demoModeExplanation(settings.demoMode),
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.35,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
+              _HardwareStatus(hardwareAsync: hardwareAsync),
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerLeft,
@@ -270,19 +230,6 @@ class SettingsScreen extends ConsumerWidget {
     }
   }
 
-  static String _demoModeExplanation(DemoModePreference preference) {
-    switch (preference) {
-      case DemoModePreference.auto:
-        return 'Empfohlen: Ist ein IR-Blaster vorhanden, wird echt gesendet. '
-            'Ohne IR-Blaster werden Signale nur simuliert.';
-      case DemoModePreference.on:
-        return 'Alle Sendevorgänge werden simuliert – auch auf Geräten mit '
-            'IR-Blaster. Praktisch zum Ausprobieren.';
-      case DemoModePreference.off:
-        return 'Der Demo-Modus ist ausgeschaltet. Ohne IR-Blaster schlagen '
-            'Sendeversuche mit einer Fehlermeldung fehl.';
-    }
-  }
 }
 
 class _SectionCard extends StatelessWidget {
@@ -346,9 +293,8 @@ class _Label extends StatelessWidget {
 
 class _HardwareStatus extends StatelessWidget {
   final AsyncValue<IrHardwareInfo> hardwareAsync;
-  final IrGateway gateway;
 
-  const _HardwareStatus({required this.hardwareAsync, required this.gateway});
+  const _HardwareStatus({required this.hardwareAsync});
 
   @override
   Widget build(BuildContext context) {
@@ -391,35 +337,21 @@ class _HardwareStatus extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      info.hasIrEmitter ? 'IR-Blaster vorhanden' : 'Kein IR-Blaster erkannt',
+                      info.hasIrEmitter
+                          ? 'IR-Blaster vorhanden'
+                          : 'Kein IR-Blaster gefunden',
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       info.hasIrEmitter
                           ? 'ConsumerIrManager ist bereit$ranges'
-                          : 'Dieses Gerät meldet keinen Infrarotsender.',
+                          : 'Auf diesem Gerät können keine IR-Signale gesendet werden.',
                       style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
                     ),
                   ],
                 ),
               ),
-              if (gateway.isDemoMode)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: scheme.tertiaryContainer,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    'Demo',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onTertiaryContainer,
-                    ),
-                  ),
-                ),
             ],
           );
         },

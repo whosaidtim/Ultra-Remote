@@ -13,7 +13,7 @@ import '../../providers/app_providers.dart';
 import '../../providers/finder_providers.dart';
 import '../../utils/feedback.dart';
 import '../../utils/haptics.dart';
-import '../../widgets/demo_banner.dart';
+import '../../widgets/ir_hardware_banner.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/ir_button_tile.dart';
 
@@ -175,7 +175,7 @@ class SignalFinderScreen extends ConsumerWidget {
       ),
       body: Column(
         children: <Widget>[
-          const DemoModeBanner(),
+          const IrHardwareBanner(),
           Expanded(
             child: catalog == null
                 ? const EmptyState(
