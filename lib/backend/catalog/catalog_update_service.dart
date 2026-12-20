@@ -197,6 +197,10 @@ class CatalogUpdateService {
       final result = await Isolate.run(() => _buildCatalogIsolateEntry(args));
       if (result['ok'] != true) {
         final message = result['message'];
+        stderr.writeln(
+          'Katalog-Aufbau im Isolate fehlgeschlagen: '
+          '${result['detail'] ?? message}',
+        );
         throw CatalogUpdateException(
           message is String && message.isNotEmpty
               ? message
@@ -438,6 +442,10 @@ class CatalogUpdateService {
       } finally {
         await sink.close();
       }
+      stderr.writeln(
+        'Katalog-Zip geladen: $received Bytes '
+        '(Content-Length: ${response.contentLength})',
+      );
     } on CatalogUpdateException {
       rethrow;
     } on SocketException {
@@ -487,9 +495,10 @@ class CatalogUpdateService {
     try {
       return ZipDecoder().decodeBytes(bytes, throwOnError: true);
     } on Exception catch (error) {
-      stderr.writeln('Zip-Dekodierung fehlgeschlagen ($bytes Bytes): $error');
-      throw const CatalogUpdateException(
-        'Die heruntergeladene Datenbank ist ungültig.',
+      throw CatalogUpdateException(
+        'Die heruntergeladene Datenbank ist ungültig. '
+        '(Zip-Fehler bei ${bytes.length} Bytes: '
+        '${error.toString().length > 160 ? '${error.toString().substring(0, 160)}…' : error})',
       );
     }
   }
@@ -780,13 +789,19 @@ Map<String, Object?> _buildCatalogIsolateEntry(Map<String, Object?> args) {
     );
     return const <String, Object?>{'ok': true};
   } on CatalogUpdateException catch (error) {
-    stderr.writeln('Katalog-Aufbau (Isolate): ${error.message}');
-    return <String, Object?>{'ok': false, 'message': error.message};
-  } catch (error) {
-    stderr.writeln('Katalog-Aufbau (Isolate, unerwartet): $error');
-    return const <String, Object?>{
+    return <String, Object?>{
       'ok': false,
-      'message': 'Die heruntergeladene Datenbank ist ungültig.',
+      'message': error.message,
+      'detail': error.message,
+    };
+  } catch (error) {
+    final detail = error.toString();
+    return <String, Object?>{
+      'ok': false,
+      'message':
+          'Die heruntergeladene Datenbank ist ungültig. '
+          '(${detail.length > 160 ? '${detail.substring(0, 160)}…' : detail})',
+      'detail': detail,
     };
   }
 }
