@@ -445,8 +445,21 @@ class CatalogUpdateService {
 
     // 2) Ist die aktive Datenbank bereits auf diesem Stand, gibt es
     //    nichts zu tun – und es wird kein Archiv heruntergeladen.
-    final currentSourceCommit = repository.getStats().sourceCommit.trim();
-    if (commitSha == currentSourceCommit) {
+    //    Ausnahme: Das gespeicherte Stand-Datum passt nicht zum
+    //    Commit-Datum (z. B. Datenbank aus einem früheren Build
+    //    mit Bautags-Meta) – dann einmal neu aufbauen, damit die
+    //    Anzeige „Stand vom …“ das Commit-Datum zeigt.
+    final currentStats = repository.getStats();
+    final currentSourceCommit = currentStats.sourceCommit.trim();
+    final commitDate = commitInfo.dateIso == null
+        ? null
+        : DateTime.tryParse(commitInfo.dateIso!);
+    final storedBuiltAt = DateTime.tryParse(currentStats.builtAt);
+    final standMatches =
+        commitDate == null ||
+        (storedBuiltAt != null &&
+            storedBuiltAt.toUtc().isAtSameMomentAs(commitDate.toUtc()));
+    if (commitSha == currentSourceCommit && standMatches) {
       return CatalogUpdateOutcome(
         status: CatalogUpdateStatus.upToDate,
         version: repository.catalogVersion,
