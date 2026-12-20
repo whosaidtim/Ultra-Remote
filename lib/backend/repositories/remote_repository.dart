@@ -342,15 +342,29 @@ class RemoteRepository {
 
   static int _sanitizeSpan(int value) => value < 1 ? 1 : value;
 
+  /// Freiform-Werte rasten auf ganze Punkte ein: 1 Punkt = 0,25
+  /// Raster-Einheiten (Viertelraster). Es werden nur exakte
+  /// Punkt-Werte gespeichert (z. B. 1,0 statt 0,97), damit Anzeige
+  /// (Punkte) und tatsächliche Größe immer übereinstimmen und
+  /// z. B. 4×4 Punkte eine Zelle exakt ausfüllen.
+  static double _snapToPoint(double value) => (value * 4).round() / 4;
+
   /// Freiform-Position bereinigen: ungültig (NaN/∞) → `null` (Raster gilt),
-  /// negativ → 0.
-  static double? _sanitizeFreePosition(double? value) =>
-      value == null || !value.isFinite ? null : (value < 0 ? 0 : value);
+  /// negativ → 0, sonst auf den nächsten Punkt einrasten.
+  static double? _sanitizeFreePosition(double? value) {
+    if (value == null || !value.isFinite) return null;
+    if (value < 0) return 0;
+    return _snapToPoint(value);
+  }
 
   /// Freiform-Größe bereinigen: ungültig oder ≤ 0 → `null`
-  /// (aus `colSpan`/`rowSpan` ableiten).
-  static double? _sanitizeFreeSize(double? value) =>
-      value == null || !value.isFinite || value <= 0 ? null : value;
+  /// (aus `colSpan`/`rowSpan` ableiten), sonst auf den nächsten
+  /// Punkt einrasten (mindestens 1 Punkt = 0,25).
+  static double? _sanitizeFreeSize(double? value) {
+    if (value == null || !value.isFinite || value <= 0) return null;
+    final snapped = _snapToPoint(value);
+    return snapped < 0.25 ? 0.25 : snapped;
+  }
 
   IrKeysCompanion _keyCompanion(IrKey key, {required int position}) =>
       IrKeysCompanion.insert(
@@ -559,10 +573,10 @@ class RemoteRepository {
       if (row == null) return;
       await (_db.update(_db.irKeys)..where((t) => t.id.equals(keyId))).write(
         IrKeysCompanion(
-          freeX: Value(freeX),
-          freeY: Value(freeY),
-          freeW: Value(freeW),
-          freeH: Value(freeH),
+          freeX: Value(_sanitizeFreePosition(freeX)),
+          freeY: Value(_sanitizeFreePosition(freeY)),
+          freeW: Value(_sanitizeFreeSize(freeW)),
+          freeH: Value(_sanitizeFreeSize(freeH)),
         ),
       );
       await _touchRemote(row.remoteId);

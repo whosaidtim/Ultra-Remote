@@ -25,7 +25,7 @@ const int kMinKeyGridColumns = 2;
 /// [normalizeKeyPlacements]) überlappungsfrei angeordnet. Sobald eine
 /// solche Taste frei gezogen oder per Pinch in der Größe verändert
 /// wird, wandelt der Editor sie in eine Freiform-Taste um und
-/// speichert ihre Lage in Raster-Einheiten (auf zwei Dezimalstellen
+/// speichert ihre Lage in Raster-Einheiten (auf ganze Punkte
 /// gerundet) – verschiebbar in jedem Pixel, ohne Zell-Sprung. Das
 /// feine Hintergrundraster (Minor-Linien alle Viertelzelle,
 /// Major-Linien je Zelle, siehe `_EditorGridPainter`) bleibt reine
@@ -194,16 +194,29 @@ class KeyFreeformRect {
       'KeyFreeformRect(freeX: $freeX, freeY: $freeY, freeW: $freeW, freeH: $freeH)';
 }
 
-/// Rundet alle vier Werte eines Freiform-Rechtecks auf zwei
-/// Dezimalstellen – so werden Zug/Pinch-Ergebnisse gespeichert
-/// (Live-Vorschau bleibt ungerundet und folgt dem Zeiger kontinuierlich).
+/// Rastet alle vier Werte eines Freiform-Rechtecks auf ganze Punkte
+/// ein (1 Punkt = 0,25 Raster-Einheiten, Viertelraster) – so werden
+/// Zug-/Pinch-Ergebnisse gespeichert: nur exakte Punkt-Werte, nie
+/// krumme Werte wie 3,9 Punkte. Größen mindestens 1 Punkt (0,25),
+/// Positionen mindestens 0. Die Drag-Live-Vorschau bleibt
+/// kontinuierlich; die Pinch-Vorschau rastet sichtbar ein.
 KeyFreeformRect roundKeyFreeformRect(KeyFreeformRect rect) {
-  double round2(double value) => (value * 100).round() / 100;
+  double snap(double value) => (value * 4).round() / 4;
+  double snapPosition(double value) {
+    final snapped = snap(value);
+    return snapped < 0 ? 0 : snapped;
+  }
+
+  double snapSize(double value) {
+    final snapped = snap(value);
+    return snapped < 0.25 ? 0.25 : snapped;
+  }
+
   return KeyFreeformRect(
-    freeX: round2(rect.freeX),
-    freeY: round2(rect.freeY),
-    freeW: round2(rect.freeW),
-    freeH: round2(rect.freeH),
+    freeX: snapPosition(rect.freeX),
+    freeY: snapPosition(rect.freeY),
+    freeW: snapSize(rect.freeW),
+    freeH: snapSize(rect.freeH),
   );
 }
 
@@ -473,7 +486,7 @@ class KeyAppearanceOverride {
 ///   Zeiger kontinuierlich in Freiform-Koordinaten (kein Zell-Sprung;
 ///   das Feedback des Draggables und das Drop-Rechteck zeigen die
 ///   exakte Lage). Beim Loslassen werden `freeX`/`freeY` in
-///   Raster-Einheiten auf zwei Dezimalstellen gerundet über
+///   Raster-Einheiten auf ganze Punkte (Viertelraster) eingerastet über
 ///   [onFreeformLayoutChanged] gemeldet; eine Raster-Taste wird
 ///   dabei in eine Freiform-Taste umgewandelt (Start-Rechteck aus
 ///   ihrer Zelle). Freiform-Tasten nimmt die Verdrängungslogik nie
@@ -516,7 +529,7 @@ class RemoteLayoutEditor extends StatefulWidget {
   final ValueChanged<String>? onEditRequested;
 
   /// Neue Freiform-Rechtecke nach einem freien Drag oder Pinch-Ende
-  /// (Tasten-ID → Rechteck, auf zwei Dezimalstellen gerundet). Der
+  /// (Tasten-ID → Rechteck, auf ganze Punkte (Viertelraster) eingerastet). Der
   /// Aufrufer speichert sie per
   /// `RemoteRepository.updateKeyFreeformLayout`. Fehlt der Rückruf,
   /// bleibt es bei der lokalen Vorschau (z. B. reine Anzeige).
@@ -784,8 +797,8 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
     });
   }
 
-  /// Beendet einen freien Drop: exakte Freiform-Lage (auf zwei
-  /// Dezimalstellen gerundet) als lokale Vorschau übernehmen, die
+  /// Beendet einen freien Drop: exakte Freiform-Lage (auf ganze
+  /// Punkte eingerastet) als lokale Vorschau übernehmen, die
   /// Taste auswählen (Panel bleibt geschlossen) und das Rechteck
   /// per [onFreeformLayoutChanged] melden – der Aufrufer speichert
   /// es per `updateKeyFreeformLayout`. Eine Raster-Taste wird damit
@@ -933,19 +946,24 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
     final dy = (second.dy - first.dy).abs();
     final scaleX = _canvasPinchStartDx > 1 ? dx / _canvasPinchStartDx : 1.0;
     final scaleY = _canvasPinchStartDy > 1 ? dy / _canvasPinchStartDy : 1.0;
-    final live = _clampPinchRect(
-      KeyFreeformRect(
-        freeX: base.freeX,
-        freeY: base.freeY,
-        freeW: base.freeW * scaleX,
-        freeH: base.freeH * scaleY,
+    // Live-Vorschau rastet auf ganze Punkte ein (sichtbares
+    // Einrasten statt krummer Zwischenwerte); gespeichert wird
+    // beim Gestenende derselbe Punkt-Stand.
+    final live = roundKeyFreeformRect(
+      _clampPinchRect(
+        KeyFreeformRect(
+          freeX: base.freeX,
+          freeY: base.freeY,
+          freeW: base.freeW * scaleX,
+          freeH: base.freeH * scaleY,
+        ),
       ),
     );
     if (live == _freeformOverrides[id]) return;
     setState(() => _freeformOverrides[id] = live);
   }
 
-  /// Beendet das Canvas-Pinch: Rechteck auf zwei Dezimalstellen
+  /// Beendet das Canvas-Pinch: Rechteck auf ganze Punkte
   /// runden und per [onFreeformLayoutChanged] melden (Aufrufer
   /// speichert per `updateKeyFreeformLayout`). Unveränderte Größe
   /// meldet nichts und lässt die Taste im bisherigen Modus.

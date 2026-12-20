@@ -232,7 +232,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
 
   /// Speichert Freiform-Rechtecke (freies Ziehen/Pinch am Gestenende)
   /// per `updateKeyFreeformLayout` – Werte in Raster-Einheiten, vom
-  /// Editor bereits auf zwei Dezimalstellen gerundet.
+  /// Editor bereits auf ganze Punkte (Viertelraster) eingerastet.
   Future<void> _saveFreeformLayoutChanges(
     Map<String, KeyFreeformRect> changes,
   ) async {
@@ -497,7 +497,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   /// dabei in Freiform umgewandelt (freeX/freeY/freeW/freeH aus
   /// effectiveX/Y/W/H, Breite auf die Spaltenzahl geklemmt, damit die
   /// Taste im Raster bleibt). Gespeichert wird sofort per
-  /// `updateKeyFreeformLayout` (auf zwei Dezimalstellen gerundet).
+  /// `updateKeyFreeformLayout` (auf ganze Punkte (Viertelraster) eingerastet).
   Future<void> _changeKeySize(
     IrKey key, {
     double widthDelta = 0,
@@ -505,10 +505,15 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   }) async {
     final latest = _keyById(_lastKeys, key.id) ?? key;
     final columns = _effectiveGridColumns;
-    final newWidth = (latest.effectiveW + widthDelta)
+    // Basis zuerst auf ganze Punkte einrasten (Altwerte wie 3,9
+    // Punkte aus früherem Pinch werden damit exakt), dann ±1 Punkt.
+    double snapToPoint(double value) => (value * 4).round() / 4;
+    final baseWidth = snapToPoint(latest.effectiveW);
+    final baseHeight = snapToPoint(latest.effectiveH);
+    final newWidth = (baseWidth + widthDelta)
         .clamp(0.25, columns.toDouble())
         .toDouble();
-    final newHeight = (latest.effectiveH + heightDelta)
+    final newHeight = (baseHeight + heightDelta)
         .clamp(0.25, 3.0)
         .toDouble();
     if (newWidth == latest.effectiveW && newHeight == latest.effectiveH) {
