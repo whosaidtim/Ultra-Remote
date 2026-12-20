@@ -4,7 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../database/app_database.dart';
 import '../models/room.dart';
 
-/// Repository für Räume / Ordner auf dem Startbildschirm.
+/// Repository für Räume auf dem Startbildschirm.
 class RoomRepository {
   final AppDatabase _db;
   final Uuid _uuid = const Uuid();

@@ -97,13 +97,13 @@ class HomeScreen extends ConsumerWidget {
               Haptics.press();
               createOrEditRoomFlow(context, ref);
             },
-            icon: const Icon(Icons.create_new_folder_outlined),
+            icon: const Icon(Icons.meeting_room_outlined),
             label: const Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Text('+'),
                 SizedBox(width: 4),
-                Text('Ordner'),
+                Text('Raum'),
               ],
             ),
           ),

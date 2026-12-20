@@ -5,7 +5,7 @@ import 'package:drift/drift.dart';
 /// Die erzeugten Zeilenklassen heißen `…Row`, damit sie nicht mit den
 /// Domänenmodellen in `lib/backend/models/` kollidieren.
 
-/// Räume / Ordner auf dem Startbildschirm.
+/// Räume auf dem Startbildschirm.
 @DataClassName('RoomRow')
 class Rooms extends Table {
   TextColumn get id => text()();

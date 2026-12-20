@@ -1,4 +1,4 @@
-/// Raum bzw. Ordner auf dem Startbildschirm (z. B. Wohnzimmer, Küche).
+/// Raum auf dem Startbildschirm (z. B. Wohnzimmer, Küche).
 class Room {
   final String id;
   final String name;
