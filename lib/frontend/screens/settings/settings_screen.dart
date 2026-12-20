@@ -1,16 +1,20 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../../backend/catalog/catalog_repository.dart';
+import '../../../backend/catalog/catalog_update_service.dart';
 import '../../../backend/ir/ir_encoder_registry.dart';
 import '../../../backend/models/app_settings.dart';
 import '../../../backend/platform/ir_transmitter.dart';
 import '../../../backend/tv_killer/tv_kill_data.dart';
 import '../../../backend/util/formatting.dart';
+import '../../dialogs/common_dialogs.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/trash_providers.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/feedback.dart';
 import '../../utils/haptics.dart';
 import '../../widgets/ir_hardware_banner.dart';
 
@@ -168,6 +172,7 @@ class SettingsScreen extends ConsumerWidget {
                   context.push('/exchange');
                 },
               ),
+              const _CatalogUpdateTile(),
             ],
           ),
 
@@ -233,6 +238,121 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Kachel „Gerätedatenbank aktualisieren“ in der Karte „Daten & Backup“.
+/// Ohne Katalog-Repository deaktiviert („Nicht verfügbar“); während des
+/// Laufs zeigt die Kachel statt des Chevrons einen kleinen Spinner.
+class _CatalogUpdateTile extends ConsumerStatefulWidget {
+  const _CatalogUpdateTile();
+
+  @override
+  ConsumerState<_CatalogUpdateTile> createState() => _CatalogUpdateTileState();
+}
+
+class _CatalogUpdateTileState extends ConsumerState<_CatalogUpdateTile> {
+  bool _busy = false;
+
+  /// Untertitel mit aktueller Version/Gerätezahl; ohne Repository oder bei
+  /// Lesefehlern „Nicht verfügbar“ (Eintrag dann deaktiviert).
+  (String, bool) _subtitleAndAvailability(CatalogRepository? repository) {
+    if (repository == null) return ('Nicht verfügbar', false);
+    try {
+      final stats = repository.getStats();
+      return (
+        'Version ${repository.catalogVersion} · '
+        '${formatCount(stats.deviceCount)} Geräte',
+        true,
+      );
+    } catch (_) {
+      return ('Nicht verfügbar', false);
+    }
+  }
+
+  Future<void> _runUpdate() async {
+    if (_busy) return;
+    final repository = ref.read(catalogRepositoryProvider);
+    if (repository == null) return;
+    Haptics.tap();
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Gerätedatenbank aktualisieren?',
+      message: 'Die neueste Gerätedatenbank (~10 MB) wird aus dem Internet '
+          'heruntergeladen und ersetzt die aktuelle. Bestehende '
+          'Fernbedienungen bleiben erhalten.',
+      confirmLabel: 'Aktualisieren',
+      cancelLabel: 'Abbrechen',
+      destructive: false,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final directory = await getApplicationSupportDirectory();
+      final outcome =
+          await CatalogUpdateService(directory).checkAndUpdate(repository);
+      if (!mounted) return;
+      switch (outcome.status) {
+        case CatalogUpdateStatus.updated:
+          // Zählt das Outcome keine Geräte, live aus dem Repository lesen.
+          int? deviceCount = outcome.stats?.deviceCount;
+          if (deviceCount == null) {
+            try {
+              deviceCount = repository.getStats().deviceCount;
+            } catch (_) {
+              deviceCount = null;
+            }
+          }
+          showAppSnackBar(
+            context,
+            deviceCount == null
+                ? 'Gerätedatenbank aktualisiert: Version ${outcome.version}.'
+                : 'Gerätedatenbank aktualisiert: Version ${outcome.version} '
+                    '(${formatCount(deviceCount)} Geräte).',
+          );
+        case CatalogUpdateStatus.upToDate:
+          showAppSnackBar(
+            context,
+            'Gerätedatenbank ist bereits aktuell (Version ${outcome.version}).',
+          );
+      }
+    } on CatalogUpdateException catch (error) {
+      if (!mounted) return;
+      showAppSnackBar(context, error.message, error: true);
+    } catch (_) {
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        'Die Gerätedatenbank konnte nicht aktualisiert werden.',
+        error: true,
+      );
+    } finally {
+      // Nach dem Update Untertitel neu laden: Das Repository wurde intern
+      // neu geöffnet, Version/Gerätezahl werden live aus der DB gelesen.
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repository = ref.watch(catalogRepositoryProvider);
+    final (subtitle, available) = _subtitleAndAvailability(repository);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      minVerticalPadding: 4,
+      minTileHeight: 52,
+      leading: const Icon(Icons.cloud_download_outlined),
+      title: const Text('Gerätedatenbank aktualisieren'),
+      subtitle: Text(subtitle),
+      trailing: _busy
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.chevron_right),
+      onTap: available && !_busy ? _runUpdate : null,
     );
   }
 }

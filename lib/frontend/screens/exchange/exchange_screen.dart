@@ -95,7 +95,7 @@ void _showImportFormatsInfo(
                     Text(
                       '• Ultra Remote (.ultraremote)\n'
                       '• Flipper (.ir)\n'
-                      '• IR-Blaster-Backup (JSON)\n\n'
+                      '• IR-Blaster [by iodn] (.json)\n\n'
                       'Das Format wird automatisch erkannt.',
                       style: TextStyle(
                         fontSize: 13,

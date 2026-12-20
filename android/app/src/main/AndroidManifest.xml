@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- IR-Blaster: Berechtigung zum Senden von Infrarotsignalen -->
     <uses-permission android:name="android.permission.TRANSMIT_IR" />
+    <!-- Internet: Gerätedatenbank per Download aktualisieren -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Geräte ohne IR-Blaster dürfen die App trotzdem installieren -->
     <uses-feature android:name="android.hardware.consumerir" android:required="false" />
 

@@ -16,7 +16,7 @@ import 'catalog_database.dart';
 /// identische Anfragen – etwa bei Tab-Wechseln – keine neue SQLite-Abfrage
 /// und kein erneutes JSON-Dekodieren auslösen.
 class CatalogRepository {
-  final CatalogDatabase _catalog;
+  CatalogDatabase _catalog;
 
   CatalogRepository(this._catalog);
 
@@ -194,6 +194,27 @@ class CatalogRepository {
     _aliasBrandIdsByBrandIdCache = null;
     _canonicalBrandIdByBrandIdCache = null;
     _canonicalBrandNameByDbNameCache = null;
+  }
+
+  /// Version der geöffneten Katalogdatenbank (Meta-Schlüssel
+  /// `catalog_version`, geschrieben vom Build-Tool); `0`, wenn der
+  /// Schlüssel fehlt oder sein Wert keine Zahl ist.
+  int get catalogVersion {
+    final rows = _catalog.db.select(
+      "SELECT value FROM meta WHERE key = 'catalog_version'",
+    );
+    if (rows.isEmpty) return 0;
+    return int.tryParse(rows.first['value'] as String? ?? '') ?? 0;
+  }
+
+  /// Schließt die aktuell geöffnete Datenbank, öffnet die Datei an [path]
+  /// schreibgeschützt neu und leert alle Caches. Wird nach einem
+  /// Katalog-Download verwendet, damit der Rest der App ohne Neustart die
+  /// neue Datenbank sieht.
+  Future<void> reopenFromFile(String path) async {
+    _catalog.dispose();
+    _catalog = CatalogDatabase.openFile(path);
+    clearCaches();
   }
 
   // ---------------------------------------------------------------------

@@ -360,7 +360,9 @@ void main() {
       expect(find.text('Über'), findsOneWidget);
       expect(find.text('Version 1.0.0'), findsOneWidget);
       expect(find.textContaining('Flipper-IRDB'), findsOneWidget);
-      expect(find.textContaining('2.043 Geräte'), findsOneWidget);
+      // Update-Kachel (Version · Gerätezahl) und Datenquellen-Zeile
+      // zeigen beide die Gerätezahl.
+      expect(find.textContaining('2.043 Geräte'), findsWidgets);
       expect(find.textContaining('android-ir-blaster'), findsOneWidget);
       expect(find.textContaining('22 Protokolle'), findsOneWidget);
       expect(find.textContaining('tvkill'), findsOneWidget);
