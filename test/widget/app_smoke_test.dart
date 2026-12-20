@@ -185,9 +185,9 @@ void main() {
       expect(find.text('Neue Taste'), findsOneWidget);
 
       // 0 = Bezeichnung, 1 = Adresse (NEC), 2 = Kommando (NEC).
-      await tester.enterText(dialogTextField(0), 'Ein/Aus');
-      await tester.enterText(dialogTextField(1), '04');
-      await tester.enterText(dialogTextField(2), '08');
+      await tester.enterText(dialogTextField(0), 'Ein/Aus'); // 1 = Protokoll-Dropdown
+      await tester.enterText(dialogTextField(2), '04');
+      await tester.enterText(dialogTextField(3), '08');
       await tester.pump();
 
       await tester.tap(find.widgetWithText(OutlinedButton, 'Signal testen'));
@@ -224,8 +224,8 @@ void main() {
       await tester.pumpAndSettle();
 
       await tapVisible(tester, find.widgetWithText(FilledButton, 'Erste Taste anlegen'));
-      await tester.enterText(dialogTextField(0), 'Power');
-      await tester.enterText(dialogTextField(1), 'ZZ');
+      await tester.enterText(dialogTextField(0), 'Power'); // 1 = Protokoll-Dropdown
+      await tester.enterText(dialogTextField(2), 'ZZ');
       await tester.pump();
       await tester.tap(find.widgetWithText(FilledButton, 'Speichern'));
       await tester.pumpAndSettle();
@@ -252,9 +252,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Eigener Befehl'), findsOneWidget);
 
-      await tester.enterText(dialogTextField(0), 'TV an');
-      await tester.enterText(dialogTextField(1), '04');
-      await tester.enterText(dialogTextField(2), '08');
+      await tester.enterText(dialogTextField(0), 'TV an'); // 1 = Protokoll-Dropdown
+      await tester.enterText(dialogTextField(2), '04');
+      await tester.enterText(dialogTextField(3), '08');
       await tester.tap(find.widgetWithText(FilledButton, 'Speichern'));
       await tester.pumpAndSettle();
 

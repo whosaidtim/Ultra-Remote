@@ -195,39 +195,41 @@ class _FlipperImportDialogState extends ConsumerState<_FlipperImportDialog> {
                 },
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<DeviceCategory>(
-                initialValue: _category,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Kategorie'),
-                items: <DropdownMenuItem<DeviceCategory>>[
+              DropdownMenu<DeviceCategory>(
+                initialSelection: _category,
+                expandedInsets: EdgeInsets.zero,
+                enableFilter: false,
+                label: const Text('Kategorie'),
+                dropdownMenuEntries: <DropdownMenuEntry<DeviceCategory>>[
                   for (final category in DeviceCategory.values)
-                    DropdownMenuItem<DeviceCategory>(
+                    DropdownMenuEntry<DeviceCategory>(
                       value: category,
-                      child: Text(category.label),
+                      label: category.label,
                     ),
                 ],
-                onChanged: (value) {
+                onSelected: (value) {
                   if (value != null) setState(() => _category = value);
                 },
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<String?>(
-        isExpanded: true,
+              DropdownMenu<String?>(
                 key: ValueKey<String>('flipper-room-${_roomId ?? 'home'}'),
-                initialValue: _roomId,
-                decoration: const InputDecoration(labelText: 'Ort'),
-                items: <DropdownMenuItem<String?>>[
-                  const DropdownMenuItem<String?>(
+                initialSelection: _roomId,
+                expandedInsets: EdgeInsets.zero,
+                enableFilter: false,
+                label: const Text('Ort'),
+                dropdownMenuEntries: <DropdownMenuEntry<String?>>[
+                  const DropdownMenuEntry<String?>(
                     value: null,
-                    child: Text('Startbildschirm'),
+                    label: 'Startbildschirm',
                   ),
                   for (final room in widget.rooms)
-                    DropdownMenuItem<String?>(
+                    DropdownMenuEntry<String?>(
                       value: room.id,
-                      child: Text(room.name),
+                      label: room.name,
                     ),
                 ],
-                onChanged: (value) => setState(() => _roomId = value),
+                onSelected: (value) => setState(() => _roomId = value),
               ),
             ],
           ),

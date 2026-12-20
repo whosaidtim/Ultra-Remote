@@ -170,23 +170,36 @@ class MacrosScreen extends ConsumerWidget {
                                       },
                                       icon: const Icon(Icons.play_arrow),
                                     ),
-                                    PopupMenuButton<String>(
-                                      tooltip: 'Aktionen',
-                                      onSelected: (action) async {
-                                        Haptics.tap();
-                                        if (action == 'edit') {
-                                          context.push('/macro-editor/${macro.id}');
-                                        } else if (action == 'delete') {
-                                          await _deleteMacro(context, ref, macro);
-                                        }
+                                    MenuAnchor(
+                                      style: const MenuStyle(
+                                        alignment: AlignmentDirectional.bottomEnd,
+                                      ),
+                                      builder: (context, controller, child) {
+                                        return IconButton(
+                                          tooltip: 'Aktionen',
+                                          icon: const Icon(Icons.more_vert),
+                                          onPressed: () {
+                                            if (controller.isOpen) {
+                                              controller.close();
+                                            } else {
+                                              controller.open();
+                                            }
+                                          },
+                                        );
                                       },
-                                      itemBuilder: (context) => <PopupMenuEntry<String>>[
-                                        const PopupMenuItem<String>(
-                                          value: 'edit',
-                                          child: Text('Bearbeiten'),
+                                      menuChildren: <Widget>[
+                                        MenuItemButton(
+                                          onPressed: () {
+                                            Haptics.tap();
+                                            context.push('/macro-editor/${macro.id}');
+                                          },
+                                          child: const Text('Bearbeiten'),
                                         ),
-                                        PopupMenuItem<String>(
-                                          value: 'delete',
+                                        MenuItemButton(
+                                          onPressed: () async {
+                                            Haptics.tap();
+                                            await _deleteMacro(context, ref, macro);
+                                          },
                                           child: Text(
                                             'Löschen',
                                             style: TextStyle(color: scheme.error),

@@ -499,19 +499,20 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
     final encoders = registry.encoders;
     final definition = registry.definitionFor(_protocolId) ?? encoders.first.definition;
     final widgets = <Widget>[
-      DropdownButtonFormField<String>(
+      DropdownMenu<String>(
         key: ValueKey<String>('protocol-$_protocolId'),
-        initialValue: _protocolId,
-        isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Protokoll'),
-        items: <DropdownMenuItem<String>>[
+        initialSelection: _protocolId,
+        expandedInsets: EdgeInsets.zero,
+        enableFilter: false,
+        label: const Text('Protokoll'),
+        dropdownMenuEntries: <DropdownMenuEntry<String>>[
           for (final encoder in encoders)
-            DropdownMenuItem<String>(
+            DropdownMenuEntry<String>(
               value: encoder.id,
-              child: Text(encoder.definition.displayName, overflow: TextOverflow.ellipsis),
+              label: encoder.definition.displayName,
             ),
         ],
-        onChanged: (value) {
+        onSelected: (value) {
           if (value == null || value == _protocolId) return;
           Haptics.tap();
           setState(() {
@@ -554,19 +555,21 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
       case IrFieldType.choice:
         final options = field.options.isEmpty ? <String>['automatisch'] : field.options;
         final current = options.contains(controller.text) ? controller.text : options.first;
-        return DropdownButtonFormField<String>(
-        isExpanded: true,
+        return DropdownMenu<String>(
           key: ValueKey<String>('$_protocolId-${field.id}'),
-          initialValue: current,
-          decoration: InputDecoration(labelText: field.label, helperText: field.helperText),
-          items: <DropdownMenuItem<String>>[
+          initialSelection: current,
+          expandedInsets: EdgeInsets.zero,
+          enableFilter: false,
+          label: Text(field.label),
+          helperText: field.helperText,
+          dropdownMenuEntries: <DropdownMenuEntry<String>>[
             for (final option in options)
-              DropdownMenuItem<String>(
+              DropdownMenuEntry<String>(
                 value: option,
-                child: Text(option == 'automatisch' ? 'Automatisch' : option),
+                label: option == 'automatisch' ? 'Automatisch' : option,
               ),
           ],
-          onChanged: (value) {
+          onSelected: (value) {
             if (value == null) return;
             controller.text = value;
             _clearMessages();

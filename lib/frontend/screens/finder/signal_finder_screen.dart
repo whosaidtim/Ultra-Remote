@@ -282,29 +282,30 @@ class _BrandSelectionViewState extends ConsumerState<_BrandSelectionView> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                DropdownButtonFormField<String?>(
+                DropdownMenu<String?>(
                   key: ValueKey<String>('finder-category-${state.category ?? 'alle'}'),
-                  initialValue: state.category,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Geräteart',
-                    prefixIcon: Icon(Icons.category_outlined),
-                  ),
-                  items: <DropdownMenuItem<String?>>[
-                    const DropdownMenuItem<String?>(
+                  initialSelection: state.category,
+                  // Volle Breite wie bisheriges `isExpanded: true`.
+                  expandedInsets: EdgeInsets.zero,
+                  enableFilter: false,
+                  label: const Text('Geräteart'),
+                  leadingIcon: const Icon(Icons.category_outlined),
+                  dropdownMenuEntries: <DropdownMenuEntry<String?>>[
+                    const DropdownMenuEntry<String?>(
                       value: null,
-                      child: Text('Alle Kategorien'),
+                      label: 'Alle Kategorien',
                     ),
                     for (final category in categories)
-                      DropdownMenuItem<String?>(
+                      DropdownMenuEntry<String?>(
                         value: category.slug,
-                        child: Text(
+                        label: '${category.label} (${category.deviceCount})',
+                        labelWidget: Text(
                           '${category.label} (${category.deviceCount})',
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                   ],
-                  onChanged: (value) {
+                  onSelected: (value) {
                     Haptics.tap();
                     controller.setCategory(value);
                   },
@@ -539,19 +540,25 @@ class _TestRemoteViewState extends ConsumerState<_TestRemoteView> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      DropdownButtonFormField<int>(
+                      DropdownMenu<int>(
                         key: ValueKey<String>('finder-device-${device.id}'),
-                        initialValue: device.id,
-                        isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Modell'),
-                        items: <DropdownMenuItem<int>>[
+                        initialSelection: device.id,
+                        // Volle Breite wie bisheriges `isExpanded: true`.
+                        expandedInsets: EdgeInsets.zero,
+                        enableFilter: false,
+                        label: const Text('Modell'),
+                        dropdownMenuEntries: <DropdownMenuEntry<int>>[
                           for (final item in devices)
-                            DropdownMenuItem<int>(
+                            DropdownMenuEntry<int>(
                               value: item.id,
-                              child: Text(item.name, overflow: TextOverflow.ellipsis),
+                              label: item.name,
+                              labelWidget: Text(
+                                item.name,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                         ],
-                        onChanged: (value) {
+                        onSelected: (value) {
                           if (value == null) return;
                           Haptics.tap();
                           controller.selectDevice(value);

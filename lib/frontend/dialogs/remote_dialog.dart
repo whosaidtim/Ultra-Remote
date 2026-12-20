@@ -116,6 +116,10 @@ class _RemoteDialogState extends State<_RemoteDialog> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isEditing = widget.existing != null;
+    Room? selectedRoom;
+    for (final room in widget.rooms) {
+      if (room.id == _roomId) selectedRoom = room;
+    }
     return AlertDialog(
       title: Text(isEditing ? 'Fernbedienung bearbeiten' : 'Neue Fernbedienung'),
       content: SizedBox(
@@ -142,29 +146,23 @@ class _RemoteDialogState extends State<_RemoteDialog> {
                 onSubmitted: (_) => _submit(),
               ),
               const SizedBox(height: 14),
-              DropdownButtonFormField<DeviceCategory>(
-                initialValue: _category,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Kategorie'),
-                items: <DropdownMenuItem<DeviceCategory>>[
+              // M3-DropdownMenu: Das Symbol steht als leadingIcon im Menü-Eintrag
+              // und über das Feld-`leadingIcon` auch im geschlossenen Zustand.
+              DropdownMenu<DeviceCategory>(
+                initialSelection: _category,
+                expandedInsets: EdgeInsets.zero,
+                enableFilter: false,
+                leadingIcon: Icon(IconCatalog.deviceIcon(_category.iconKey), size: 18),
+                label: const Text('Kategorie'),
+                dropdownMenuEntries: <DropdownMenuEntry<DeviceCategory>>[
                   for (final category in DeviceCategory.values)
-                    DropdownMenuItem<DeviceCategory>(
+                    DropdownMenuEntry<DeviceCategory>(
                       value: category,
-                      child: Row(
-                        children: <Widget>[
-                          Icon(IconCatalog.deviceIcon(category.iconKey), size: 18),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              category.label,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
+                      label: category.label,
+                      leadingIcon: Icon(IconCatalog.deviceIcon(category.iconKey), size: 18),
                     ),
                 ],
-                onChanged: (category) {
+                onSelected: (category) {
                   if (category == null) return;
                   setState(() {
                     _category = category;
@@ -198,44 +196,31 @@ class _RemoteDialogState extends State<_RemoteDialog> {
                 ],
               ),
               const SizedBox(height: 14),
-              DropdownButtonFormField<String?>(
-                initialValue: _roomId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Ort'),
-                items: <DropdownMenuItem<String?>>[
-                  const DropdownMenuItem<String?>(
+              DropdownMenu<String?>(
+                initialSelection: _roomId,
+                expandedInsets: EdgeInsets.zero,
+                enableFilter: false,
+                leadingIcon: Icon(
+                  selectedRoom == null
+                      ? Icons.home_outlined
+                      : IconCatalog.roomIcon(selectedRoom.iconKey),
+                  size: 18,
+                ),
+                label: const Text('Ort'),
+                dropdownMenuEntries: <DropdownMenuEntry<String?>>[
+                  const DropdownMenuEntry<String?>(
                     value: null,
-                    child: Row(
-                      children: <Widget>[
-                        Icon(Icons.home_outlined, size: 18),
-                        SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            'Startbildschirm',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
+                    label: 'Startbildschirm',
+                    leadingIcon: Icon(Icons.home_outlined, size: 18),
                   ),
                   for (final room in widget.rooms)
-                    DropdownMenuItem<String?>(
+                    DropdownMenuEntry<String?>(
                       value: room.id,
-                      child: Row(
-                        children: <Widget>[
-                          Icon(IconCatalog.roomIcon(room.iconKey), size: 18),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              room.name,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
+                      label: room.name,
+                      leadingIcon: Icon(IconCatalog.roomIcon(room.iconKey), size: 18),
                     ),
                 ],
-                onChanged: (value) => setState(() => _roomId = value),
+                onSelected: (value) => setState(() => _roomId = value),
               ),
               const SizedBox(height: 6),
               SwitchListTile(

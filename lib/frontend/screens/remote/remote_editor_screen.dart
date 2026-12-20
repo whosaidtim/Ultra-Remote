@@ -228,19 +228,21 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
                     },
                   ),
                   const SizedBox(height: 14),
-                  DropdownButtonFormField<DeviceCategory>(
-        isExpanded: true,
+                  DropdownMenu<DeviceCategory>(
                     key: ValueKey<String>('category-${_category.id}'),
-                    initialValue: _category,
-                    decoration: const InputDecoration(labelText: 'Kategorie'),
-                    items: <DropdownMenuItem<DeviceCategory>>[
+                    initialSelection: _category,
+                    // Volle Breite wie bisheriges `isExpanded: true`.
+                    expandedInsets: EdgeInsets.zero,
+                    enableFilter: false,
+                    label: const Text('Kategorie'),
+                    dropdownMenuEntries: <DropdownMenuEntry<DeviceCategory>>[
                       for (final category in DeviceCategory.values)
-                        DropdownMenuItem<DeviceCategory>(
+                        DropdownMenuEntry<DeviceCategory>(
                           value: category,
-                          child: Text(category.label),
+                          label: category.label,
                         ),
                     ],
-                    onChanged: (value) {
+                    onSelected: (value) {
                       if (value == null) return;
                       setState(() {
                         final previousDefault = _category.iconKey;
@@ -269,23 +271,25 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  DropdownButtonFormField<String?>(
-        isExpanded: true,
+                  DropdownMenu<String?>(
                     key: ValueKey<String>('room-${_roomId ?? 'home'}'),
-                    initialValue: _roomId,
-                    decoration: const InputDecoration(labelText: 'Ort'),
-                    items: <DropdownMenuItem<String?>>[
-                      const DropdownMenuItem<String?>(
+                    initialSelection: _roomId,
+                    // Volle Breite wie bisheriges `isExpanded: true`.
+                    expandedInsets: EdgeInsets.zero,
+                    enableFilter: false,
+                    label: const Text('Ort'),
+                    dropdownMenuEntries: <DropdownMenuEntry<String?>>[
+                      const DropdownMenuEntry<String?>(
                         value: null,
-                        child: Text('Startbildschirm'),
+                        label: 'Startbildschirm',
                       ),
                       for (final room in dropdownRooms)
-                        DropdownMenuItem<String?>(
+                        DropdownMenuEntry<String?>(
                           value: room.id,
-                          child: Text(room.name),
+                          label: room.name,
                         ),
                     ],
-                    onChanged: (value) => setState(() => _roomId = value),
+                    onSelected: (value) => setState(() => _roomId = value),
                   ),
                   const SizedBox(height: 6),
                   SwitchListTile(

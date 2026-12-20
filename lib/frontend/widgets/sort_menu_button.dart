@@ -75,31 +75,47 @@ class SortMenuButton extends ConsumerWidget {
         SortSetting(scopeKey: scopeKey);
     final scheme = Theme.of(context).colorScheme;
 
-    return PopupMenuButton<SortMode>(
-      tooltip: 'Sortierung: ${setting.mode.label}',
-      initialValue: setting.mode,
-      position: PopupMenuPosition.under,
-      onSelected: (mode) => _select(context, ref, setting, mode),
-      itemBuilder: (context) => <PopupMenuEntry<SortMode>>[
-        const PopupMenuItem<SortMode>(
-          enabled: false,
-          height: 36,
+    // Fest unten rechts am Button verankert (kein `initialValue`): Das Menü
+    // öffnet immer an derselben Stelle, unabhängig von der Auswahl.
+    return MenuAnchor(
+      style: const MenuStyle(alignment: AlignmentDirectional.bottomEnd),
+      builder: (context, controller, child) {
+        return Tooltip(
+          message: 'Sortierung: ${setting.mode.label}',
+          child: TextButton(
+            onPressed: () {
+              if (controller.isOpen) {
+                controller.close();
+              } else {
+                controller.open();
+              }
+            },
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: child ?? const SizedBox.shrink(),
+          ),
+        );
+      },
+      menuChildren: <Widget>[
+        // Nicht klickbarer Kopfbereich statt deaktiviertem Menüeintrag.
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Text('Sortierung', style: TextStyle(fontWeight: FontWeight.w700)),
         ),
         for (final mode in SortMode.values)
-          PopupMenuItem<SortMode>(
-            value: mode,
-            child: Row(
-              children: <Widget>[
-                Icon(
-                  mode == SortMode.custom ? Icons.drag_indicator : mode == SortMode.az ? Icons.arrow_upward : Icons.arrow_downward,
-                  size: 18,
-                ),
-                const SizedBox(width: 10),
-                Expanded(child: Text(mode.label)),
-                if (setting.mode == mode) Icon(Icons.check, size: 18, color: scheme.primary),
-              ],
+          MenuItemButton(
+            onPressed: () => _select(context, ref, setting, mode),
+            leadingIcon: Icon(
+              mode == SortMode.custom ? Icons.drag_indicator : mode == SortMode.az ? Icons.arrow_upward : Icons.arrow_downward,
+              size: 18,
             ),
+            trailingIcon: setting.mode == mode
+                ? Icon(Icons.check, size: 18, color: scheme.primary)
+                : null,
+            child: Text(mode.label),
           ),
       ],
       child: showLabel

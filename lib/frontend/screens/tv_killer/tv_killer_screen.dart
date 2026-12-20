@@ -792,7 +792,27 @@ class _BrandSlivers extends StatelessWidget {
                 // Häkchen unten ist rein visuell (kein `selected`-Flag).
                 style: const MenuStyle(
                   alignment: AlignmentDirectional.bottomEnd,
+                  // Breiten-Deckel des Menüs (passend zum Offset
+                  // unten): Ohne ihn wäre das Menü breiter als
+                  // der Button und liefe über den rechten Rand.
+                  maximumSize: WidgetStatePropertyAll<Size?>(
+                    Size(304, double.infinity),
+                  ),
                 ),
+                // Abstand zum rechten Bildschirmrand: `bottomEnd`
+                // allein schiebt das breite Menü über den Rand,
+                // worauf die Framework-Klemmung es bündig an den
+                // Screenrand legt. Der Offset von -(304 - 16) dp
+                // verschiebt den Menüstart nach links, sodass die
+                // rechte Menükante 16 dp vor dem Screenrand endet
+                // (Anker-Rechte-Kante = 32 dp vor dem Rand: 16 dp
+                // Karten- plus 16 dp Header-Abstand). Bei
+                // schmaleren Menüs wird der Abstand größer; ein
+                // Überlauf bleibt durch die Klemmung verhindert.
+                alignmentOffset: const Offset(-288, 0),
+                // Lässt `maximumSize` die Breite wirksam deckeln
+                // (sonst rendert das Panel in natürlicher Breite).
+                crossAxisUnconstrained: false,
                 builder: (context, controller, child) {
                   return Tooltip(
                     message: 'Sortierung der beliebten Marken',

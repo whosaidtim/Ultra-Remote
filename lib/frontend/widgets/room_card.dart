@@ -9,8 +9,6 @@ String _remoteCountLabel(int count) {
   return count == 1 ? '1 Fernbedienung' : '$count Fernbedienungen';
 }
 
-enum _RoomAction { edit, delete }
-
 /// Raumkarte für das Raster auf dem Startbildschirm.
 class RoomCard extends StatelessWidget {
   final Room room;
@@ -61,35 +59,38 @@ class RoomCard extends StatelessWidget {
                     child: Icon(IconCatalog.roomIcon(room.iconKey), size: 22, color: accent),
                   ),
                   const Spacer(),
-                  PopupMenuButton<_RoomAction>(
-                    tooltip: 'Raum-Aktionen',
-                    padding: EdgeInsets.zero,
-                    icon: Icon(Icons.more_horiz, color: scheme.onSurfaceVariant),
-                    onSelected: (action) {
-                      Haptics.tap();
-                      switch (action) {
-                        case _RoomAction.edit:
-                          onEdit();
-                        case _RoomAction.delete:
-                          onDelete();
-                      }
+                  MenuAnchor(
+                    style: const MenuStyle(alignment: AlignmentDirectional.bottomEnd),
+                    builder: (context, controller, child) {
+                      return IconButton(
+                        tooltip: 'Raum-Aktionen',
+                        padding: EdgeInsets.zero,
+                        icon: Icon(Icons.more_horiz, color: scheme.onSurfaceVariant),
+                        onPressed: () {
+                          if (controller.isOpen) {
+                            controller.close();
+                          } else {
+                            controller.open();
+                          }
+                        },
+                      );
                     },
-                    itemBuilder: (context) => <PopupMenuEntry<_RoomAction>>[
-                      const PopupMenuItem<_RoomAction>(
-                        value: _RoomAction.edit,
-                        child: ListTile(
-                          leading: Icon(Icons.edit_outlined),
-                          title: Text('Bearbeiten'),
-                          contentPadding: EdgeInsets.zero,
-                        ),
+                    menuChildren: <Widget>[
+                      MenuItemButton(
+                        leadingIcon: const Icon(Icons.edit_outlined),
+                        onPressed: () {
+                          Haptics.tap();
+                          onEdit();
+                        },
+                        child: const Text('Bearbeiten'),
                       ),
-                      PopupMenuItem<_RoomAction>(
-                        value: _RoomAction.delete,
-                        child: ListTile(
-                          leading: Icon(Icons.delete_outline, color: scheme.error),
-                          title: Text('Löschen', style: TextStyle(color: scheme.error)),
-                          contentPadding: EdgeInsets.zero,
-                        ),
+                      MenuItemButton(
+                        leadingIcon: Icon(Icons.delete_outline, color: scheme.error),
+                        onPressed: () {
+                          Haptics.tap();
+                          onDelete();
+                        },
+                        child: Text('Löschen', style: TextStyle(color: scheme.error)),
                       ),
                     ],
                   ),
@@ -192,25 +193,34 @@ class RoomTile extends StatelessWidget {
                   ],
                 ),
               ),
-              PopupMenuButton<_RoomAction>(
-                tooltip: 'Raum-Aktionen',
-                icon: Icon(Icons.more_vert, color: scheme.onSurfaceVariant),
-                onSelected: (action) {
-                  Haptics.tap();
-                  switch (action) {
-                    case _RoomAction.edit:
-                      onEdit();
-                    case _RoomAction.delete:
-                      onDelete();
-                  }
+              MenuAnchor(
+                style: const MenuStyle(alignment: AlignmentDirectional.bottomEnd),
+                builder: (context, controller, child) {
+                  return IconButton(
+                    tooltip: 'Raum-Aktionen',
+                    icon: Icon(Icons.more_vert, color: scheme.onSurfaceVariant),
+                    onPressed: () {
+                      if (controller.isOpen) {
+                        controller.close();
+                      } else {
+                        controller.open();
+                      }
+                    },
+                  );
                 },
-                itemBuilder: (context) => <PopupMenuEntry<_RoomAction>>[
-                  const PopupMenuItem<_RoomAction>(
-                    value: _RoomAction.edit,
-                    child: Text('Bearbeiten'),
+                menuChildren: <Widget>[
+                  MenuItemButton(
+                    onPressed: () {
+                      Haptics.tap();
+                      onEdit();
+                    },
+                    child: const Text('Bearbeiten'),
                   ),
-                  PopupMenuItem<_RoomAction>(
-                    value: _RoomAction.delete,
+                  MenuItemButton(
+                    onPressed: () {
+                      Haptics.tap();
+                      onDelete();
+                    },
                     child: Text('Löschen', style: TextStyle(color: scheme.error)),
                   ),
                 ],

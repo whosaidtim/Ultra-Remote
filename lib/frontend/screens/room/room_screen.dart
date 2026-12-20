@@ -16,8 +16,6 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/remote_tile.dart';
 import '../../widgets/sort_menu_button.dart';
 
-enum _RoomMenuAction { edit, delete }
-
 /// Detailansicht eines Raums mit den enthaltenen Fernbedienungen und
 /// eigener, persistent gespeicherter Sortierung.
 class RoomScreen extends ConsumerWidget {
@@ -75,39 +73,46 @@ class RoomScreen extends ConsumerWidget {
             scopeKey: scope,
             currentOrder: () => remotes.map((r) => r.id).toList(),
           ),
-          PopupMenuButton<_RoomMenuAction>(
-            tooltip: 'Raum-Aktionen',
-            onSelected: (action) async {
-              Haptics.tap();
-              switch (action) {
-                case _RoomMenuAction.edit:
+          MenuAnchor(
+            style: const MenuStyle(alignment: AlignmentDirectional.bottomEnd),
+            builder: (context, controller, child) {
+              return IconButton(
+                tooltip: 'Raum-Aktionen',
+                icon: const Icon(Icons.more_vert),
+                onPressed: () {
+                  if (controller.isOpen) {
+                    controller.close();
+                  } else {
+                    controller.open();
+                  }
+                },
+              );
+            },
+            menuChildren: <Widget>[
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.edit_outlined),
+                onPressed: () async {
+                  Haptics.tap();
                   await createOrEditRoomFlow(context, ref, existing: room);
-                case _RoomMenuAction.delete:
+                },
+                child: const Text('Raum bearbeiten'),
+              ),
+              MenuItemButton(
+                leadingIcon: Icon(
+                  Icons.delete_outline,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+                onPressed: () async {
+                  Haptics.tap();
                   final deleted = await deleteRoomFlow(context, ref, room);
                   if (deleted && context.mounted) context.pop();
-              }
-            },
-            itemBuilder: (context) {
-              final scheme = Theme.of(context).colorScheme;
-              return <PopupMenuEntry<_RoomMenuAction>>[
-                const PopupMenuItem<_RoomMenuAction>(
-                  value: _RoomMenuAction.edit,
-                  child: ListTile(
-                    leading: Icon(Icons.edit_outlined),
-                    title: Text('Raum bearbeiten'),
-                    contentPadding: EdgeInsets.zero,
-                  ),
+                },
+                child: Text(
+                  'Raum löschen',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
-                PopupMenuItem<_RoomMenuAction>(
-                  value: _RoomMenuAction.delete,
-                  child: ListTile(
-                    leading: Icon(Icons.delete_outline, color: scheme.error),
-                    title: Text('Raum löschen', style: TextStyle(color: scheme.error)),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-              ];
-            },
+              ),
+            ],
           ),
         ],
       ),

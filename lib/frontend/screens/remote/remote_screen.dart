@@ -14,8 +14,6 @@ import '../../widgets/ir_hardware_banner.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/ir_button_tile.dart';
 
-enum _RemoteMenuAction { edit, keys, move, share, delete }
-
 /// Ansicht einer Fernbedienung: Tastenraster mit haptischem Feedback,
 /// Senden per Fingertipp und Bearbeiten per Langdruck.
 class RemoteScreen extends ConsumerWidget {
@@ -184,64 +182,62 @@ class RemoteScreen extends ConsumerWidget {
               color: device.isFavorite ? scheme.primary : null,
             ),
           ),
-          PopupMenuButton<_RemoteMenuAction>(
-            tooltip: 'Aktionen',
-            onSelected: (action) async {
-              Haptics.tap();
-              switch (action) {
-                case _RemoteMenuAction.edit:
+          MenuAnchor(
+            style: const MenuStyle(alignment: AlignmentDirectional.bottomEnd),
+            builder: (context, controller, child) {
+              return IconButton(
+                tooltip: 'Aktionen',
+                icon: const Icon(Icons.more_vert),
+                onPressed: () {
+                  if (controller.isOpen) {
+                    controller.close();
+                  } else {
+                    controller.open();
+                  }
+                },
+              );
+            },
+            menuChildren: <Widget>[
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.edit_outlined),
+                onPressed: () async {
+                  Haptics.tap();
                   await editRemoteFlow(context, ref, device);
-                case _RemoteMenuAction.keys:
+                },
+                child: const Text('Details bearbeiten'),
+              ),
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.tune),
+                onPressed: () {
+                  Haptics.tap();
                   if (context.mounted) context.push('/remote-editor/$remoteId');
-                case _RemoteMenuAction.move:
+                },
+                child: const Text('Tasten verwalten'),
+              ),
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.drive_file_move_outlined),
+                onPressed: () async {
+                  Haptics.tap();
                   await moveRemoteToRoomFlow(context, ref, device);
-                case _RemoteMenuAction.share:
+                },
+                child: const Text('In Raum verschieben'),
+              ),
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.share_outlined),
+                onPressed: () async {
+                  Haptics.tap();
                   await shareRemoteFlow(context, ref, device);
-                case _RemoteMenuAction.delete:
+                },
+                child: const Text('Teilen (.ultraremote)'),
+              ),
+              MenuItemButton(
+                leadingIcon: Icon(Icons.delete_outline, color: scheme.error),
+                onPressed: () async {
+                  Haptics.tap();
                   final deleted = await deleteRemoteFlow(context, ref, device);
                   if (deleted && context.mounted) context.pop();
-              }
-            },
-            itemBuilder: (context) => <PopupMenuEntry<_RemoteMenuAction>>[
-              const PopupMenuItem<_RemoteMenuAction>(
-                value: _RemoteMenuAction.edit,
-                child: ListTile(
-                  leading: Icon(Icons.edit_outlined),
-                  title: Text('Details bearbeiten'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-              const PopupMenuItem<_RemoteMenuAction>(
-                value: _RemoteMenuAction.keys,
-                child: ListTile(
-                  leading: Icon(Icons.tune),
-                  title: Text('Tasten verwalten'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-              const PopupMenuItem<_RemoteMenuAction>(
-                value: _RemoteMenuAction.move,
-                child: ListTile(
-                  leading: Icon(Icons.drive_file_move_outlined),
-                  title: Text('In Raum verschieben'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-              const PopupMenuItem<_RemoteMenuAction>(
-                value: _RemoteMenuAction.share,
-                child: ListTile(
-                  leading: Icon(Icons.share_outlined),
-                  title: Text('Teilen (.ultraremote)'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-              PopupMenuItem<_RemoteMenuAction>(
-                value: _RemoteMenuAction.delete,
-                child: ListTile(
-                  leading: Icon(Icons.delete_outline, color: scheme.error),
-                  title: Text('Löschen', style: TextStyle(color: scheme.error)),
-                  contentPadding: EdgeInsets.zero,
-                ),
+                },
+                child: Text('Löschen', style: TextStyle(color: scheme.error)),
               ),
             ],
           ),
