@@ -5,24 +5,137 @@ import 'package:material_ui/material_ui.dart';
 import '../utils/haptics.dart';
 import '../utils/icon_catalog.dart';
 
+/// Deutsche Suchbegriffe (bereits normalisiert: klein geschrieben, Umlaute
+/// und ae/oe/ue-Schreibweisen zu a/o/u gefaltet, ß zu ss) mit ihren
+/// englischen Wortstämmen. Damit die Gesamtliste der generierten
+/// Material-Symbole (englische Schlüssel/Bezeichnungen) auch auf Deutsch
+/// findbar ist, z. B. „Sonne“ → „sun“. Greift in [filterIconOptions]:
+/// Enthält die normalisierte Suche einen Schlüssel dieser Tabelle als
+/// Wortteil, matchen zusätzlich alle Optionen, deren Bezeichnung,
+/// Schlüssel oder Suchbegriffe einen der englischen Stämme enthalten.
+const Map<String, List<String>> _germanEnglishStems =
+    <String, List<String>>{
+  'sonne': <String>['sun'],
+  'mond': <String>['moon', 'night'],
+  'wolke': <String>['cloud'],
+  'regen': <String>['rain', 'umbrella', 'water'],
+  'schnee': <String>['snow'],
+  'feuer': <String>['fire', 'flame'],
+  'herz': <String>['favorite', 'heart'],
+  'stern': <String>['star'],
+  'haus': <String>['home', 'house'],
+  'wohnung': <String>['apartment'],
+  'auto': <String>['car'],
+  'fahrrad': <String>['bike', 'bicycle'],
+  'flugzeug': <String>['flight', 'plane'],
+  'schiff': <String>['ship', 'boat'],
+  'zug': <String>['train'],
+  'telefon': <String>['phone', 'call'],
+  'handy': <String>['phone', 'mobile'],
+  'kamera': <String>['camera', 'photo'],
+  'uhr': <String>['clock', 'schedule', 'timer', 'watch', 'time'],
+  'lampe': <String>['lamp', 'lightbulb', 'light'],
+  'gluhbirne': <String>['lightbulb', 'bulb'],
+  'gluh': <String>['lightbulb'],
+  'lauter': <String>['vol'],
+  'leiser': <String>['vol'],
+  'heller': <String>['brightness'],
+  'dunkler': <String>['brightness'],
+  'warmer': <String>['warm', 'thermostat', 'sunny'],
+  'kalter': <String>['cold', 'ac_unit', 'snowing'],
+  'einschalten': <String>['power'],
+  'ausschalten': <String>['power'],
+  'zuruck': <String>['back', 'arrow'],
+  'weiter': <String>['next', 'forward'],
+  'suchen': <String>['search'],
+  'einstellungen': <String>['settings', 'tune'],
+  'musik': <String>['music', 'audio'],
+  'film': <String>['movie', 'video'],
+  'foto': <String>['photo', 'image'],
+  'wetter': <String>['cloud', 'sunny', 'weather'],
+  'nacht': <String>['night', 'dark', 'bedtime'],
+  'tag': <String>['day', 'light_mode', 'sunny'],
+  'morgen': <String>['morning', 'sunrise'],
+  'abend': <String>['evening', 'nightlight'],
+  'essen': <String>['restaurant', 'food'],
+  'kaffee': <String>['coffee'],
+  'wasser': <String>['water', 'pool'],
+  'blume': <String>['flower'],
+  'baum': <String>['tree'],
+  'garten': <String>['garden', 'yard'],
+  'spiel': <String>['game', 'sports'],
+  'sport': <String>['sports'],
+  'arbeit': <String>['work'],
+  'lernen': <String>['school', 'learn'],
+  'gesundheit': <String>['health', 'healing'],
+  'liebe': <String>['favorite', 'heart'],
+  'geld': <String>['money'],
+  'zeit': <String>['schedule', 'timer', 'clock'],
+  'bild': <String>['image', 'photo'],
+  'video': <String>['video', 'movie'],
+  'ton': <String>['volume', 'audio', 'sound'],
+  'licht': <String>['light', 'brightness', 'sunny'],
+  'dunkel': <String>['dark', 'brightness'],
+  'hell': <String>['brightness', 'light'],
+  'warm': <String>['warm', 'sunny', 'thermostat'],
+  'kalt': <String>['cold', 'ac_unit', 'snowing'],
+};
+
+/// Normalisiert einen Text für die Symbol-Suche: Kleinbuchstaben, Umlaute
+/// falten (ä→a, ö→o, ü→u, ß→ss) und die ae/oe/ue-Schreibweisen auf
+/// dieselbe Basis falten, sodass z. B. „wärmer“, „waermer“ und „warmer“
+/// alle zu „warmer“ werden. Die Normalisierung wird auf Suche und
+/// durchsuchte Felder gleichermaßen angewendet und bleibt dadurch auch
+/// für englische Begriffe konsistent.
+String _normalizeIconSearch(String value) {
+  return value
+      .toLowerCase()
+      .replaceAll('ä', 'a')
+      .replaceAll('ö', 'o')
+      .replaceAll('ü', 'u')
+      .replaceAll('ß', 'ss')
+      .replaceAll('ae', 'a')
+      .replaceAll('oe', 'o')
+      .replaceAll('ue', 'u');
+}
+
 /// Filtert [options] nach [query]: ohne Eingabe alle, sonst nur Treffer,
-/// deren Bezeichnung oder Schlüssel die Suche enthält (Groß-/Kleinschreibung
-/// egal). Eine Suche mit Leerzeichen wird zusätzlich als Schlüsselform
-/// mit '_' geprüft (z. B. „power settings“ findet 'power_settings_new').
+/// deren Bezeichnung, Schlüssel oder [IconOption.searchTerms] die Suche
+/// enthält (Groß-/Kleinschreibung und Umlaute egal, siehe
+/// [_normalizeIconSearch]). Eine Suche mit Leerzeichen wird zusätzlich als
+/// Schlüsselform mit '_' geprüft (z. B. „power settings“ findet
+/// 'power_settings_new'). Zusätzlich greift die deutsch→englische
+/// Stamm-Tabelle ([_germanEnglishStems]), damit z. B. „Sonne“ auch die
+/// englisch benannten Symbole der Gesamtliste findet.
 ///
 /// Wird vom Inline-Raster ([IconPickerGrid]) und von der Fullscreen-Seite
 /// (`IconPickerScreen`) gemeinsam genutzt, damit die Filterlogik nur einmal
 /// existiert.
 List<IconOption> filterIconOptions(List<IconOption> options, String query) {
-  final normalized = query.trim().toLowerCase();
+  final normalized = _normalizeIconSearch(query.trim());
   if (normalized.isEmpty) return options;
-  final keyQuery = normalized.replaceAll(' ', '_');
+  final keyQuery = normalized.replaceAll(RegExp(r'\s+'), '_');
+  final stems = <String>{
+    for (final entry in _germanEnglishStems.entries)
+      if (normalized.contains(entry.key))
+        for (final stem in entry.value) _normalizeIconSearch(stem),
+  };
   return options.where((option) {
-    final label = option.label.toLowerCase();
-    final key = option.key.toLowerCase();
-    return label.contains(normalized) ||
-        key.contains(normalized) ||
-        key.contains(keyQuery);
+    final haystacks = <String>[
+      _normalizeIconSearch(option.label),
+      _normalizeIconSearch(option.key),
+      for (final term in option.searchTerms) _normalizeIconSearch(term),
+    ];
+    // Bezeichnungen mit Leerzeichen („Power Settings“) und Schlüsselform
+    // („power_settings“) sollen über beide Schreibweisen findbar sein.
+    final variants = <String>[
+      ...haystacks,
+      for (final haystack in haystacks) haystack.replaceAll(' ', '_'),
+    ];
+    bool containsAny(String needle) =>
+        variants.any((haystack) => haystack.contains(needle));
+    if (containsAny(normalized) || containsAny(keyQuery)) return true;
+    return stems.any(containsAny);
   }).toList();
 }
 

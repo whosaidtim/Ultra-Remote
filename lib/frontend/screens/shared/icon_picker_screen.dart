@@ -59,8 +59,12 @@ Future<IconPickerResult> showIconPickerPage(
   return result ?? const IconPickerResult.cancelled();
 }
 
-/// Fullscreen-Seite zur Symbolauswahl: AppBar, Suchfeld darunter und ein
-/// Raster, das den Rest der Seite füllt.
+/// Fullscreen-Seite zur Symbolauswahl: AppBar, Suchfeld darunter,
+/// Kategorie-Reiter ([TabBar], horizontal scrollbar) und ein Raster,
+/// das den Rest der Seite füllt. Die Reiter werden nur für Kategorien
+/// mit Treffern in den aktuellen Optionen gezeigt („Alle Symbole“
+/// immer, siehe [IconCatalog.categoriesForOptions]); die Textsuche
+/// wirkt zusätzlich innerhalb der gewählten Kategorie (UND-verknüpft).
 ///
 /// Das Suchfeld wird beim Öffnen nicht automatisch fokussiert (die Tastatur
 /// öffnet sich erst beim Tippen), sodass die Seite sofort vollständig
@@ -89,12 +93,40 @@ class IconPickerScreen extends StatefulWidget {
   State<IconPickerScreen> createState() => _IconPickerScreenState();
 }
 
-class _IconPickerScreenState extends State<IconPickerScreen> {
+class _IconPickerScreenState extends State<IconPickerScreen>
+    with SingleTickerProviderStateMixin {
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
 
+  /// Kategorie-Reiter mit Treffern in den aktuellen Optionen
+  /// ([IconCatalog.categoriesForOptions], „Alle Symbole“ immer dabei).
+  ///
+  /// Steht einmalig in [initState] fest, weil sich die Optionen der
+  /// Seite während ihrer Lebensdauer nicht ändern. Die Textsuche
+  /// verändert die Reiter nicht, sie filtert nur innerhalb der
+  /// gewählten Kategorie.
+  late final List<IconCategory> _visibleCategories;
+
+  late final TabController _tabController;
+
+  int _selectedCategoryIndex = 0;
+
+  IconCategory get _selectedCategory =>
+      _visibleCategories[_selectedCategoryIndex];
+
+  @override
+  void initState() {
+    super.initState();
+    _visibleCategories = IconCatalog.categoriesForOptions(widget.options);
+    _tabController = TabController(
+      length: _visibleCategories.length,
+      vsync: this,
+    );
+  }
+
   @override
   void dispose() {
+    _tabController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -102,6 +134,12 @@ class _IconPickerScreenState extends State<IconPickerScreen> {
   void _clearSearch() {
     _searchController.clear();
     setState(() => _query = '');
+  }
+
+  /// Wählt einen Kategorie-Reiter; das Raster filtert sofort mit (die
+  /// Textsuche wirkt zusätzlich innerhalb der Kategorie).
+  void _onTabTap(int index) {
+    setState(() => _selectedCategoryIndex = index);
   }
 
   /// Beendet die Seite mit einer Auswahl (Symbol oder „Kein Symbol“).
@@ -119,10 +157,22 @@ class _IconPickerScreenState extends State<IconPickerScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final queryActive = _query.trim().isNotEmpty;
-    final filtered = filterIconOptions(widget.options, _query);
-    // „Kein Symbol“ nur ohne aktive Suche als erster Eintrag, damit ein
-    // leeres Suchergebnis nicht fälschlich als einziger Eintrag erscheint.
-    final showNone = widget.allowNone && !queryActive;
+    // Kategorie und Suche sind UND-verknüpft: erst die gewählte
+    // Kategorie, dann die Textsuche innerhalb dieser Kategorie (für
+    // „Alle Symbole“ ist die Kategorie kein Filter).
+    final inCategory = IconCatalog.optionsInCategory(
+      widget.options,
+      _selectedCategory.id,
+    );
+    final filtered = filterIconOptions(inCategory, _query);
+    // „Kein Symbol“ nur ohne aktive Suche und in der Kategorie „Alle
+    // Symbole“ als erster Eintrag, damit ein leeres Suchergebnis (auch
+    // in einer Kategorie) nicht fälschlich als einziger Eintrag
+    // erscheint, sondern der Leerzustand des Rasters greift.
+    final showNone =
+        widget.allowNone &&
+        !queryActive &&
+        _selectedCategory.id == IconCatalog.allCategoryId;
     final itemCount = filtered.length + (showNone ? 1 : 0);
 
     return Scaffold(
@@ -160,6 +210,28 @@ class _IconPickerScreenState extends State<IconPickerScreen> {
               ),
               onChanged: (value) => setState(() => _query = value),
             ),
+          ),
+          // Kategorie-Reiter: nur Kategorien mit Treffern in den
+          // aktuellen Optionen („Alle Symbole“ immer), horizontal
+          // scrollbar. Die Auswahl filtert das Raster zusätzlich zur
+          // Textsuche.
+          TabBar(
+            controller: _tabController,
+            isScrollable: true,
+            onTap: _onTabTap,
+            tabs: <Widget>[
+              for (final category in _visibleCategories)
+                Tab(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(category.icon, size: 18),
+                      const SizedBox(width: 6),
+                      Text(category.label),
+                    ],
+                  ),
+                ),
+            ],
           ),
           Expanded(
             child: itemCount == 0
