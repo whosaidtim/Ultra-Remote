@@ -300,15 +300,13 @@ void main() {
       expect(find.text('Universal'), findsOneWidget);
 
       final startButton = find.widgetWithText(FilledButton, 'TV-Killer starten');
-      await tester.scrollUntilVisible(
-        startButton,
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
+      // Persistente Steuerleiste: kein Scrollen zum Start-Button mehr nötig.
+      expect(find.byTooltip('Wiederholen'), findsOneWidget);
+      expect(find.byTooltip('Hinweis zum Intervall'), findsOneWidget);
       await tester.pumpAndSettle();
       await tester.tap(startButton);
       await tester.pump();
-      // Scroll-Animation zur Fortschrittsanzeige abwarten.
+      // Morph-Animation der Steuerleiste (Start → laufend) abwarten.
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('TV-Killer läuft'), findsOneWidget);
 
