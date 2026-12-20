@@ -412,13 +412,13 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
             Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.5)),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-              child: Wrap(
-                alignment: WrapAlignment.end,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: <Widget>[
-                  OutlinedButton.icon(
+              // Aktionszeile: Abbrechen links, Speichern ganz rechts,
+              // "Signal testen" mittig daneben – bei schmalem Dialog
+              // in einer Zeile darüber (zentriert), darunter
+              // Abbrechen/Speichern wie oben.
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final testButton = OutlinedButton.icon(
                     onPressed: _testing ? null : _testSignal,
                     icon: _testing
                         ? const SizedBox(
@@ -428,16 +428,38 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
                           )
                         : const Icon(Icons.sensors, size: 18),
                     label: const Text('Signal testen'),
-                  ),
-                  TextButton(
+                  );
+                  final cancelButton = TextButton(
                     onPressed: () => Navigator.of(context).pop(),
                     child: const Text('Abbrechen'),
-                  ),
-                  FilledButton(
+                  );
+                  final saveButton = FilledButton(
                     onPressed: _save,
                     child: const Text('Speichern'),
-                  ),
-                ],
+                  );
+                  if (constraints.maxWidth >= 380) {
+                    return Row(
+                      children: <Widget>[
+                        cancelButton,
+                        Expanded(child: Center(child: testButton)),
+                        saveButton,
+                      ],
+                    );
+                  }
+                  return Column(
+                    children: <Widget>[
+                      Center(child: testButton),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: <Widget>[
+                          cancelButton,
+                          const Spacer(),
+                          saveButton,
+                        ],
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ],
