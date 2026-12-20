@@ -672,8 +672,13 @@ class _WysiwygGridDelegate extends SliverGridDelegate {
 /// Screen). Für ganzzahlige Rasterwerte ist das exakt die bisherige
 /// Rechnung plus Rand; Freiform-Werte werden anteilig (nicht auf
 /// ganze Zellen eingerastet) umgesetzt, nur um den Rand verschoben.
-/// Die Kindreihenfolge ist die Listenreihenfolge der Platzierungen
-/// (Stapelreihenfolge bei Überlappungen) – `SliverGridLayout` erlaubt
+/// Sektor-Tasten (`wedge*`, Form über `_PlacedKey.key.buttonShape`
+/// verfügbar) bluten je um den halben Abstand nach außen aus
+/// (Leading − Abstand/2, Ausdehnung + Abstand), damit Nachbar-Segmente
+/// lückenlos aneinanderstoßen; der Außenrand (= Abstand) deckt diese
+/// Ausdehnung an allen Seiten ab. Die Kindreihenfolge ist die
+/// Listenreihenfolge der Platzierungen (Stapelreihenfolge bei
+/// Überlappungen) – `SliverGridLayout` erlaubt
 /// beliebige Platzierung, daher suchen `getMin…`/`getMax…` ohne
 /// Monotonie-Annahme in einem Vollscan.
 class _WysiwygGridLayout extends SliverGridLayout {
@@ -707,32 +712,52 @@ class _WysiwygGridLayout extends SliverGridLayout {
   double get _mainAxisStride => cellMainAxisExtent + mainAxisSpacing;
   double get _crossAxisStride => cellCrossAxisExtent + crossAxisSpacing;
 
+  /// Ob die Taste ein Sektor-Segment (`wedge*`) ist (Form direkt an
+  /// der platzierten Taste verfügbar, kein Durchreichen nötig).
+  /// Solche Rechtecke bluten je um den halben Abstand aus, damit
+  /// benachbarte Segmente lückenlos aneinanderstoßen (Donut); alle
+  /// übrigen Formen behalten den Abstand unverändert.
+  bool _isWedge(_PlacedKey placement) =>
+      placement.key.buttonShape.startsWith('wedge');
+
   // Ausdehnung einer Spanne (ganzzahlig oder frei) in Pixeln; bei sehr
   // kleinen freien Spannen kann die Formel negativ werden (Spacing überwiegt)
   // – dann auf 0 begrenzen, damit nie negative Extents entstehen.
+  // Sektor-Segmente erhalten zusätzlich den vollen Abstand (je halb
+  // nach innen/außen über Leading und Trailing verteilt).
   double _mainExtentOf(_PlacedKey placement) {
     final extent =
         placement.height * cellMainAxisExtent +
-        (placement.height - 1) * mainAxisSpacing;
+        (placement.height - 1) * mainAxisSpacing +
+        (_isWedge(placement) ? mainAxisSpacing : 0.0);
     return extent > 0 ? extent : 0.0;
   }
 
   double _crossExtentOf(_PlacedKey placement) {
     final extent =
         placement.width * cellCrossAxisExtent +
-        (placement.width - 1) * crossAxisSpacing;
+        (placement.width - 1) * crossAxisSpacing +
+        (_isWedge(placement) ? crossAxisSpacing : 0.0);
     return extent > 0 ? extent : 0.0;
   }
 
   double _leadingOf(_PlacedKey placement) =>
-      mainAxisMargin + placement.y * _mainAxisStride;
+      mainAxisMargin +
+      placement.y * _mainAxisStride -
+      (_isWedge(placement) ? mainAxisSpacing / 2 : 0.0);
 
   double _trailingOf(_PlacedKey placement) =>
       _leadingOf(placement) + _mainExtentOf(placement);
 
   SliverGridGeometry _geometryOf(_PlacedKey placement) {
     final extent = _crossExtentOf(placement);
-    final start = crossAxisMargin + placement.x * _crossAxisStride;
+    // Sektor-Segmente wie in der Hauptachse um den halben Abstand
+    // Richtung Anfang ausbluten lassen (Ausdehnung oben bereits
+    // um den vollen Abstand vergrößert); der Außenrand deckt das ab.
+    final start =
+        crossAxisMargin +
+        placement.x * _crossAxisStride -
+        (_isWedge(placement) ? crossAxisSpacing / 2 : 0.0);
     final crossOffset = reverseCrossAxis
         ? crossAxisExtent - start - extent
         : start;
@@ -814,7 +839,16 @@ class _WysiwygGridLayout extends SliverGridLayout {
         : childCount;
     var maxExtent = 0.0;
     for (var i = 0; i < count; i++) {
-      final trailing = _trailingOf(placements[i]);
+      // Sektor-Ausdehnung (halber Abstand am Trailing) wird vom
+      // bereits vorhandenen unteren Außenrand aufgefangen: Für den
+      // Content zählt das unexpandierte Trailing, sodass die
+      // Ausdehnung nicht über den bisherigen Content hinausschießt
+      // (am oberen Rand deckt der Außenrand die Ausdehnung ebenso ab).
+      // `getMin…/getMax…` arbeiten dagegen weiter auf den finalen
+      // (expandierten) Offsets aus `_leadingOf`/`_trailingOf`.
+      final trailing =
+          _trailingOf(placements[i]) -
+          (_isWedge(placements[i]) ? mainAxisSpacing / 2 : 0.0);
       if (trailing > maxExtent) maxExtent = trailing;
     }
     return maxExtent + mainAxisMargin;

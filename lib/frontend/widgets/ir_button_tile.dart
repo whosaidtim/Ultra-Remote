@@ -562,12 +562,12 @@ Path _irButtonShapePath(Rect rect, String shape) {
 ///
 /// Ringvariante (`ring`, ab `shortestSide >= 80` im Aufrufer): Annulus-
 /// Sektor zwischen Außen-Ellipse und Innen-Ellipse um denselben
-/// Mittelpunkt [center] mit Radien × 1/3 (also 0,5·width/height –
-/// genau der Abstand von [center] zur Innenkante, der Innenbogen
-/// berührt sie) – Außenstart → arcTo außen (+90°) → lineTo
-/// Innen-Endpunkt → arcTo innen (−90°) → close, danach ebenfalls mit
-/// dem Rect geschnitten. Im Plus-Verbund ist das Mittelloch dann
-/// exakt die leere Mittelzelle (Z906-Proportion).
+/// Mittelpunkt [center] mit Radien × 0,4733 (also 0,71 Kachelmaße –
+/// knapp über der halben Diagonalen der Mittelzelle 0,7071, sodass
+/// der Innenbogen deren Ecken überdeckt und das Mittelloch rund
+/// wird, Durchmesser ≈ 47 % der Scheibe) – Außenstart → arcTo außen
+/// (+90°) → lineTo Innen-Endpunkt → arcTo innen (−90°) → close,
+/// danach ebenfalls mit dem Rect geschnitten.
 Path _irButtonWedgePath(
   Rect rect, {
   required Offset center,
@@ -603,12 +603,11 @@ Path _irButtonWedgePath(
       ..close();
   } else {
     // Annulus-Sektor: Innenbogen um denselben Mittelpunkt. Der
-    // Innenradius beträgt genau den Abstand vom Mittelpunkt zur
-    // Innenkante der Kachel (0,5 Kachelmaße = 1/3 des Außenradius
-    // 1,5), sodass der Innenbogen die Innenkante nur berührt und
-    // das "Loch" exakt der leeren Mittelzelle entspricht (Z906:
-    // kleines Mittelloch, Segmente sitzen satt an der Mitte).
-    const double innerScale = 1 / 3;
+    // Innenradius liegt mit 0,4733 × 1,5 = 0,71 Kachelmaßen knapp
+    // über der halben Diagonalen der Mittelzelle (0,7071), sodass
+    // der Innenbogen deren Ecken überdeckt und das Mittelloch rund
+    // wird (Durchmesser ≈ 47 % der Scheibe).
+    const double innerScale = 0.4733;
     final Rect innerEllipse = Rect.fromCenter(
       center: center,
       width: radiusX * 2 * innerScale,

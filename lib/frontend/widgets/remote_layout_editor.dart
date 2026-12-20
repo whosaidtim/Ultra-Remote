@@ -564,6 +564,18 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
   /// Außenrand des Canvas an allen vier Seiten.
   double get _spacing => widget.keySpacing.clamp(0.0, 24.0).toDouble();
 
+  /// Ob eine Taste als Sektor-Segment (`wedge*`) dargestellt wird –
+  /// wirksame Form wie in [_tileVisual] (Live-Überschreibung schlägt
+  /// den gespeicherten Wert). Nur Anzeige: Solche Kacheln bluten beim
+  /// Rendern um je den halben Abstand aus (siehe `build`/`_buildTile`),
+  /// damit benachbarte Segmente lückenlos aneinanderstoßen; alle
+  /// Einheiten- und Drop-Berechnungen bleiben unverändert.
+  bool _isWedgeKey(IrKey key) {
+    final shape =
+        widget.appearanceOverrides[key.id]?.buttonShape ?? key.buttonShape;
+    return shape.startsWith('wedge');
+  }
+
   /// Schlüssel des Canvas (`SizedBox` um den Stack), um die globale
   /// Pointer-Position beim Ziehen in Canvas-Koordinaten umzurechnen
   /// (siehe [_freeRectFromGlobal]).
@@ -1165,13 +1177,28 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                   ),
                 // Die Tasten selbst (Raster- und Freiform-Lage je
                 // über ihr aufgelöstes Rechteck in Raster-Einheiten).
+                // Sektor-Kacheln (`wedge*`) bluten dabei reine Anzeige:
+                // je halber Abstand nach außen (left/top − Abstand/2,
+                // Breite/Höhe + Abstand), sodass Nachbar-Segmente
+                // lückenlos aneinanderstoßen, während alle anderen
+                // Formen den Abstand behalten. Die Raster-Logik
+                // (Positionen, Drag, Drop, Snapping in Einheiten) und
+                // die Ghost-/Drop-Outline oben bleiben unverändert.
                 for (final key in renderKeys)
                   if (rects.containsKey(key.id))
                     Positioned(
-                      left: leftFor(rects[key.id]!.freeX),
-                      top: topFor(rects[key.id]!.freeY),
-                      width: widthFor(rects[key.id]!.freeW),
-                      height: heightFor(rects[key.id]!.freeH),
+                      left:
+                          leftFor(rects[key.id]!.freeX) -
+                          (_isWedgeKey(key) ? _spacing / 2 : 0.0),
+                      top:
+                          topFor(rects[key.id]!.freeY) -
+                          (_isWedgeKey(key) ? _spacing / 2 : 0.0),
+                      width:
+                          widthFor(rects[key.id]!.freeW) +
+                          (_isWedgeKey(key) ? _spacing : 0.0),
+                      height:
+                          heightFor(rects[key.id]!.freeH) +
+                          (_isWedgeKey(key) ? _spacing : 0.0),
                       child: RepaintBoundary(
                         child: _buildTile(
                           context,
@@ -1244,14 +1271,16 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
   }) {
     final selected = key.id == widget.selectedKeyId;
     final isDragging = key.id == _draggingId;
-    final tileWidth = math.max(
-      8.0,
-      rect.freeW * (cellWidth + _spacing) - _spacing,
-    );
-    final tileHeight = math.max(
-      8.0,
-      rect.freeH * (cellHeight + _spacing) - _spacing,
-    );
+    // Sektor-Kacheln (`wedge*`) wie beim Rendern in `build` um je den
+    // halben Abstand ausbluten lassen – hier die Drag-Feedback-Größe
+    // konsistent um den vollen Abstand vergrößern (siehe [_isWedgeKey]).
+    final wedgeExtra = _isWedgeKey(key) ? _spacing : 0.0;
+    final tileWidth =
+        math.max(8.0, rect.freeW * (cellWidth + _spacing) - _spacing) +
+        wedgeExtra;
+    final tileHeight =
+        math.max(8.0, rect.freeH * (cellHeight + _spacing) - _spacing) +
+        wedgeExtra;
     // Zelle der linken oberen Ecke (nur Kandidaten-Hervorhebung).
     final cornerCell = Offset(
       rect.freeX.floorToDouble(),
