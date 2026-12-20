@@ -617,16 +617,19 @@ Path _irButtonWedgePath(
       ..close();
   }
 
-  // Ringsegment: Innenbogen auf derselben Ellipse/Mitte, Radien × 0,45.
+  // Ringsegment: Innenbogen auf derselben Ellipse/Mitte, Radien
+  // × 0,32 – das Mittelloch hat damit Z906-Proportion (ca. ein
+  // Drittel des Scheiben-Durchmessers) statt eines großen Lochs.
+  const double innerScale = 0.32;
   final Rect innerEllipse = Rect.fromCenter(
     center: apex,
-    width: radiusX * 2 * 0.45,
-    height: radiusY * 2 * 0.45,
+    width: radiusX * 2 * innerScale,
+    height: radiusY * 2 * innerScale,
   );
   final double endAngle = startAngle + sweepAngle;
   final Offset innerEnd = Offset(
-    apex.dx + radiusX * 0.45 * math.cos(endAngle),
-    apex.dy + radiusY * 0.45 * math.sin(endAngle),
+    apex.dx + radiusX * innerScale * math.cos(endAngle),
+    apex.dy + radiusY * innerScale * math.sin(endAngle),
   );
 
   return Path()
