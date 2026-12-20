@@ -366,7 +366,13 @@ class RemoteScreen extends ConsumerWidget {
                         columns: columns,
                         mainAxisSpacing: keySpacing,
                         crossAxisSpacing: keySpacing,
-                        childAspectRatio: 1.02,
+                        // Quadratische Zellen wie im Editor
+                        // (childAspectRatio 1,0): Sektor-Scheiben
+                        // skalieren über die kürzere Seite und
+                        // würden bei gestauchten Zellen (1,02)
+                        // an den Diagonalen um ~2 % versetzt
+                        // brechen (sichtbare Kanten im Kreis).
+                        childAspectRatio: 1.0,
                       ),
                       itemCount: placements.length,
                       itemBuilder: (context, index) {
