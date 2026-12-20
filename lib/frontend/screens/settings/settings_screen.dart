@@ -160,8 +160,8 @@ class SettingsScreen extends ConsumerWidget {
                 minVerticalPadding: 4,
                 minTileHeight: 52,
                 leading: const Icon(Icons.import_export),
-                title: const Text('Import, Export & Teilen'),
-                subtitle: const Text('.ultraremote-Dateien und Flipper-.ir-Import'),
+                title: const Text('Import & Export'),
+                subtitle: const Text('Sichern und importieren von Fernbedienungen'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Haptics.tap();

@@ -39,6 +39,90 @@ enum _ExportKind {
   selected,
 }
 
+/// Kleines Anker-Popup am Info-Button der Import-Sektion (gleiches
+/// Muster wie beim TV-Killer): zeigt die unterstützten
+/// Import-Formate direkt unter dem Button.
+void _showImportFormatsInfo(
+  BuildContext context,
+  BuildContext anchorContext,
+) {
+  final scheme = Theme.of(context).colorScheme;
+  Haptics.tap();
+  final renderObject = anchorContext.findRenderObject() as RenderBox?;
+  if (renderObject == null || !renderObject.attached) return;
+  final anchorRect =
+      renderObject.localToGlobal(Offset.zero) & renderObject.size;
+  final screenSize = MediaQuery.sizeOf(context);
+  const cardWidth = 280.0;
+  var left = anchorRect.right - cardWidth;
+  if (left < 12) left = 12;
+  final maxLeft = screenSize.width - 12 - cardWidth;
+  if (left > maxLeft) left = maxLeft;
+  final top = anchorRect.bottom + 8;
+  showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Hinweis schließen',
+    barrierColor: Colors.black.withValues(alpha: 0.08),
+    transitionDuration: const Duration(milliseconds: 180),
+    pageBuilder: (dialogContext, animation, secondaryAnimation) {
+      return Stack(
+        children: <Widget>[
+          Positioned(
+            left: left,
+            top: top,
+            width: cardWidth,
+            child: Material(
+              elevation: 6,
+              color: scheme.primaryContainer,
+              shadowColor: Colors.black.withValues(alpha: 0.25),
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Unterstützte Formate',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '• Ultra Remote (.ultraremote)\n'
+                      '• Flipper (.ir)\n'
+                      '• IR-Blaster-Backup (JSON)\n\n'
+                      'Das Format wird automatisch erkannt.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.35,
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+    transitionBuilder: (context, animation, secondaryAnimation, child) =>
+        FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            alignment: Alignment.topRight,
+            scale: Tween<double>(begin: 0.92, end: 1).animate(animation),
+            child: child,
+          ),
+        ),
+  );
+}
+
 /// Untertitel für eine Export-Zeile: Kategorie sowie – falls vorhanden –
 /// Marke (die Tastenanzahl hängt der Export-Dialog selbst an).
 String _exportSubtitleFor(RemoteDevice device) {
@@ -356,10 +440,13 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
                 style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
               ),
               const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: _busy ? null : _startExport,
-                icon: const Icon(Icons.share_outlined, size: 18),
-                label: const Text('Exportieren'),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _busy ? null : _startExport,
+                  icon: const Icon(Icons.share_outlined, size: 18),
+                  label: const Text('Exportieren'),
+                ),
               ),
             ],
           ),
@@ -370,16 +457,27 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
           _Section(
             title: 'Importieren',
             icon: Icons.file_download_outlined,
+            trailing: Builder(
+              builder: (buttonContext) => IconButton(
+                tooltip: 'Unterstützte Formate',
+                icon: const Icon(Icons.info_outline, size: 20),
+                color: scheme.primary,
+                onPressed: () => _showImportFormatsInfo(context, buttonContext),
+              ),
+            ),
             children: <Widget>[
               Text(
                 'Das Format wird automatisch erkannt.',
                 style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
               ),
               const SizedBox(height: 12),
-              FilledButton.tonalIcon(
-                onPressed: _busy ? null : _importDetectedFile,
-                icon: const Icon(Icons.folder_open, size: 18),
-                label: const Text('Datei auswählen'),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.tonalIcon(
+                  onPressed: _busy ? null : _importDetectedFile,
+                  icon: const Icon(Icons.folder_open, size: 18),
+                  label: const Text('Datei auswählen'),
+                ),
               ),
             ],
           ),
@@ -394,15 +492,25 @@ class _Section extends StatelessWidget {
   final IconData icon;
   final List<Widget> children;
 
-  const _Section({required this.title, required this.icon, required this.children});
+  /// Optionale Aktion rechts in der Kopfzeile (z. B. Info-Button).
+  final Widget? trailing;
+
+  const _Section({
+    required this.title,
+    required this.icon,
+    required this.children,
+    this.trailing,
+  });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(top: 16),
+      // Stretch: Die Karte läuft über die volle Breite bis an den
+      // rechten Rand (statt auf ihren Inhalt zu schrumpfen).
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.only(left: 6, bottom: 8),
@@ -419,6 +527,10 @@ class _Section extends StatelessWidget {
                     letterSpacing: 0.2,
                   ),
                 ),
+                if (trailing != null) ...<Widget>[
+                  const Spacer(),
+                  trailing!,
+                ],
               ],
             ),
           ),

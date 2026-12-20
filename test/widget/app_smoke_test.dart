@@ -349,7 +349,7 @@ void main() {
         250,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Import, Export & Teilen'), findsOneWidget);
+      expect(find.text('Import & Export'), findsOneWidget);
       expect(find.text('Gerätedatenbank'), findsNothing);
 
       await tester.scrollUntilVisible(
