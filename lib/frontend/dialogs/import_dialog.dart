@@ -526,17 +526,51 @@ class _ImportDialogState extends ConsumerState<_ImportDialog> {
               ),
               if (remotes.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 4),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Als Kopie importieren'),
-                  subtitle: const Text('Neue IDs und Namenszusatz „(Kopie)“ – Originale bleiben unverändert.'),
-                  value: _asCopy,
-                  onChanged: _importing
+                // Eigene Zeile statt SwitchListTile: Der Schalter
+                // sitzt oben auf Titelhöhe (nicht mittig zum
+                // dreizeiligen Block), die ganze Zeile ist tappbar.
+                InkWell(
+                  onTap: _importing
                       ? null
-                      : (value) {
+                      : () {
                           Haptics.tap();
-                          setState(() => _asCopy = value);
+                          setState(() => _asCopy = !_asCopy);
                         },
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Als Kopie importieren',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Neue IDs und Namenszusatz „(Kopie)“ – Originale bleiben unverändert.',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Switch(
+                          value: _asCopy,
+                          onChanged: _importing
+                              ? null
+                              : (value) {
+                                  Haptics.tap();
+                                  setState(() => _asCopy = value);
+                                },
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
               if (_importError != null) ...<Widget>[
@@ -770,15 +804,46 @@ class _ImportDeviceSelectionDialogState
             ),
             if (widget.showAsCopySwitch) ...<Widget>[
               const SizedBox(height: 4),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Als Kopie importieren'),
-                subtitle: const Text('Neue IDs und Namenszusatz „(Kopie)“ – Originale bleiben unverändert.'),
-                value: _asCopy,
-                onChanged: (value) {
+              // Eigene Zeile statt SwitchListTile: Schalter oben
+              // auf Titelhöhe statt mittig zum Textblock.
+              InkWell(
+                onTap: () {
                   Haptics.tap();
-                  setState(() => _asCopy = value);
+                  setState(() => _asCopy = !_asCopy);
                 },
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            'Als Kopie importieren',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Neue IDs und Namenszusatz „(Kopie)“ – Originale bleiben unverändert.',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Switch(
+                        value: _asCopy,
+                        onChanged: (value) {
+                          Haptics.tap();
+                          setState(() => _asCopy = value);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ],
