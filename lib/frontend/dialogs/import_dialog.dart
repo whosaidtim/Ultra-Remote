@@ -138,6 +138,40 @@ Future<void> showDetectedImportDialog(
   required String fileName,
   required String content,
 }) async {
+  try {
+    await _showDetectedImportDialog(
+      context,
+      ref,
+      fileName: fileName,
+      content: content,
+    );
+  } catch (_) {
+    // Kein Fehler darf aus dem Smart-Flow herausfliegen und den Aufrufer
+    // (Exchange-Screen/App-Shell) ohne Rückmeldung hängen lassen: Er wird
+    // hier als Hinweisdialog sichtbar gemacht.
+    if (!context.mounted) return;
+    try {
+      await showInfoDialog(
+        context,
+        title: 'Import nicht möglich',
+        message:
+            'Die Datei „$fileName“ konnte nicht geöffnet oder importiert '
+            'werden. Bitte versuche es erneut.',
+      );
+    } catch (_) {
+      // Auch der Hinweisdialog ist fehlgeschlagen (z. B. Kontext ohne
+      // Navigator) – dann schlucken statt die App erneut zu werfen;
+      // die Aufrufer setzen ihre Sperren (busy/checking) im finally zurück.
+    }
+  }
+}
+
+Future<void> _showDetectedImportDialog(
+  BuildContext context,
+  WidgetRef ref, {
+  required String fileName,
+  required String content,
+}) async {
   final detected = ImportDetector.detect(fileName: fileName, content: content);
 
   if (detected.errorMessage != null ||
@@ -612,16 +646,35 @@ class _ImportDeviceSelectionDialogState
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // Die Liste bekommt eine feste, von der Bildschirmhöhe abgeleitete
+    // Maximalhöhe (bewusst großzügige Reserve für Icon, Titel, Aktionen
+    // und die festen Zeilen hier). KEIN Flexible in dieser Column und
+    // KEINE lose Breitenbegrenzung: Der AlertDialog fragt intern über
+    // ein IntrinsicWidth die intrinsische Breite ab, und eine
+    // shrinkWrap-ListView (RenderShrinkWrappingViewport) kann keine
+    // intrinsischen Maße liefern – das wirft eine Layout-Ausnahme und
+    // der Dialog erscheint nie. Die feste Breite (SizedBox) stoppt diese
+    // Abfrage, die Höhenkappe hält die Liste kompakt; scrollable unten
+    // fängt Reste (Querformat, große Schrift) als Scrollen statt als
+    // Überlauf ab.
+    final listMaxHeight = (MediaQuery.sizeOf(context).height -
+            380 -
+            (widget.showAsCopySwitch ? 80 : 0))
+        .clamp(96.0, 360.0)
+        .toDouble();
+    // Feste Listenhöhe statt nur Maximalhöhe: Einträge mit ca. 72 dp
+    // geschätzt, bei Platzmangel scrollt die Liste intern. Die feste
+    // Höhe ist wichtig, damit die intrinsische Abfrage des AlertDialogs
+    // an der SizedBox stoppt und nie den Viewport der Liste erreicht
+    // (der kann keine intrinsischen Maße liefern und wirft sonst).
+    final listHeight =
+        (widget.devices.length * 72.0).clamp(56.0, listMaxHeight).toDouble();
     return AlertDialog(
+      scrollable: true,
       icon: const Icon(Icons.settings_remote),
       title: Text(widget.title),
-      // Die Höhe begrenzt allein das Flexible der Liste (s. u.): Der
-      // AlertDialog gibt dem Inhalt eine endliche Maximalhöhe, die
-      // Column verteilt sie nach den festen Geschwistern (Dateiname,
-      // Aktionszeile, Schalter) – so überläuft der Inhalt bei keiner
-      // Bildschirmhöhe (auch Querformat/kleines Fenster) mehr.
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
+      content: SizedBox(
+        width: 440,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -679,12 +732,9 @@ class _ImportDeviceSelectionDialogState
                 ),
               ],
             ),
-            Flexible(
-              // shrinkWrap hält den Dialog bei wenigen Geräten kompakt;
-              // sobald die Einträge den Platz sprengen, begrenzt die
-              // Flexible-Höhe die Liste und sie scrollt intern.
+            SizedBox(
+              height: listHeight,
               child: ListView.builder(
-                shrinkWrap: true,
                 itemCount: widget.devices.length,
                 itemBuilder: (context, index) {
                   final device = widget.devices[index];

@@ -94,7 +94,7 @@ Das Flutter-Projekt liegt im Repository-Root. Die fachliche Trennung erfolgt üb
 │       │   ├── macros/           macros_screen.dart, macro_editor_screen.dart, macro_run_screen.dart
 │       │   ├── finder/           signal_finder_screen.dart – Markenauswahl + Test-Fernbedienung
 │       │   ├── tv_killer/        tv_killer_screen.dart
-│       │   ├── exchange/         exchange_screen.dart – Sicherung, Auswahl, Import, Flipper
+│       │   ├── exchange/         exchange_screen.dart – ein Export-Button (komplett/einzelne Geräte), ein Import-Button (Smart-Erkennung)
 │       │   └── settings/         settings_screen.dart
 │       ├── dialogs/              common_dialogs, room_dialog, room_actions, remote_dialog, remote_actions,
 │       │                         room_picker_dialog, signal_editor_dialog, macro_dialog, delay_dialog,
@@ -161,7 +161,8 @@ NEC, NEC2, NECext (16-Bit-Adresse), NEC42, NECx1, NECx2, Samsung32, Samsung36, R
 
 - `ImportDetector.detect(...)` (`backend/exchange/import_detector.dart`) erkennt das Format einer Datei intelligent und liefert `DetectedImport { format, ultraRemotePackage, iodnRemotes, flipperFile, errorMessage }`: JSON mit `schema: "irblaster.backup"` → iodn-Backup, JSON mit `format: "ultraremote"` → Ultra Remote, Text mit `Filetype: IR signals file` → Flipper; sonst `unknown` mit deutscher Meldung. Der Detektor wirft nie.
 - `IodnImporter` (`iodn_importer.dart`) konvertiert iodn-Backups: NEC-Hex und Legacy-`code` werden als Roh-Pattern mit Referenz-Timing (38222 Hz, 9000/4500, MSB-first, Pad 108800) übernommen; Samsung32/RCA u. a. als Protokoll-Codes (vorher validiert); Rohdaten als Raw-Codes. Button-Labels aus `image`/Icon-Codepoints, neue UUIDs, Reihenfolge aus `gridLayout.cells`. iodn-Makros werden nicht importiert, nur gezählt (`skippedMacros`). Ungültige Buttons werden übersprungen und gezählt, statt den Import abzubrechen. Verifiziert an `irblaster_backup_1797732941516.json`: 8 Fernbedienungen, 136 Tasten (NEC/Samsung32/RCA38/Raw/Legacy), 0 übersprungen.
-- Vor jedem Geräte-Import (Ultra Remote wie iodn) zeigt `ImportDeviceSelectionDialog` alle erkannten Geräte mit Checkboxen, Startauswahl = alle, plus „Alle auswählen“/„Alle abwählen“ und „Importieren (N)“. Danach läuft der bestehende Vorschau-/Kopie-Flow (`UltraRemoteService.importPackage` mit `selectedRemoteIds` bzw. `importRemotes` für iodn-Remotes). Flipper behält seine eigene Vorschau. Auch eingehende Datei-Intents (`app_shell.dart`) laufen über denselben Smart-Flow (`showDetectedImportDialog`).
+- Vor jedem Geräte-Import (Ultra Remote wie iodn) zeigt `ImportDeviceSelectionDialog` alle erkannten Geräte mit Checkboxen, Startauswahl = alle, plus „Alle auswählen“/„Alle abwählen“ und „Importieren (N)“. Danach läuft der bestehende Vorschau-/Kopie-Flow (`UltraRemoteService.importPackage` mit `selectedRemoteIds` bzw. `importRemotes` für iodn-Remotes). Flipper behält seine eigene Vorschau. Auch eingehende Datei-Intents (`app_shell.dart`) laufen über denselben Smart-Flow (`showDetectedImportDialog`); Fehler der Kette werden dort als InfoDialog gezeigt statt durchzuschlagen.
+- Exchange-Screen hat nur noch zwei Einstiege: einen Export-Button (Bottom-Sheet-Auswahl „Vollständiges Backup“ oder „Einzelne Geräte“ mit Checkboxliste nach denselben Regeln, danach Teilen/Speichern) und einen Import-Button (Datei wählen → `showDetectedImportDialog`). `_busy` wird in einem äußeren `finally` zurückgesetzt; die Geräteauswahl wird als Snapshot kopiert, bevor exportiert wird.
 
 ### `.ultraremote`-Format
 
@@ -172,7 +173,7 @@ JSON: `format: "ultraremote"`, `version: 1`, `app: "Ultra Remote"`, `exportedAt`
 - `test/widget/app_smoke_test.dart` nutzt `runAppTest(...)` mit echtem In-Memory-Drift, echter Katalogdatei und gemockten Platform-Channels (`IrTransmitter.channelName`, `FileIntentChannel.channelName`).
 - **Aufräum-Reihenfolge ist Pflicht:** erst `tester.pumpWidget(const SizedBox.shrink())`, dann `tester.pump()` (Drift-Stream-Timer abarbeiten), dann `db.close()` starten, `tester.pump(50ms)`, Close abwarten, `tester.pump()`. Sonst bleiben FakeAsync-Timer hängen und der Testprozess blockiert. Das steckt bereits in `runAppTest`; neue Tests sollten es verwenden.
 - Aufräumen muss im Test-Body (FakeAsync-Zone) passieren, nicht in `addTearDown`.
-- Dialog-Overflow vermeiden: In `AlertDialog`-Inhalten die Liste als einziges `Flexible`-Kind in der Column führen (der Dialog begrenzt die Höhe bereits; feste `maxHeight`-Kappen ignorieren Icon/Titel/Aktionen und überlaufen bei kleinen Höhen). Aktionszeilen mit mehreren Buttons + Zählertext als `Wrap`/`Flexible` bauen, nie als starre `Row` mit `Spacer`. Vorbild: `_ImportDeviceSelectionDialog` in `import_dialog.dart`.
+- Dialog-Overflow/Hänger vermeiden: In `AlertDialog`-Inhalten KEINE `shrinkWrap`-`ListView` in einem `Flexible` der `Column(mainAxisSize: min)` – der material_ui-`AlertDialog` fragt intrinsische Maße ab (`IntrinsicWidth`), der `RenderShrinkWrappingViewport` liefert keine und wirft im Debug-Build eine Layout-Ausnahme, sodass der Dialog nie erscheint und das `showDialog`-Future nie endet (App wirkt eingefroren). Stattdessen: feste `SizedBox`-Breite (z. B. 440) + feste Listenhöhe (aus Gerätezahl/Screen-Höhe, gedeckelt) + `scrollable: true` als Sicherheitsnetz (Muster `_ImportDeviceSelectionDialog`). Aktionszeilen mit mehreren Buttons + Zählertext als `Wrap`/`Flexible` bauen, nie als starre `Row` mit `Spacer`. Lange Dialoginhalte dagegen in `SingleChildScrollView` (sicher, siehe übrige Dialoge).
 
 ## 6. Konventionen & Stolperfallen
 
@@ -232,7 +233,7 @@ $env:JAVA_HOME = "C:\Users\whosaidtim\jdk21"
 - [x] Fernbedienungs-Ansicht & Editor, Signal-Editor mit Validierung und „Signal testen“
 - [x] Makros (Übersicht, Editor, Ausführung mit Fortschritt/Stopp)
 - [x] Signal-Finder mit Pflicht-Testtasten, Übernahme als Fernbedienung, kompaktem Geräteart-Feld (Default: Alle Kategorien, Favoriten oben), übersetzten Kategorien, zusammengeführten Marken (u. a. Amazon/AmazonBasics) und Sortierung nach Herstellergröße/A–Z/Z–A/Anzahl
-- [x] Import/Export/Teilen (`.ultraremote`) und Flipper-`.ir`-Import (UI)
+- [x] Import/Export/Teilen (`.ultraremote`, IR-Blaster-Backup und Flipper-`.ir` über einen Smart-Import-Button mit Geräteauswahl; Export über einen Button mit Auswahl komplett/einzelne Geräte)
 - [x] TV-Killer-Modus (Universal/Marken, Intervall, Wiederholung, Fortschritt, Stopp)
 - [x] Einstellungen: Darstellung (Theme, Dynamic Colors, Akzentfarben, Haptik), Daten & Backup (nur Import/Export/Teilen) und Über (Version 1.0.0, Datenquellen mit Anzahl je Zeile, IR-Hardware mit IR-Blaster/IR-Empfänger-Status und Sendefrequenz-Chips); Cards kompakt mit symmetrischen, gleichmäßigen Abständen (Padding 16/12, Listen mit minTileHeight 52/minVerticalPadding 4, Divider gleichmäßig mit 12 dp)
 - [x] Tests: 106 Tests (Backend, Plattform, Formatierung, 8 Widget-Tests) grün; `flutter analyze` ohne Befunde

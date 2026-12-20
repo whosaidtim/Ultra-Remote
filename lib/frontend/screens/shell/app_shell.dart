@@ -59,9 +59,11 @@ class _AppShellState extends ConsumerState<AppShell> {
   Future<void> _checkIncomingImport() async {
     if (_checking || !mounted) return;
     _checking = true;
+    String? incomingName;
     try {
       final incoming = await ref.read(fileIntentChannelProvider).getPendingImport();
       if (incoming == null || !mounted) return;
+      incomingName = incoming.name;
       if (incoming.hasError) {
         await showInfoDialog(
           context,
@@ -80,6 +82,21 @@ class _AppShellState extends ConsumerState<AppShell> {
         ref,
         fileName: incoming.name,
         content: content,
+      );
+    } catch (_) {
+      // Der Smart-Flow zeigt seine Fehler selbst an; dies ist nur die
+      // letzte Absicherung (z. B. Plattform-Kanal), damit ein Fehler
+      // nicht ungemeldet die App verlässt. _checking setzt das finally
+      // in jedem Fall zurück, ein zweiter Import parallel ist so
+      // ausgeschlossen.
+      if (!mounted) return;
+      await showInfoDialog(
+        context,
+        title: 'Import nicht möglich',
+        message: incomingName == null
+            ? 'Die empfangene Datei konnte nicht importiert werden.'
+            : 'Die empfangene Datei „$incomingName“ konnte nicht '
+                'importiert werden.',
       );
     } finally {
       _checking = false;
