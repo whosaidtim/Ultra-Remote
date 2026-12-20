@@ -7,7 +7,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../backend/catalog/catalog_repository.dart';
 import '../../backend/models/catalog_models.dart';
 import '../../backend/models/remote_device.dart';
+import '../../backend/models/room.dart';
 import '../../backend/repositories/remote_repository.dart';
+import '../../backend/repositories/room_repository.dart';
 import '../../backend/util/button_naming.dart';
 import '../providers/app_providers.dart';
 import '../utils/feedback.dart';
@@ -37,11 +39,14 @@ enum _RemoteSource {
 /// Das Erstellen spiegelt das Post-Verhalten von [createRemoteFlow]:
 /// Nach dem Anlegen wird die neue Fernbedienung geöffnet. [ref] wird
 /// verwendet, um das Fernbedienungs-Repository und den Gerätekatalog zu
-/// laden.
+/// laden. Mit [roomId] landet die neue Fernbedienung direkt in diesem
+/// Raum (z. B. vom Raum-Bildschirm aus); ohne (`null`) direkt auf dem
+/// Startbildschirm.
 Future<void> showAddRemoteSourceFlow(
   BuildContext context,
-  WidgetRef ref,
-) async {
+  WidgetRef ref, {
+  String? roomId,
+}) async {
   final source = await showModalBottomSheet<_RemoteSource>(
     context: context,
     showDragHandle: true,
@@ -110,11 +115,11 @@ Future<void> showAddRemoteSourceFlow(
   if (source == null || !context.mounted) return;
   switch (source) {
     case _RemoteSource.createNew:
-      await createRemoteFlow(context, ref);
+      await createRemoteFlow(context, ref, roomId: roomId);
     case _RemoteSource.ownRemote:
-      await _showOwnRemoteCopyFlow(context, ref);
+      await _showOwnRemoteCopyFlow(context, ref, roomId: roomId);
     case _RemoteSource.database:
-      await _showDatabaseRemoteFlow(context, ref);
+      await _showDatabaseRemoteFlow(context, ref, roomId: roomId);
   }
 }
 
@@ -140,13 +145,19 @@ void _openCreatedRemote(
 /// Ablauf „Aus eigener Fernbedienung“: Quelle wählen, Tasten auswählen
 /// und als neue Fernbedienung mit dem Namenszusatz „(Kopie)“ anlegen.
 /// Layout, Farbe und Form jeder gewählten Taste (inklusive Freiform)
-/// werden von der Quelle übernommen; Raum und Favoriten-Status starten
-/// frisch (Startbildschirm, nicht angeheftet).
-Future<void> _showOwnRemoteCopyFlow(BuildContext context, WidgetRef ref) async {
+/// werden von der Quelle übernommen; der Raum kommt aus [roomId]
+/// (`null` = Startbildschirm), der Favoriten-Status startet frisch
+/// (nicht angeheftet).
+Future<void> _showOwnRemoteCopyFlow(
+  BuildContext context,
+  WidgetRef ref, {
+  String? roomId,
+}) async {
   final source = await showDialog<RemoteWithKeys>(
     context: context,
     builder: (context) => _OwnRemoteSelectionDialog(
       remoteRepository: ref.read(remoteRepositoryProvider),
+      roomRepository: ref.read(roomRepositoryProvider),
     ),
   );
   if (source == null || !context.mounted) return;
@@ -185,7 +196,7 @@ Future<void> _showOwnRemoteCopyFlow(BuildContext context, WidgetRef ref) async {
       brand: sourceDevice.brand,
       model: sourceDevice.model,
       iconKey: sourceDevice.iconKey,
-      roomId: null,
+      roomId: roomId,
       isFavorite: false,
       gridColumns: sourceDevice.gridColumns,
       keySpacing: sourceDevice.keySpacing,
@@ -244,13 +255,115 @@ String _copyName(String sourceName) {
   return '$shortened$suffix';
 }
 
+/// Eigene Fernbedienungen samt Räumen – die Räume werden für die
+/// Gruppierung nach Räumen und für die Suche nach dem Raumnamen
+/// gebraucht.
+class _OwnRemotesData {
+  final List<RemoteWithKeys> remotes;
+  final List<Room> rooms;
+
+  const _OwnRemotesData({required this.remotes, required this.rooms});
+}
+
+/// Eine nach Raum gebildete Gruppe der eigenen Fernbedienungen.
+/// `room == null` bedeutet „ohne Raum" (Startbildschirm, wie dort
+/// mit „Fernbedienungen" überschrieben).
+class _RemoteGroup {
+  final Room? room;
+  final String title;
+  final List<RemoteWithKeys> remotes;
+
+  const _RemoteGroup({
+    required this.room,
+    required this.title,
+    required this.remotes,
+  });
+}
+
+/// Prüft, ob eine eigene Fernbedienung zur Suche passt: Name,
+/// Hersteller, Kategorie-Label oder Raumname (alle kleingeschrieben,
+/// wie bisher beim Namen).
+bool _ownRemoteMatchesQuery(
+  RemoteWithKeys remote,
+  Map<String, Room> roomsById,
+  String query,
+) {
+  if (query.isEmpty) return true;
+  final device = remote.device;
+  if (device.name.toLowerCase().contains(query)) return true;
+  final brand = device.brand;
+  if (brand != null && brand.toLowerCase().contains(query)) return true;
+  if (device.category.label.toLowerCase().contains(query)) return true;
+  final roomId = device.roomId;
+  final room = roomId == null ? null : roomsById[roomId];
+  return room != null && room.name.toLowerCase().contains(query);
+}
+
+/// Gruppiert die Fernbedienungen nach Räumen (wie am Startbildschirm):
+/// zuerst die Gruppe ohne Raum, danach je ein Abschnitt pro Raum in
+/// alphabetischer Reihenfolge. Fernbedienungen, deren Raum nicht
+/// (mehr) existiert, fallen in die Ohne-Raum-Gruppe. Innerhalb einer
+/// Gruppe wird alphabetisch nach Namen sortiert; leere Gruppen
+/// entfallen.
+List<_RemoteGroup> _groupOwnRemotes(
+  List<RemoteWithKeys> remotes,
+  List<Room> rooms,
+) {
+  final roomsById = <String, Room>{for (final room in rooms) room.id: room};
+  final sortedRooms = <Room>[...rooms]
+    ..sort(
+      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
+  final withoutRoom = <RemoteWithKeys>[];
+  final byRoom = <String, List<RemoteWithKeys>>{};
+  for (final remote in remotes) {
+    final roomId = remote.device.roomId;
+    final room = roomId == null ? null : roomsById[roomId];
+    if (room == null) {
+      withoutRoom.add(remote);
+    } else {
+      (byRoom[room.id] ??= <RemoteWithKeys>[]).add(remote);
+    }
+  }
+  int byName(RemoteWithKeys a, RemoteWithKeys b) =>
+      a.device.name.toLowerCase().compareTo(b.device.name.toLowerCase());
+  withoutRoom.sort(byName);
+  final groups = <_RemoteGroup>[];
+  if (withoutRoom.isNotEmpty) {
+    groups.add(
+      _RemoteGroup(
+        room: null,
+        title: 'Fernbedienungen',
+        remotes: withoutRoom,
+      ),
+    );
+  }
+  for (final room in sortedRooms) {
+    final roomRemotes = byRoom[room.id];
+    if (roomRemotes == null || roomRemotes.isEmpty) continue;
+    roomRemotes.sort(byName);
+    groups.add(
+      _RemoteGroup(room: room, title: room.name, remotes: roomRemotes),
+    );
+  }
+  return groups;
+}
+
 /// Auswahl-Dialog für die eigenen Fernbedienungen (Suchfeld ohne
-/// Auto-Fokus, Filter nach Name, Zeilen mit Icon, Name und Tastenzahl).
+/// Auto-Fokus, Filter nach Name, Hersteller, Kategorie und Raum,
+/// nach Räumen gruppiert, Zeilen mit Icon, Name und Tastenzahl).
 /// Liefert die gewählte Fernbedienung samt Tasten oder `null`.
 class _OwnRemoteSelectionDialog extends StatefulWidget {
   final RemoteRepository remoteRepository;
 
-  const _OwnRemoteSelectionDialog({required this.remoteRepository});
+  /// Raum-Repository für die Gruppierung der eigenen Fernbedienungen
+  /// nach Räumen und die Suche nach dem Raumnamen.
+  final RoomRepository roomRepository;
+
+  const _OwnRemoteSelectionDialog({
+    required this.remoteRepository,
+    required this.roomRepository,
+  });
 
   @override
   State<_OwnRemoteSelectionDialog> createState() =>
@@ -259,12 +372,27 @@ class _OwnRemoteSelectionDialog extends StatefulWidget {
 
 class _OwnRemoteSelectionDialogState extends State<_OwnRemoteSelectionDialog> {
   final TextEditingController _searchController = TextEditingController();
-  late final Future<List<RemoteWithKeys>> _remotesFuture;
+  late final Future<_OwnRemotesData> _remotesFuture;
 
   @override
   void initState() {
     super.initState();
-    _remotesFuture = widget.remoteRepository.getAllRemotesWithKeys();
+    _remotesFuture = _loadOwnRemotes();
+  }
+
+  /// Lädt die eigenen Fernbedienungen und die Räume (für Gruppierung
+  /// und Suche). Schlagen nur die Räume fehl, wird mit einer leeren
+  /// Raumliste weitergearbeitet – dann landen alle Fernbedienungen in
+  /// der Ohne-Raum-Gruppe.
+  Future<_OwnRemotesData> _loadOwnRemotes() async {
+    final remotes = await widget.remoteRepository.getAllRemotesWithKeys();
+    List<Room> rooms;
+    try {
+      rooms = await widget.roomRepository.getRooms();
+    } catch (_) {
+      rooms = const <Room>[];
+    }
+    return _OwnRemotesData(remotes: remotes, rooms: rooms);
   }
 
   @override
@@ -334,7 +462,7 @@ class _OwnRemoteSelectionDialogState extends State<_OwnRemoteSelectionDialog> {
   }
 
   Widget _buildRemoteList() {
-    return FutureBuilder<List<RemoteWithKeys>>(
+    return FutureBuilder<_OwnRemotesData>(
       future: _remotesFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting &&
@@ -347,7 +475,9 @@ class _OwnRemoteSelectionDialogState extends State<_OwnRemoteSelectionDialog> {
             text: 'Die Fernbedienungen konnten nicht geladen werden.',
           );
         }
-        final remotes = snapshot.data ?? const <RemoteWithKeys>[];
+        final data = snapshot.data;
+        final remotes = data?.remotes ?? const <RemoteWithKeys>[];
+        final rooms = data?.rooms ?? const <Room>[];
         if (remotes.isEmpty) {
           return const _Placeholder(
             icon: Icons.settings_remote,
@@ -356,12 +486,13 @@ class _OwnRemoteSelectionDialogState extends State<_OwnRemoteSelectionDialog> {
                 'Fernbedienung an, um sie zu kopieren.',
           );
         }
+        final roomsById = <String, Room>{
+          for (final room in rooms) room.id: room,
+        };
         final query = _query;
         final filtered = <RemoteWithKeys>[
           for (final remote in remotes)
-            if (query.isEmpty ||
-                remote.device.name.toLowerCase().contains(query))
-              remote,
+            if (_ownRemoteMatchesQuery(remote, roomsById, query)) remote,
         ];
         if (filtered.isEmpty) {
           return const _Placeholder(
@@ -369,40 +500,107 @@ class _OwnRemoteSelectionDialogState extends State<_OwnRemoteSelectionDialog> {
             text: 'Keine Fernbedienung mit diesem Namen gefunden.',
           );
         }
+        final groups = _groupOwnRemotes(filtered, rooms);
+        // Flache Einträge für den Builder: Kopfzeile ([_RemoteGroup])
+        // gefolgt von den Fernbedienungen der Gruppe.
+        final entries = <Object>[
+          for (final group in groups) ...<Object>[group, ...group.remotes],
+        ];
         return ListView.builder(
-          itemCount: filtered.length,
+          itemCount: entries.length,
           itemBuilder: (context, index) {
-            final remote = filtered[index];
-            final device = remote.device;
-            final count = remote.keys.length;
-            return ListTile(
-              leading: _IconPreviewBox(
-                icon: IconCatalog.deviceIcon(device.iconKey),
-              ),
-              title: Text(
-                device.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: Text(
-                '${device.category.label} · '
-                '${count == 1 ? '1 Taste' : '$count Tasten'}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: Icon(
-                Icons.chevron_right,
-                size: 20,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-              onTap: () {
-                Haptics.tap();
-                Navigator.of(context).pop(remote);
-              },
-            );
+            final entry = entries[index];
+            if (entry is _RemoteGroup) {
+              return _buildGroupHeader(context, entry);
+            }
+            return _buildRemoteTile(context, entry as RemoteWithKeys);
           },
         );
+      },
+    );
+  }
+
+  /// Kopfzeile einer Raumgruppe: „Fernbedienungen" ohne Raum (wie am
+  /// Startbildschirm), sonst Raum-Symbol und Raumname, plus Anzahl.
+  Widget _buildGroupHeader(BuildContext context, _RemoteGroup group) {
+    final scheme = Theme.of(context).colorScheme;
+    final room = group.room;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+      child: Row(
+        children: <Widget>[
+          if (room != null) ...<Widget>[
+            Icon(
+              IconCatalog.roomIcon(room.iconKey),
+              size: 20,
+              color: scheme.primary,
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: Text(
+              group.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.1,
+                color: scheme.onSurface,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              '${group.remotes.length}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Eine eigene Fernbedienung als auswählbare Zeile: Hersteller
+  /// (falls gesetzt), sonst Kategorie, jeweils mit der Tastenanzahl.
+  Widget _buildRemoteTile(BuildContext context, RemoteWithKeys remote) {
+    final device = remote.device;
+    final count = remote.keys.length;
+    final brand = device.brand?.trim() ?? '';
+    final label = brand.isNotEmpty ? brand : device.category.label;
+    return ListTile(
+      leading: _IconPreviewBox(
+        icon: IconCatalog.deviceIcon(device.iconKey),
+      ),
+      title: Text(
+        device.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+      subtitle: Text(
+        '$label · ${count == 1 ? '1 Taste' : '$count Tasten'}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: Icon(
+        Icons.chevron_right,
+        size: 20,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+      onTap: () {
+        Haptics.tap();
+        Navigator.of(context).pop(remote);
       },
     );
   }
@@ -425,11 +623,13 @@ class _DatabaseDeviceChoice {
 /// Ablauf „Aus Datenbank“: Marke wählen, Gerät wählen, danach alle
 /// Signale des Geräts im Tasten-Auswahl-Dialog bestätigen (inklusive
 /// Test-Senden je Signal) und die Fernbedienung mit den Metadaten des
-/// Katalog-Geräts anlegen.
+/// Katalog-Geräts anlegen. Der Raum kommt aus [roomId] (`null` =
+/// Startbildschirm).
 Future<void> _showDatabaseRemoteFlow(
   BuildContext context,
-  WidgetRef ref,
-) async {
+  WidgetRef ref, {
+  String? roomId,
+}) async {
   final catalog = ref.read(catalogRepositoryProvider);
   if (catalog == null) {
     if (context.mounted) {
@@ -495,6 +695,7 @@ Future<void> _showDatabaseRemoteFlow(
       brand: brandName.isEmpty ? null : brandName,
       model: device.name,
       iconKey: category.iconKey,
+      roomId: roomId,
     );
     for (final selectedKey in selected) {
       await repository.addKey(

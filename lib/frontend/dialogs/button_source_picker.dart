@@ -8,7 +8,9 @@ import '../../backend/ir/ir_code_describer.dart';
 import '../../backend/models/catalog_models.dart';
 import '../../backend/models/ir_code.dart';
 import '../../backend/models/remote_device.dart';
+import '../../backend/models/room.dart';
 import '../../backend/repositories/remote_repository.dart';
+import '../../backend/repositories/room_repository.dart';
 import '../../backend/util/button_naming.dart';
 import '../providers/app_providers.dart';
 import '../utils/feedback.dart';
@@ -47,12 +49,106 @@ enum _PickerTab {
   database,
 }
 
+/// Eigene Fernbedienungen samt Räumen – die Räume werden für die
+/// Gruppierung nach Räumen und für die Suche nach dem Raumnamen
+/// gebraucht.
+class _OwnRemotesData {
+  final List<RemoteWithKeys> remotes;
+  final List<Room> rooms;
+
+  const _OwnRemotesData({required this.remotes, required this.rooms});
+}
+
+/// Eine nach Raum gebildete Gruppe der eigenen Fernbedienungen.
+/// `room == null` bedeutet „ohne Raum" (Startbildschirm, wie dort
+/// mit „Fernbedienungen" überschrieben).
+class _RemoteGroup {
+  final Room? room;
+  final String title;
+  final List<RemoteWithKeys> remotes;
+
+  const _RemoteGroup({
+    required this.room,
+    required this.title,
+    required this.remotes,
+  });
+}
+
+/// Prüft, ob eine eigene Fernbedienung zur Suche passt: Name,
+/// Hersteller, Kategorie-Label oder Raumname (alle kleingeschrieben,
+/// wie bisher beim Namen).
+bool _ownRemoteMatchesQuery(
+  RemoteWithKeys remote,
+  Map<String, Room> roomsById,
+  String query,
+) {
+  if (query.isEmpty) return true;
+  final device = remote.device;
+  if (device.name.toLowerCase().contains(query)) return true;
+  final brand = device.brand;
+  if (brand != null && brand.toLowerCase().contains(query)) return true;
+  if (device.category.label.toLowerCase().contains(query)) return true;
+  final roomId = device.roomId;
+  final room = roomId == null ? null : roomsById[roomId];
+  return room != null && room.name.toLowerCase().contains(query);
+}
+
+/// Gruppiert die Fernbedienungen nach Räumen (wie am Startbildschirm):
+/// zuerst die Gruppe ohne Raum, danach je ein Abschnitt pro Raum in
+/// alphabetischer Reihenfolge. Fernbedienungen, deren Raum nicht
+/// (mehr) existiert, fallen in die Ohne-Raum-Gruppe. Innerhalb einer
+/// Gruppe wird alphabetisch nach Namen sortiert; leere Gruppen
+/// entfallen.
+List<_RemoteGroup> _groupOwnRemotes(
+  List<RemoteWithKeys> remotes,
+  List<Room> rooms,
+) {
+  final roomsById = <String, Room>{for (final room in rooms) room.id: room};
+  final sortedRooms = <Room>[...rooms]
+    ..sort(
+      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
+  final withoutRoom = <RemoteWithKeys>[];
+  final byRoom = <String, List<RemoteWithKeys>>{};
+  for (final remote in remotes) {
+    final roomId = remote.device.roomId;
+    final room = roomId == null ? null : roomsById[roomId];
+    if (room == null) {
+      withoutRoom.add(remote);
+    } else {
+      (byRoom[room.id] ??= <RemoteWithKeys>[]).add(remote);
+    }
+  }
+  int byName(RemoteWithKeys a, RemoteWithKeys b) =>
+      a.device.name.toLowerCase().compareTo(b.device.name.toLowerCase());
+  withoutRoom.sort(byName);
+  final groups = <_RemoteGroup>[];
+  if (withoutRoom.isNotEmpty) {
+    groups.add(
+      _RemoteGroup(
+        room: null,
+        title: 'Fernbedienungen',
+        remotes: withoutRoom,
+      ),
+    );
+  }
+  for (final room in sortedRooms) {
+    final roomRemotes = byRoom[room.id];
+    if (roomRemotes == null || roomRemotes.isEmpty) continue;
+    roomRemotes.sort(byName);
+    groups.add(
+      _RemoteGroup(room: room, title: room.name, remotes: roomRemotes),
+    );
+  }
+  return groups;
+}
+
 /// Zeigt den Auswahl-Dialog zum Übernehmen einer Taste aus den eigenen
 /// Fernbedienungen oder aus der eingebauten Gerätedatenbank.
 ///
-/// [ref] wird verwendet, um das Fernbedienungs-Repository und den
-/// Gerätekatalog zu laden. Liefert die gewählte Taste oder `null`,
-/// wenn der Nutzer abbricht.
+/// [ref] wird verwendet, um das Fernbedienungs- und das Raum-Repository
+/// sowie den Gerätekatalog zu laden. Liefert die gewählte Taste oder
+/// `null`, wenn der Nutzer abbricht.
 ///
 /// [initialSource] wählt den Startbereich (`own` = eigene
 /// Fernbedienungen, `catalog` = Datenbank). Mit
@@ -66,12 +162,14 @@ Future<PickedButtonSource?> showButtonSourcePicker(
   bool showSourceSwitch = true,
 }) {
   final remoteRepository = ref.read(remoteRepositoryProvider);
+  final roomRepository = ref.read(roomRepositoryProvider);
   final catalogRepository = ref.read(catalogRepositoryProvider);
   final irSendService = ref.read(irSendServiceProvider);
   return showDialog<PickedButtonSource>(
     context: context,
     builder: (context) => _ButtonSourcePickerDialog(
       remoteRepository: remoteRepository,
+      roomRepository: roomRepository,
       catalogRepository: catalogRepository,
       irSendService: irSendService,
       initialTab: initialSource == 'catalog'
@@ -89,6 +187,10 @@ Future<PickedButtonSource?> showButtonSourcePicker(
 /// übernommenen Quelle.
 class _ButtonSourcePickerDialog extends StatefulWidget {
   final RemoteRepository remoteRepository;
+
+  /// Raum-Repository für die Gruppierung der eigenen Fernbedienungen
+  /// nach Räumen und die Suche nach dem Raumnamen.
+  final RoomRepository roomRepository;
   final CatalogRepository? catalogRepository;
 
   /// Dienst zum Testen eines Signals direkt im Picker (ohne die
@@ -104,6 +206,7 @@ class _ButtonSourcePickerDialog extends StatefulWidget {
 
   const _ButtonSourcePickerDialog({
     required this.remoteRepository,
+    required this.roomRepository,
     required this.catalogRepository,
     required this.irSendService,
     required this.initialTab,
@@ -124,7 +227,7 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
 
   // --- Eigene Fernbedienungen -----------------------------------------
   final TextEditingController _ownSearchController = TextEditingController();
-  late final Future<List<RemoteWithKeys>> _ownRemotesFuture;
+  late final Future<_OwnRemotesData> _ownRemotesFuture;
 
   // --- Gerätedatenbank ---------------------------------------------------
   final TextEditingController _brandSearchController =
@@ -152,7 +255,7 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
   void initState() {
     super.initState();
     _tab = widget.initialTab;
-    _ownRemotesFuture = widget.remoteRepository.getAllRemotesWithKeys();
+    _ownRemotesFuture = _loadOwnRemotes();
     if (widget.catalogRepository != null) {
       _brandsLoading = true;
       unawaited(_loadBrands());
@@ -217,6 +320,21 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
   }
 
   String get _ownQuery => _ownSearchController.text.trim().toLowerCase();
+
+  /// Lädt die eigenen Fernbedienungen und die Räume (für Gruppierung
+  /// und Suche). Schlagen nur die Räume fehl, wird mit einer leeren
+  /// Raumliste weitergearbeitet – dann landen alle Fernbedienungen in
+  /// der Ohne-Raum-Gruppe.
+  Future<_OwnRemotesData> _loadOwnRemotes() async {
+    final remotes = await widget.remoteRepository.getAllRemotesWithKeys();
+    List<Room> rooms;
+    try {
+      rooms = await widget.roomRepository.getRooms();
+    } catch (_) {
+      rooms = const <Room>[];
+    }
+    return _OwnRemotesData(remotes: remotes, rooms: rooms);
+  }
 
   // ---------------------------------------------------------------------
   // Gerätedatenbank: Laden
@@ -485,7 +603,7 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
   }
 
   Widget _buildOwnRemotesList(ColorScheme scheme) {
-    return FutureBuilder<List<RemoteWithKeys>>(
+    return FutureBuilder<_OwnRemotesData>(
       future: _ownRemotesFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting &&
@@ -499,7 +617,9 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
             text: 'Die Fernbedienungen konnten nicht geladen werden.',
           );
         }
-        final remotes = snapshot.data ?? const <RemoteWithKeys>[];
+        final data = snapshot.data;
+        final remotes = data?.remotes ?? const <RemoteWithKeys>[];
+        final rooms = data?.rooms ?? const <Room>[];
         if (remotes.isEmpty) {
           return _buildPlaceholder(
             scheme,
@@ -508,12 +628,13 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
                 'eine Fernbedienung an, um ihre Tasten zu übernehmen.',
           );
         }
+        final roomsById = <String, Room>{
+          for (final room in rooms) room.id: room,
+        };
         final query = _ownQuery;
         final filtered = <RemoteWithKeys>[
           for (final remote in remotes)
-            if (query.isEmpty ||
-                remote.device.name.toLowerCase().contains(query))
-              remote,
+            if (_ownRemoteMatchesQuery(remote, roomsById, query)) remote,
         ];
         if (filtered.isEmpty) {
           return _buildPlaceholder(
@@ -522,84 +643,144 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
             text: 'Keine Fernbedienung mit diesem Namen gefunden.',
           );
         }
+        final groups = _groupOwnRemotes(filtered, rooms);
+        // Flache Einträge für den Builder: Kopfzeile ([_RemoteGroup])
+        // gefolgt von den Fernbedienungen der Gruppe.
+        final entries = <Object>[
+          for (final group in groups) ...<Object>[group, ...group.remotes],
+        ];
         return ListView.builder(
-          itemCount: filtered.length,
+          itemCount: entries.length,
           itemBuilder: (context, index) {
-            final remote = filtered[index];
-            final device = remote.device;
-            return ExpansionTile(
-              key: ValueKey<String>('own-remote-${device.id}'),
-              leading: Icon(
-                IconCatalog.deviceIcon(device.iconKey),
-                color: scheme.primary,
-              ),
-              title: Text(
-                device.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: Text(
-                _remoteSubtitle(remote),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              children: remote.keys.isEmpty
-                  ? <Widget>[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                        child: Text(
-                          'Keine Tasten vorhanden.',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ]
-                  : <Widget>[
-                      for (final key in remote.keys)
-                        ListTile(
-                          contentPadding:
-                              const EdgeInsets.only(left: 40, right: 16),
-                          leading: _buildKeyIconPreview(
-                            scheme,
-                            key.iconKey,
-                          ),
-                          title: Text(
-                            key.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(
-                            IrCodeDescriber.describe(key.code),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                          trailing: _buildTestButton(key.code),
-                          onTap: () =>
-                              _pick(key.label, key.iconKey, key.code),
-                        ),
-                    ],
-            );
+            final entry = entries[index];
+            if (entry is _RemoteGroup) {
+              return _buildGroupHeader(scheme, entry);
+            }
+            return _buildOwnRemoteTile(scheme, entry as RemoteWithKeys);
           },
         );
       },
     );
   }
 
+  /// Kopfzeile einer Raumgruppe: „Fernbedienungen" ohne Raum (wie am
+  /// Startbildschirm), sonst Raum-Symbol und Raumname, plus Anzahl.
+  Widget _buildGroupHeader(ColorScheme scheme, _RemoteGroup group) {
+    final room = group.room;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+      child: Row(
+        children: <Widget>[
+          if (room != null) ...<Widget>[
+            Icon(
+              IconCatalog.roomIcon(room.iconKey),
+              size: 20,
+              color: scheme.primary,
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: Text(
+              group.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.1,
+                color: scheme.onSurface,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              '${group.remotes.length}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Eine eigene Fernbedienung als aufklappbare Zeile mit ihren Tasten.
+  Widget _buildOwnRemoteTile(ColorScheme scheme, RemoteWithKeys remote) {
+    final device = remote.device;
+    return ExpansionTile(
+      key: ValueKey<String>('own-remote-${device.id}'),
+      leading: Icon(
+        IconCatalog.deviceIcon(device.iconKey),
+        color: scheme.primary,
+      ),
+      title: Text(
+        device.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+      subtitle: Text(
+        _remoteSubtitle(remote),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+      ),
+      children: remote.keys.isEmpty
+          ? <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: Text(
+                  'Keine Tasten vorhanden.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ]
+          : <Widget>[
+              for (final key in remote.keys)
+                ListTile(
+                  contentPadding: const EdgeInsets.only(left: 40, right: 16),
+                  leading: _buildKeyIconPreview(scheme, key.iconKey),
+                  title: Text(
+                    key.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    IrCodeDescriber.describe(key.code),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: _buildTestButton(key.code),
+                  onTap: () => _pick(key.label, key.iconKey, key.code),
+                ),
+            ],
+    );
+  }
+
+  /// Untertitel einer eigenen Fernbedienung: Hersteller (falls
+  /// gesetzt), sonst Kategorie, jeweils mit der Tastenanzahl.
   String _remoteSubtitle(RemoteWithKeys remote) {
     final count = remote.keys.length;
     final countText = count == 1 ? '1 Taste' : '$count Tasten';
-    return '${remote.device.category.label} · $countText';
+    final brand = remote.device.brand?.trim() ?? '';
+    final label = brand.isNotEmpty ? brand : remote.device.category.label;
+    return '$label · $countText';
   }
 
   // ---------------------------------------------------------------------
@@ -934,26 +1115,26 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
   }
 
   /// Vorschau für Tasten-Symbole per Schlüssel: eigene Glyphen
-  /// (Sonne +/−, K+/K−) über den Widget-Helfer zeichnen.
+  /// (Sonne +/−, K+/K−) über den Widget-Helfer zeichnen. Ohne
+  /// festgelegtes Symbol (`iconKey == null`) bleibt die Box leer –
+  /// kein Ersatz-Icon.
   Widget _buildKeyIconPreview(ColorScheme scheme, String? iconKey) {
+    final decoration = BoxDecoration(
+      color: scheme.secondaryContainer,
+      borderRadius: BorderRadius.circular(10),
+    );
+    if (iconKey == null) {
+      return Container(width: 36, height: 36, decoration: decoration);
+    }
     return Container(
       width: 36,
       height: 36,
-      decoration: BoxDecoration(
-        color: scheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(10),
+      decoration: decoration,
+      child: IconCatalog.iconWidget(
+        iconKey,
+        size: 18,
+        color: scheme.onSecondaryContainer,
       ),
-      child: iconKey == null
-          ? Icon(
-              Icons.touch_app,
-              size: 18,
-              color: scheme.onSecondaryContainer,
-            )
-          : IconCatalog.iconWidget(
-              iconKey,
-              size: 18,
-              color: scheme.onSecondaryContainer,
-            ),
     );
   }
 

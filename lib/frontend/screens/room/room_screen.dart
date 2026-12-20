@@ -7,6 +7,7 @@ import '../../../backend/models/sort_mode.dart';
 import '../../../backend/models/sort_setting.dart';
 import '../../../backend/repositories/sort_repository.dart';
 import '../../dialogs/remote_actions.dart';
+import '../../dialogs/remote_source_picker.dart';
 import '../../dialogs/room_actions.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/home_providers.dart';
@@ -116,14 +117,24 @@ class RoomScreen extends ConsumerWidget {
           ),
         ],
       ),
+      // Wie auf der Startseite: gleiches Icon, gleiche Beschriftung
+      // und gleicher Flow (neu / eigene kopieren / Datenbank) –
+      // die neue Fernbedienung landet direkt in diesem Raum.
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'fab_room_remote',
         onPressed: () {
           Haptics.press();
-          createRemoteFlow(context, ref, roomId: room.id);
+          showAddRemoteSourceFlow(context, ref, roomId: room.id);
         },
-        icon: const Icon(Icons.add),
-        label: const Text('Fernbedienung'),
+        icon: const Icon(Icons.settings_remote),
+        label: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text('+'),
+            SizedBox(width: 4),
+            Text('Fernbedienung'),
+          ],
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 110),
@@ -137,9 +148,9 @@ class RoomScreen extends ConsumerWidget {
               action: OutlinedButton.icon(
                 onPressed: () {
                   Haptics.press();
-                  createRemoteFlow(context, ref, roomId: room.id);
+                  showAddRemoteSourceFlow(context, ref, roomId: room.id);
                 },
-                icon: const Icon(Icons.add),
+                icon: const Icon(Icons.settings_remote),
                 label: const Text('Fernbedienung anlegen'),
               ),
             )
