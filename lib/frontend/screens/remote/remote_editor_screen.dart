@@ -21,14 +21,22 @@ import '../../widgets/color_picker.dart';
 import '../../widgets/remote_layout_editor.dart';
 
 /// Momentaufnahme des Editor-Zustands für Rückgängig/Wiederholen:
-/// Spaltenzahl der Fernbedienung plus alle Tasten zum Zeitpunkt vor
-/// einer Änderung. Beim Anwenden werden Tasten über das Backend
-/// exakt auf diesen Stand gebracht (siehe `_applyHistorySnapshot`).
+/// Spaltenzahl und Kachel-Abstand der Fernbedienung plus alle Tasten
+/// zum Zeitpunkt vor einer Änderung. Beim Anwenden werden Tasten
+/// über das Backend exakt auf diesen Stand gebracht (siehe
+/// `_applyHistorySnapshot`).
 class _HistorySnapshot {
   final int gridColumns;
+
+  /// Zuletzt gespeicherter Kachel-Abstand in dp (0–24).
+  final double keySpacing;
   final List<IrKey> keys;
 
-  const _HistorySnapshot({required this.gridColumns, required this.keys});
+  const _HistorySnapshot({
+    required this.gridColumns,
+    required this.keySpacing,
+    required this.keys,
+  });
 }
 
 /// Farb-Presets für die Tastenfarbe (zusätzlich zum RGB-Picker).
@@ -93,6 +101,14 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   /// Vorschau-Wert während des Slider-Ziehens (noch nicht gespeichert).
   int? _gridColumnsPreview;
 
+  /// Zuletzt gespeicherter Kachel-Abstand in dp (0–24, wird beim
+  /// Slider-Loslassen per `setRemoteKeySpacing` persistiert).
+  double _keySpacing = 10;
+
+  /// Vorschau-Abstand während des Abstand-Slider-Ziehens (noch nicht
+  /// gespeichert, Anzeige in ganzen dp).
+  double? _keySpacingPreview;
+
   /// Ob der Spalten-Slider in der Werkzeugleiste ausgeklappt ist
   /// (Standard: eingeklappt, damit die Leiste schlank bleibt).
   bool _columnsExpanded = false;
@@ -100,6 +116,11 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   /// Anzeige- wirksame Spaltenzahl (Vorschau, solange gezogen wird).
   int get _effectiveGridColumns =>
       clampKeyGridColumns(_gridColumnsPreview ?? _gridColumns);
+
+  /// Anzeige-wirksamer Kachel-Abstand in dp (Vorschau schlägt den
+  /// gespeicherten Wert, Bereich 0–24).
+  double get _effectiveKeySpacing =>
+      (_keySpacingPreview ?? _keySpacing).clamp(0.0, 24.0).toDouble();
 
   String? _selectedKeyId;
 
@@ -143,6 +164,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   void _initializeFrom(RemoteDevice device) {
     _initialized = true;
     _gridColumns = clampKeyGridColumns(device.gridColumns);
+    _keySpacing = device.keySpacing.clamp(0.0, 24.0).toDouble();
   }
 
   /// Absoluter Fallback für eine leere Bezeichnung: Aus dem Symbol wird
@@ -289,7 +311,11 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
         else
           key,
     ];
-    return _HistorySnapshot(gridColumns: _gridColumns, keys: keys);
+    return _HistorySnapshot(
+      gridColumns: _gridColumns,
+      keySpacing: _keySpacing,
+      keys: keys,
+    );
   }
 
   void _trimHistoryStack(List<_HistorySnapshot> stack) {
@@ -362,7 +388,8 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   /// Freiform, Form, Farbe, Sichtbarkeit, Signal) hergestellt; übrige
   /// Tasten werden per `updateKey(snapshotKey)` vollständig
   /// überschrieben; abweichende Spaltenzahl per
-  /// `setRemoteGridColumns`. Die Anzeige folgt danach über die
+  /// `setRemoteGridColumns`, abweichender Kachel-Abstand per
+  /// `setRemoteKeySpacing`. Die Anzeige folgt danach über die
   /// bestehenden Provider/Streams. Die Auswahl bleibt nur erhalten,
   /// wenn ihre ID noch existiert (sonst wird sie samt Panel
   /// geschlossen); ein offener Textentwurf wird auf den
@@ -378,6 +405,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     _labelSaveTimer?.cancel();
     setState(() {
       _gridColumnsPreview = null;
+      _keySpacingPreview = null;
       _appearanceOverrides.clear();
       final selectedId = _selectedKeyId;
       if (selectedId != null && !snapshotById.containsKey(selectedId)) {
@@ -446,6 +474,14 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
           snapshot.gridColumns,
         );
       }
+      // (e) Abweichenden Kachel-Abstand übernehmen.
+      if (snapshot.keySpacing != _keySpacing) {
+        setState(() => _keySpacing = snapshot.keySpacing);
+        await repository.setRemoteKeySpacing(
+          widget.remoteId,
+          snapshot.keySpacing,
+        );
+      }
     } on ArgumentError catch (error) {
       if (mounted) showAppSnackBar(context, '${error.message}', error: true);
     }
@@ -489,6 +525,35 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
       return;
     }
     await _saveLayoutChanges(changes);
+  }
+
+  /// Abstand-Vorschau: zeigt den neuen Kachel-Abstand (ganze dp,
+  /// 0–24) sofort im Raster, speichert aber erst beim Loslassen
+  /// ([_commitKeySpacing]) – exakt wie bei den Spalten.
+  void _previewKeySpacing(double spacing) {
+    final clamped = spacing.round().clamp(0, 24).toDouble();
+    if (clamped == _effectiveKeySpacing) return;
+    setState(() => _keySpacingPreview = clamped);
+  }
+
+  /// Ändert den Kachel-Abstand jetzt fest (0–24 dp, ganze Schritte)
+  /// und speichert ihn per `setRemoteKeySpacing`. Vorher landet der
+  /// alte Stand als Rückgängig-Punkt auf dem Stapel (wie beim
+  /// Spaltenwechsel).
+  Future<void> _commitKeySpacing(double spacing) async {
+    final clamped = spacing.round().clamp(0, 24).toDouble();
+    setState(() => _keySpacingPreview = null);
+    if (clamped == _keySpacing) return;
+    _captureHistory();
+    Haptics.press();
+    setState(() => _keySpacing = clamped);
+    try {
+      await ref
+          .read(remoteRepositoryProvider)
+          .setRemoteKeySpacing(widget.remoteId, clamped);
+    } on ArgumentError catch (error) {
+      if (mounted) showAppSnackBar(context, '${error.message}', error: true);
+    }
   }
 
   /// Größen-Stepper im Auswahl-Panel: [widthDelta]/[heightDelta] sind
@@ -1003,17 +1068,21 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     }
 
     final effectiveColumns = _effectiveGridColumns;
+    final effectiveSpacing = _effectiveKeySpacing;
     // Das Panel ist nur nach expliziter Einladung (Stift-Overlay)
     // geöffnet; Auswahl allein zeigt stattdessen die Hinweisleiste.
     final showPanel = selectedKey != null && _panelOpen;
     // Das Auswahl-Panel bekommt einen fest begrenzten Anteil der
-    // Bildschirmhöhe und scrollt intern – das Raster-Canvas behält
-    // den Rest und wächst/scrollt nur, wenn es höher als der
-    // verfügbare Platz ist.
-    final panelHeight = math.min(
-      470.0,
-      MediaQuery.of(context).size.height * 0.48,
-    );
+    // SICHTBAREN Bildschirmhöhe (ohne Tastatur) und scrollt intern –
+    // das Raster-Canvas behält den Rest und wächst/scrollt nur,
+    // wenn es höher als der verfügbare Platz ist. Bei offener
+    // Tastatur darf die feste Panel-Höhe die Column nie sprengen:
+    // das Panel ist unten als lockeres Flexible eingebaut und
+    // schrumpft bei Platzmangel (s. u.).
+    final mediaQuery = MediaQuery.of(context);
+    final visibleHeight =
+        mediaQuery.size.height - mediaQuery.viewInsets.bottom;
+    final panelHeight = math.min(470.0, visibleHeight * 0.48);
 
     return Scaffold(
       appBar: AppBar(
@@ -1047,6 +1116,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
                   RemoteLayoutEditor(
                     keys: keys,
                     gridColumns: effectiveColumns,
+                    keySpacing: effectiveSpacing,
                     selectedKeyId: _selectedKeyId,
                     appearanceOverrides: _appearanceOverrides,
                     onSelected: _selectKey,
@@ -1080,16 +1150,21 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
               selectedKey: selectedKey,
             )
           else
-            Container(
-              key: ValueKey<String>('button-panel-${selectedKey.id}'),
-              height: panelHeight,
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerLow,
-                border: Border(top: BorderSide(color: scheme.outlineVariant)),
-              ),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-                child: _buildButtonPanel(context, scheme, selectedKey),
+            Flexible(
+              fit: FlexFit.loose,
+              child: Container(
+                key: ValueKey<String>('button-panel-${selectedKey.id}'),
+                height: panelHeight,
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLow,
+                  border: Border(
+                    top: BorderSide(color: scheme.outlineVariant),
+                  ),
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                  child: _buildButtonPanel(context, scheme, selectedKey),
+                ),
               ),
             ),
         ],
@@ -1123,6 +1198,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   ) {
     final canUndo = !_historyApplying && _undoStack.isNotEmpty;
     final canRedo = !_historyApplying && _redoStack.isNotEmpty;
+    final effectiveSpacing = _effectiveKeySpacing;
     return Container(
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
@@ -1216,6 +1292,34 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
                           onChangeEnd: (value) => unawaited(
                             _commitGridColumns(value.round(), keys),
                           ),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: <Widget>[
+                            Icon(
+                              Icons.space_bar,
+                              size: 18,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Abstand: ${effectiveSpacing.round()} dp',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Slider(
+                          value: effectiveSpacing,
+                          min: 0,
+                          max: 24,
+                          divisions: 24,
+                          label: '${effectiveSpacing.round()} dp',
+                          onChanged: _previewKeySpacing,
+                          onChangeEnd: (value) =>
+                              unawaited(_commitKeySpacing(value)),
                         ),
                       ],
                     ),

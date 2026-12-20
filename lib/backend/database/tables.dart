@@ -35,6 +35,9 @@ class Remotes extends Table {
   /// Anzahl der Spalten im Tastenraster des WYSIWYG-Editors.
   IntColumn get gridColumns => integer().withDefault(const Constant(4))();
 
+  /// Abstand zwischen den Tasten (Kacheln) in dp (0–24, Standard 10).
+  RealColumn get keySpacing => real().withDefault(const Constant(10.0))();
+
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 

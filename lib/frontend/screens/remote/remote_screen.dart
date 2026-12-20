@@ -211,6 +211,10 @@ class RemoteScreen extends ConsumerWidget {
     // Freiform-Tasten behalten ihre exakten effektiven Werte.
     final columns = _effectiveGridColumns(device.gridColumns);
     final placements = _resolveKeyPlacements(keys, columns);
+    // Kachel-Abstand aus dem Modell (0–24 dp, Standard 10): gilt in
+    // beiden Achsen gleichermaßen als Zwischenraum und (im Delegate)
+    // als Außenrand.
+    final keySpacing = device.keySpacing.clamp(0.0, 24.0).toDouble();
 
     return Scaffold(
       appBar: AppBar(
@@ -348,14 +352,20 @@ class RemoteScreen extends ConsumerWidget {
               // sitzen an ihrer exakten Position und dürfen überlappen.
               child: CustomScrollView(
                 slivers: <Widget>[
+                  // Padding-Entscheidung: Links/rechts/oben liefert das
+                  // _WysiwygGridDelegate selbst den Außenrand (= Abstand
+                  // aus dem Modell) – ein zusätzliches SliverPadding
+                  // würde den Rand verdoppeln. Nur unten bleibt der
+                  // 110-dp-Freiraum für den schwebenden „Taste“-Button
+                  // als Scrollbereich unterhalb der letzten Zeile.
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 110),
+                    padding: const EdgeInsets.fromLTRB(0, 0, 0, 110),
                     sliver: SliverGrid.builder(
                       gridDelegate: _WysiwygGridDelegate(
                         placements: placements,
                         columns: columns,
-                        mainAxisSpacing: 12,
-                        crossAxisSpacing: 12,
+                        mainAxisSpacing: keySpacing,
+                        crossAxisSpacing: keySpacing,
                         childAspectRatio: 1.02,
                       ),
                       itemCount: placements.length,
@@ -607,8 +617,13 @@ class _WysiwygGridDelegate extends SliverGridDelegate {
 
   @override
   SliverGridLayout getLayout(SliverConstraints constraints) {
+    // Zellmaß: Außenrand links+rechts (2 × Abstand) plus die
+    // Zwischenräume (columns − 1) × Abstand von der Querausdehnung
+    // abziehen, Rest durch die Spaltenzahl teilen. Der Außenrand ist
+    // in diesem Delegate der einzige Rand (das umgebende SliverPadding
+    // trägt links/rechts/oben 0 – keine Doppelzählung).
     final usableCrossAxisExtent =
-        constraints.crossAxisExtent - crossAxisSpacing * (columns - 1);
+        constraints.crossAxisExtent - crossAxisSpacing * (columns + 1);
     final cellCrossAxisExtent = columns > 0 && usableCrossAxisExtent > 0
         ? usableCrossAxisExtent / columns
         : 0.0;
@@ -621,6 +636,8 @@ class _WysiwygGridDelegate extends SliverGridDelegate {
       cellCrossAxisExtent: cellCrossAxisExtent,
       mainAxisSpacing: mainAxisSpacing,
       crossAxisSpacing: crossAxisSpacing,
+      mainAxisMargin: mainAxisSpacing,
+      crossAxisMargin: crossAxisSpacing,
       crossAxisExtent: constraints.crossAxisExtent,
       reverseCrossAxis:
           constraints.crossAxisDirection == AxisDirection.left ||
@@ -646,19 +663,32 @@ class _WysiwygGridDelegate extends SliverGridDelegate {
 
 /// Layout: Geometrie je Kind aus der aufgelösten Position in
 /// Raster-Einheiten (double). Pixelgenau abgeleitet aus den Zellmaßen:
-/// führende Kante = Koordinate × (Zellmaß + Spacing), Ausdehnung =
-/// Spanne × Zellmaß + (Spanne − 1) × Spacing. Für ganzzahlige Rasterwerte
-/// ist das exakt die bisherige Rechnung; Freiform-Werte werden anteilig
-/// (nicht auf ganze Zellen eingerastet) umgesetzt. Die Kindreihenfolge ist
-/// die Listenreihenfolge der Platzierungen (Stapelreihenfolge bei
-/// Überlappungen) – `SliverGridLayout` erlaubt beliebige Platzierung, daher
-/// suchen `getMin…`/`getMax…` ohne Monotonie-Annahme in einem Vollscan.
+/// führende Kante = Außenrand + Koordinate × (Zellmaß + Spacing),
+/// Ausdehnung = Spanne × Zellmaß + (Spanne − 1) × Spacing. Der
+/// Außenrand ist auf allen Seiten derselbe Abstand wie der
+/// Zwischenraum (Hauptachse: oberer/unterer Rand, Querachse:
+/// linker/rechter Rand) und wird hier einmalig eingerechnet – das
+/// umgebende `SliverPadding` trägt dafür 0 (siehe Übergabestelle im
+/// Screen). Für ganzzahlige Rasterwerte ist das exakt die bisherige
+/// Rechnung plus Rand; Freiform-Werte werden anteilig (nicht auf
+/// ganze Zellen eingerastet) umgesetzt, nur um den Rand verschoben.
+/// Die Kindreihenfolge ist die Listenreihenfolge der Platzierungen
+/// (Stapelreihenfolge bei Überlappungen) – `SliverGridLayout` erlaubt
+/// beliebige Platzierung, daher suchen `getMin…`/`getMax…` ohne
+/// Monotonie-Annahme in einem Vollscan.
 class _WysiwygGridLayout extends SliverGridLayout {
   final List<_PlacedKey> placements;
   final double cellMainAxisExtent;
   final double cellCrossAxisExtent;
   final double mainAxisSpacing;
   final double crossAxisSpacing;
+
+  /// Außenrand in der Hauptachse (oben und unten, = [mainAxisSpacing]).
+  final double mainAxisMargin;
+
+  /// Außenrand in der Querachse (links und rechts,
+  /// = [crossAxisSpacing]).
+  final double crossAxisMargin;
   final double crossAxisExtent;
   final bool reverseCrossAxis;
 
@@ -668,6 +698,8 @@ class _WysiwygGridLayout extends SliverGridLayout {
     required this.cellCrossAxisExtent,
     required this.mainAxisSpacing,
     required this.crossAxisSpacing,
+    required this.mainAxisMargin,
+    required this.crossAxisMargin,
     required this.crossAxisExtent,
     required this.reverseCrossAxis,
   });
@@ -692,14 +724,15 @@ class _WysiwygGridLayout extends SliverGridLayout {
     return extent > 0 ? extent : 0.0;
   }
 
-  double _leadingOf(_PlacedKey placement) => placement.y * _mainAxisStride;
+  double _leadingOf(_PlacedKey placement) =>
+      mainAxisMargin + placement.y * _mainAxisStride;
 
   double _trailingOf(_PlacedKey placement) =>
       _leadingOf(placement) + _mainExtentOf(placement);
 
   SliverGridGeometry _geometryOf(_PlacedKey placement) {
     final extent = _crossExtentOf(placement);
-    final start = placement.x * _crossAxisStride;
+    final start = crossAxisMargin + placement.x * _crossAxisStride;
     final crossOffset = reverseCrossAxis
         ? crossAxisExtent - start - extent
         : start;
@@ -771,10 +804,10 @@ class _WysiwygGridLayout extends SliverGridLayout {
 
   @override
   double computeMaxScrollOffset(int childCount) {
-    // Gesamthöhe = größtes trailing über alle Tasten – damit sind auch
-    // Freiform-Tasten am unteren Rand (effectiveY + effectiveH) und
-    // zeilenüberspannende Raster-Tasten vollständig eingeschlossen,
-    // unabhängig von ihrer Listenposition.
+    // Gesamthöhe = größtes trailing über alle Tasten plus der untere
+    // Außenrand – damit sind auch Freiform-Tasten am unteren Rand
+    // (effectiveY + effectiveH) und zeilenüberspannende Raster-Tasten
+    // vollständig eingeschlossen, unabhängig von ihrer Listenposition.
     if (placements.isEmpty || childCount <= 0) return 0;
     final count = childCount > placements.length
         ? placements.length
@@ -784,6 +817,6 @@ class _WysiwygGridLayout extends SliverGridLayout {
       final trailing = _trailingOf(placements[i]);
       if (trailing > maxExtent) maxExtent = trailing;
     }
-    return maxExtent;
+    return maxExtent + mainAxisMargin;
   }
 }

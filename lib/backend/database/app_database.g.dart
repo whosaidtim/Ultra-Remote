@@ -523,6 +523,18 @@ class $RemotesTable extends Remotes with TableInfo<$RemotesTable, RemoteRow> {
     requiredDuringInsert: false,
     defaultValue: const Constant(4),
   );
+  static const VerificationMeta _keySpacingMeta = const VerificationMeta(
+    'keySpacing',
+  );
+  @override
+  late final GeneratedColumn<double> keySpacing = GeneratedColumn<double>(
+    'key_spacing',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(10.0),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -556,6 +568,7 @@ class $RemotesTable extends Remotes with TableInfo<$RemotesTable, RemoteRow> {
     iconKey,
     isFavorite,
     gridColumns,
+    keySpacing,
     createdAt,
     updatedAt,
   ];
@@ -629,6 +642,12 @@ class $RemotesTable extends Remotes with TableInfo<$RemotesTable, RemoteRow> {
         ),
       );
     }
+    if (data.containsKey('key_spacing')) {
+      context.handle(
+        _keySpacingMeta,
+        keySpacing.isAcceptableOrUnknown(data['key_spacing']!, _keySpacingMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -690,6 +709,10 @@ class $RemotesTable extends Remotes with TableInfo<$RemotesTable, RemoteRow> {
         DriftSqlType.int,
         data['${effectivePrefix}grid_columns'],
       )!,
+      keySpacing: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}key_spacing'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -719,6 +742,9 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
 
   /// Anzahl der Spalten im Tastenraster des WYSIWYG-Editors.
   final int gridColumns;
+
+  /// Abstand zwischen den Tasten (Kacheln) in dp (0–24, Standard 10).
+  final double keySpacing;
   final DateTime createdAt;
   final DateTime updatedAt;
   const RemoteRow({
@@ -731,6 +757,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     required this.iconKey,
     required this.isFavorite,
     required this.gridColumns,
+    required this.keySpacing,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -752,6 +779,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     map['icon_key'] = Variable<String>(iconKey);
     map['is_favorite'] = Variable<bool>(isFavorite);
     map['grid_columns'] = Variable<int>(gridColumns);
+    map['key_spacing'] = Variable<double>(keySpacing);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -774,6 +802,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
       iconKey: Value(iconKey),
       isFavorite: Value(isFavorite),
       gridColumns: Value(gridColumns),
+      keySpacing: Value(keySpacing),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -794,6 +823,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
       iconKey: serializer.fromJson<String>(json['iconKey']),
       isFavorite: serializer.fromJson<bool>(json['isFavorite']),
       gridColumns: serializer.fromJson<int>(json['gridColumns']),
+      keySpacing: serializer.fromJson<double>(json['keySpacing']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -811,6 +841,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
       'iconKey': serializer.toJson<String>(iconKey),
       'isFavorite': serializer.toJson<bool>(isFavorite),
       'gridColumns': serializer.toJson<int>(gridColumns),
+      'keySpacing': serializer.toJson<double>(keySpacing),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -826,6 +857,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     String? iconKey,
     bool? isFavorite,
     int? gridColumns,
+    double? keySpacing,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => RemoteRow(
@@ -838,6 +870,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     iconKey: iconKey ?? this.iconKey,
     isFavorite: isFavorite ?? this.isFavorite,
     gridColumns: gridColumns ?? this.gridColumns,
+    keySpacing: keySpacing ?? this.keySpacing,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -856,6 +889,9 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
       gridColumns: data.gridColumns.present
           ? data.gridColumns.value
           : this.gridColumns,
+      keySpacing: data.keySpacing.present
+          ? data.keySpacing.value
+          : this.keySpacing,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -873,6 +909,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
           ..write('iconKey: $iconKey, ')
           ..write('isFavorite: $isFavorite, ')
           ..write('gridColumns: $gridColumns, ')
+          ..write('keySpacing: $keySpacing, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -890,6 +927,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     iconKey,
     isFavorite,
     gridColumns,
+    keySpacing,
     createdAt,
     updatedAt,
   );
@@ -906,6 +944,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
           other.iconKey == this.iconKey &&
           other.isFavorite == this.isFavorite &&
           other.gridColumns == this.gridColumns &&
+          other.keySpacing == this.keySpacing &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -920,6 +959,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
   final Value<String> iconKey;
   final Value<bool> isFavorite;
   final Value<int> gridColumns;
+  final Value<double> keySpacing;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -933,6 +973,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     this.iconKey = const Value.absent(),
     this.isFavorite = const Value.absent(),
     this.gridColumns = const Value.absent(),
+    this.keySpacing = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -947,6 +988,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     this.iconKey = const Value.absent(),
     this.isFavorite = const Value.absent(),
     this.gridColumns = const Value.absent(),
+    this.keySpacing = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -964,6 +1006,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     Expression<String>? iconKey,
     Expression<bool>? isFavorite,
     Expression<int>? gridColumns,
+    Expression<double>? keySpacing,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -978,6 +1021,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
       if (iconKey != null) 'icon_key': iconKey,
       if (isFavorite != null) 'is_favorite': isFavorite,
       if (gridColumns != null) 'grid_columns': gridColumns,
+      if (keySpacing != null) 'key_spacing': keySpacing,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -994,6 +1038,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     Value<String>? iconKey,
     Value<bool>? isFavorite,
     Value<int>? gridColumns,
+    Value<double>? keySpacing,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -1008,6 +1053,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
       iconKey: iconKey ?? this.iconKey,
       isFavorite: isFavorite ?? this.isFavorite,
       gridColumns: gridColumns ?? this.gridColumns,
+      keySpacing: keySpacing ?? this.keySpacing,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -1044,6 +1090,9 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     if (gridColumns.present) {
       map['grid_columns'] = Variable<int>(gridColumns.value);
     }
+    if (keySpacing.present) {
+      map['key_spacing'] = Variable<double>(keySpacing.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -1068,6 +1117,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
           ..write('iconKey: $iconKey, ')
           ..write('isFavorite: $isFavorite, ')
           ..write('gridColumns: $gridColumns, ')
+          ..write('keySpacing: $keySpacing, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -3548,6 +3598,7 @@ typedef $$RemotesTableCreateCompanionBuilder = RemotesCompanion Function({
   Value<String> iconKey,
   Value<bool> isFavorite,
   Value<int> gridColumns,
+  Value<double> keySpacing,
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<int> rowid,
@@ -3562,6 +3613,7 @@ typedef $$RemotesTableUpdateCompanionBuilder = RemotesCompanion Function({
   Value<String> iconKey,
   Value<bool> isFavorite,
   Value<int> gridColumns,
+  Value<double> keySpacing,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<int> rowid,
@@ -3654,6 +3706,11 @@ class $$RemotesTableFilterComposer
 
   ColumnFilters<int> get gridColumns => $composableBuilder(
     column: $table.gridColumns,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get keySpacing => $composableBuilder(
+    column: $table.keySpacing,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3765,6 +3822,11 @@ class $$RemotesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get keySpacing => $composableBuilder(
+    column: $table.keySpacing,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -3833,6 +3895,11 @@ class $$RemotesTableAnnotationComposer
 
   GeneratedColumn<int> get gridColumns => $composableBuilder(
     column: $table.gridColumns,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get keySpacing => $composableBuilder(
+    column: $table.keySpacing,
     builder: (column) => column,
   );
 
@@ -3928,6 +3995,7 @@ class $$RemotesTableTableManager
                 Value<String> iconKey = const Value.absent(),
                 Value<bool> isFavorite = const Value.absent(),
                 Value<int> gridColumns = const Value.absent(),
+                Value<double> keySpacing = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -3941,6 +4009,7 @@ class $$RemotesTableTableManager
                 iconKey: iconKey,
                 isFavorite: isFavorite,
                 gridColumns: gridColumns,
+                keySpacing: keySpacing,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -3956,6 +4025,7 @@ class $$RemotesTableTableManager
                 Value<String> iconKey = const Value.absent(),
                 Value<bool> isFavorite = const Value.absent(),
                 Value<int> gridColumns = const Value.absent(),
+                Value<double> keySpacing = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -3969,6 +4039,7 @@ class $$RemotesTableTableManager
                 iconKey: iconKey,
                 isFavorite: isFavorite,
                 gridColumns: gridColumns,
+                keySpacing: keySpacing,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,

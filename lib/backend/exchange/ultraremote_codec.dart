@@ -31,7 +31,7 @@ class UltraRemoteFormatException implements Exception {
 ///   "exportedAt": "2026-12-19T12:00:00.000Z",
 ///   "scope": "full",
 ///   "rooms": [...],
-///   "remotes": [ { ..., "gridColumns": 4,
+///   "remotes": [ { ..., "gridColumns": 4, "keySpacing": 12,
 ///                  "keys": [ { ..., "gridRow": 0, "gridColumn": 0,
 ///                              "colSpan": 1, "rowSpan": 1,
 ///                              "colorValue": 4278190080,
@@ -45,7 +45,7 @@ class UltraRemoteFormatException implements Exception {
 /// ```
 ///
 /// Beim Schreiben mit `includeLayout: false` im Paket entfallen alle
-/// Layoutfelder (`gridColumns`, `gridRow`, `gridColumn`, `colSpan`,
+/// Layoutfelder (`gridColumns`, `keySpacing`, `gridRow`, `gridColumn`, `colSpan`,
 /// `rowSpan`, `colorValue`, `buttonShape` sowie die Freiform-Felder
 /// `freeX`/`freeY`/`freeW`/`freeH` und `showLabel`); die Tasten bleiben
 /// in Listenreihenfolge und erhalten beim Empfänger die Standardform
@@ -59,7 +59,10 @@ class UltraRemoteFormatException implements Exception {
 /// `'rounded'` zurück. Freiform-Felder werden nur geschrieben, wenn sie
 /// gesetzt sind, und `showLabel` nur, wenn es `false` ist (konsistent:
 /// Weglassen bedeutet Empfänger-Default `true` bzw. kein
-/// Freiform-Layout).
+/// Freiform-Layout). `keySpacing` wird nur mit Layout und nur bei
+/// Abweichung vom Standard (10 dp) geschrieben; Weglassen bedeutet
+/// beim Empfänger 10 dp. Beim Lesen wird ein vorhandener Wert
+/// (Zahl, endlich) auf 0–24 dp geklemmt, sonst gilt 10 dp.
 class UltraRemoteCodec {
   static const String formatId = 'ultraremote';
   static const int currentVersion = 1;
@@ -189,6 +192,9 @@ class UltraRemoteCodec {
             return a.position.compareTo(b.position);
           }))
         : remote.keys;
+    // Kachel-Abstand normalisiert (0–24, sonst Standard); geschrieben
+    // wird er nur mit Layout und nur, wenn er vom Standard abweicht.
+    final keySpacing = RemoteDevice.normalizeKeySpacing(d.keySpacing);
     return <String, dynamic>{
       'id': d.id,
       'name': d.name,
@@ -199,6 +205,8 @@ class UltraRemoteCodec {
       'iconKey': d.iconKey,
       'isFavorite': d.isFavorite,
       if (includeLayout) 'gridColumns': d.gridColumns,
+      if (includeLayout && keySpacing != RemoteDevice.defaultKeySpacing)
+        'keySpacing': keySpacing,
       'createdAt': d.createdAt.toUtc().toIso8601String(),
       'updatedAt': d.updatedAt.toUtc().toIso8601String(),
       'keys': <Map<String, dynamic>>[
@@ -302,6 +310,14 @@ class UltraRemoteCodec {
     return value.isFinite && value >= 0 ? value : null;
   }
 
+  /// Kachel-Abstand lesen: fehlend/keine Zahl/nicht endlich → Standard
+  /// (10 dp), sonst auf 0–24 dp geklemmt (zentrale Klemmung in
+  /// [RemoteDevice.normalizeKeySpacing]).
+  double _readKeySpacing(Object? raw) {
+    if (raw is! num) return RemoteDevice.defaultKeySpacing;
+    return RemoteDevice.normalizeKeySpacing(raw.toDouble());
+  }
+
   /// Freiform-Größe: ungültig/fehlend/≤ 0 → `null`
   /// (aus `colSpan`/`rowSpan` ableiten).
   double? _readFreeSize(Object? raw) {
@@ -345,6 +361,8 @@ class UltraRemoteCodec {
     final gridColumns = rawGridColumns is int
         ? rawGridColumns.clamp(2, 12)
         : 4;
+    // Kachel-Abstand: fehlend/ungültig → Standard 10 dp, sonst 0–24 dp.
+    final keySpacing = _readKeySpacing(json['keySpacing']);
     final keys = <IrKey>[];
     final rawKeys = _readList(json['keys'], 'keys');
     for (var i = 0; i < rawKeys.length; i++) {
@@ -418,6 +436,7 @@ class UltraRemoteCodec {
       iconKey: json['iconKey'] is String ? json['iconKey'] as String : 'remote',
       isFavorite: json['isFavorite'] == true,
       gridColumns: gridColumns,
+      keySpacing: keySpacing,
       createdAt: _readDate(json, 'createdAt', now),
       updatedAt: _readDate(json, 'updatedAt', now),
     );

@@ -255,6 +255,7 @@ class UltraRemoteService {
         iconKey: device.iconKey,
         isFavorite: false,
         gridColumns: device.gridColumns,
+        keySpacing: device.keySpacing,
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),
       ),

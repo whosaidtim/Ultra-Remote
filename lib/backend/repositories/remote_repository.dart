@@ -30,6 +30,18 @@ class RemoteRepository {
   static int clampGridColumns(int value) =>
       value.clamp(minGridColumns, maxGridColumns);
 
+  /// Kachel-Abstand (in dp) einer Fernbedienung: Standard 10, gültig 0–24.
+  /// Die Klemmung ist zentral in [RemoteDevice.normalizeKeySpacing]
+  /// definiert; Codec und Repository verwenden dieselbe Funktion.
+  static const double defaultKeySpacing = RemoteDevice.defaultKeySpacing;
+  static const double minKeySpacing = RemoteDevice.minKeySpacing;
+  static const double maxKeySpacing = RemoteDevice.maxKeySpacing;
+
+  /// Begrenzt einen Kachel-Abstand auf 0–24 dp; nicht endliche Werte
+  /// fallen auf den Standard (10 dp) zurück.
+  static double clampKeySpacing(double value) =>
+      RemoteDevice.normalizeKeySpacing(value);
+
   static RemoteDevice mapRemoteRow(RemoteRow row) => RemoteDevice(
         id: row.id,
         name: row.name,
@@ -40,6 +52,7 @@ class RemoteRepository {
         iconKey: row.iconKey,
         isFavorite: row.isFavorite,
         gridColumns: clampGridColumns(row.gridColumns),
+        keySpacing: clampKeySpacing(row.keySpacing),
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       );
@@ -216,6 +229,7 @@ class RemoteRepository {
     String? roomId,
     bool isFavorite = false,
     int gridColumns = 4,
+    double keySpacing = RemoteDevice.defaultKeySpacing,
     String? id,
   }) async {
     final now = DateTime.now();
@@ -229,6 +243,7 @@ class RemoteRepository {
       iconKey: iconKey ?? category.iconKey,
       isFavorite: isFavorite,
       gridColumns: clampGridColumns(gridColumns),
+      keySpacing: clampKeySpacing(keySpacing),
       createdAt: now,
       updatedAt: now,
     );
@@ -243,6 +258,7 @@ class RemoteRepository {
             iconKey: Value(device.iconKey),
             isFavorite: Value(device.isFavorite),
             gridColumns: Value(device.gridColumns),
+            keySpacing: Value(device.keySpacing),
             createdAt: now,
             updatedAt: now,
           ),
@@ -263,6 +279,7 @@ class RemoteRepository {
         iconKey: Value(device.iconKey),
         isFavorite: Value(device.isFavorite),
         gridColumns: Value(clampGridColumns(device.gridColumns)),
+        keySpacing: Value(clampKeySpacing(device.keySpacing)),
         updatedAt: Value(DateTime.now()),
       ),
     );
@@ -276,6 +293,21 @@ class RemoteRepository {
     await (_db.update(_db.remotes)..where((t) => t.id.equals(remoteId))).write(
       RemotesCompanion(
         gridColumns: Value(clamped),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// Stellt den Kachel-Abstand (zwischen den Tasten und als Außenrand)
+  /// einer Fernbedienung ein. Der Wert wird auf 0–24 dp begrenzt
+  /// (siehe [maxKeySpacing]); nicht endliche Werte fallen auf den
+  /// Standard (10 dp) zurück. Die Fernbedienung wird dabei berührt
+  /// (`updatedAt` wie in [setRemoteGridColumns]).
+  Future<void> setRemoteKeySpacing(String remoteId, double spacing) async {
+    final clamped = clampKeySpacing(spacing);
+    await (_db.update(_db.remotes)..where((t) => t.id.equals(remoteId))).write(
+      RemotesCompanion(
+        keySpacing: Value(clamped),
         updatedAt: Value(DateTime.now()),
       ),
     );
@@ -674,6 +706,7 @@ class RemoteRepository {
               iconKey: Value(device.iconKey),
               isFavorite: Value(device.isFavorite),
               gridColumns: Value(clampGridColumns(device.gridColumns)),
+              keySpacing: Value(clampKeySpacing(device.keySpacing)),
               createdAt: device.createdAt,
               updatedAt: device.updatedAt,
             ),

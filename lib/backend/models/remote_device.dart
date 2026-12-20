@@ -46,6 +46,29 @@ class RemoteDevice {
   /// Anzahl der Spalten im Tastenraster des WYSIWYG-Editors (2–6).
   final int gridColumns;
 
+  /// Abstand zwischen den Tasten (Kacheln) in dp (0–24, Standard 10).
+  /// Gilt im Editor und in der Remote-Ansicht gleichmäßig zwischen den
+  /// Kacheln und als Außenrand.
+  final double keySpacing;
+
+  /// Standard-Kachel-Abstand in dp, wenn keiner gesetzt ist.
+  static const double defaultKeySpacing = 10;
+
+  /// Kleinster zulässiger Kachel-Abstand in dp.
+  static const double minKeySpacing = 0;
+
+  /// Größter zulässiger Kachel-Abstand in dp.
+  static const double maxKeySpacing = 24;
+
+  /// Klemmt einen Kachel-Abstand auf 0–24 dp; nicht endliche Werte
+  /// (NaN/Unendlich) fallen auf den Standard (10 dp) zurück. Die
+  /// Normalisierung erfolgt an den Lese-/Schreibgrenzen (Repository,
+  /// Codec), da der Konstruktor `const` bleibt.
+  static double normalizeKeySpacing(double value) {
+    if (!value.isFinite) return defaultKeySpacing;
+    return value.clamp(minKeySpacing, maxKeySpacing);
+  }
+
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -61,6 +84,7 @@ class RemoteDevice {
     this.brand,
     this.model,
     this.gridColumns = 4,
+    this.keySpacing = defaultKeySpacing,
   });
 
   RemoteDevice copyWith({
@@ -75,6 +99,7 @@ class RemoteDevice {
     String? iconKey,
     bool? isFavorite,
     int? gridColumns,
+    double? keySpacing,
     DateTime? updatedAt,
   }) {
     return RemoteDevice(
@@ -87,6 +112,7 @@ class RemoteDevice {
       iconKey: iconKey ?? this.iconKey,
       isFavorite: isFavorite ?? this.isFavorite,
       gridColumns: gridColumns ?? this.gridColumns,
+      keySpacing: keySpacing ?? this.keySpacing,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

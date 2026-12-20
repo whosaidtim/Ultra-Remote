@@ -536,10 +536,17 @@ class RemoteLayoutEditor extends StatefulWidget {
   final void Function(Map<String, KeyFreeformRect> changedRects)?
   onFreeformLayoutChanged;
 
+  /// Abstand zwischen den Kacheln in dp (0–24, Standard 10). Derselbe
+  /// Wert gilt als Außenrand des Canvas an allen vier Seiten, damit
+  /// die Tasten gleichmäßig mit Rand zum Canvas-Rand stehen und sich
+  /// bei Werten über 0 nicht direkt berühren.
+  final double keySpacing;
+
   const RemoteLayoutEditor({
     super.key,
     required this.keys,
     required this.gridColumns,
+    this.keySpacing = 10,
     required this.selectedKeyId,
     required this.onSelected,
     required this.onLayoutChanged,
@@ -553,7 +560,9 @@ class RemoteLayoutEditor extends StatefulWidget {
 }
 
 class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
-  static const double _spacing = 10;
+  /// Aktueller Kachel-Abstand (in dp, auf 0–24 geklemmt) – zugleich der
+  /// Außenrand des Canvas an allen vier Seiten.
+  double get _spacing => widget.keySpacing.clamp(0.0, 24.0).toDouble();
 
   /// Schlüssel des Canvas (`SizedBox` um den Stack), um die globale
   /// Pointer-Position beim Ziehen in Canvas-Koordinaten umzurechnen
@@ -756,16 +765,18 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
     final pitchY = _cellHeight + _spacing;
     // Erster Aufruf nach Drag-Start: Griffposition relativ zur
     // linken oberen Ecke der Taste festhalten (die Taste selbst
-    // steht am Drag noch auf ihrer Ausgangslage).
+    // steht am Drag noch auf ihrer Ausgangslage). Die Pixel-Lage der
+    // Taste beginnt erst nach dem Außenrand (`_spacing`), daher wird
+    // der Rand hier vor der Pitch-Umrechnung abgezogen.
     final grabOffset = _dragGrabOffset ??= Offset(
-      local.dx - base.freeX * pitchX,
-      local.dy - base.freeY * pitchY,
+      local.dx - (_spacing + base.freeX * pitchX),
+      local.dy - (_spacing + base.freeY * pitchY),
     );
     final anchor = local - grabOffset;
     return _clampLiveRect(
       KeyFreeformRect(
-        freeX: anchor.dx / pitchX,
-        freeY: anchor.dy / pitchY,
+        freeX: (anchor.dx - _spacing) / pitchX,
+        freeY: (anchor.dy - _spacing) / pitchY,
         freeW: base.freeW,
         freeH: base.freeH,
       ),
@@ -1020,8 +1031,12 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
         builder: (context, constraints) {
           final width = constraints.maxWidth;
           final columns = _columns;
+          // Zellmaß: Rand links+rechts (2 × Abstand) plus die
+          // Zwischenräume (columns − 1) × Abstand abziehen, Rest durch
+          // die Spaltenzahl teilen. Der Außenrand (`_spacing`) gilt
+          // damit auf allen vier Seiten gleichmäßig.
           final cellWidth = width > 0
-              ? (width - _spacing * (columns - 1)) / columns
+              ? (width - _spacing * (columns + 1)) / columns
               : 64.0;
           final cellHeight = cellWidth;
           _cellWidth = cellWidth;
@@ -1040,14 +1055,22 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
           }
           // Eine zusätzliche leere Zeile als Drop-Ziel am Ende anbieten.
           final displayRows = widget.keys.isEmpty ? 1 : usedRows + 1;
+          // Gesamthöhe: Außenrand oben+unten (2 × Abstand) plus Zeilen
+          // und ihre Zwischenräume.
           final height =
-              displayRows * cellHeight + (displayRows - 1) * _spacing;
+              _spacing * 2 +
+              displayRows * cellHeight +
+              (displayRows - 1) * _spacing;
 
-          // Freiform-Geometrie: Einheiten × Zellschritt (Zelle + Abstand);
-          // die eigene Breite/Höhe zieht einen Abstand ab, damit
-          // ganzzahlige Rechtecke exakt auf den Rasterzellen liegen.
-          double leftFor(double units) => units * (cellWidth + _spacing);
-          double topFor(double units) => units * (cellHeight + _spacing);
+          // Freiform-Geometrie: Außenrand + Einheiten × Zellschritt
+          // (Zelle + Abstand); die eigene Breite/Höhe zieht einen
+          // Abstand ab, damit ganzzahlige Rechtecke exakt auf den
+          // Rasterzellen liegen (das ist die Kachelgröße selbst,
+          // kein Rand – unverändert).
+          double leftFor(double units) =>
+              _spacing + units * (cellWidth + _spacing);
+          double topFor(double units) =>
+              _spacing + units * (cellHeight + _spacing);
           double widthFor(double units) =>
               math.max(8.0, units * (cellWidth + _spacing) - _spacing);
           double heightFor(double units) =>
@@ -1095,6 +1118,7 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                           cellWidth: cellWidth,
                           cellHeight: cellHeight,
                           spacing: _spacing,
+                          margin: _spacing,
                           minorColor: scheme.onSurfaceVariant.withValues(
                             alpha: 0.14,
                           ),
@@ -1408,9 +1432,10 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
 /// Major-Linien: je ganze Zelle (an den Zellrändern) etwas stärker
 /// in der Primary-Farbe des ColorSchemes – modernes Material You
 /// statt hartcodiertem «Blueprint»-Blau. Die Linien folgen den
-/// tatsächlichen Zellpositionen inklusive Abstand (`spacing`), daher
-/// skaliert das Raster bei jedem Spaltenwechsel exakt mit Zellgröße
-/// und -lage mit. Gezeichnet wird hinter den (semi-transparenten)
+/// tatsächlichen Zellpositionen inklusive Abstand (`spacing`) und
+/// Außenrand (`margin` = derselbe Abstand an allen vier Seiten),
+/// daher skaliert das Raster bei jedem Spaltenwechsel exakt mit
+/// Zellgröße und -lage mit. Gezeichnet wird hinter den (semi-transparenten)
 /// Zellen, sodass die feine Unterteilung auch durch die Tastenfelder
 /// dezent hindurchscheint und beim Ziehen die Orientierung stützt.
 /// Die Hit-Tests bleiben unberührt (das Widget sitzt unter einem
@@ -1421,6 +1446,10 @@ class _EditorGridPainter extends CustomPainter {
   final double cellWidth;
   final double cellHeight;
   final double spacing;
+
+  /// Außenrand des Canvas auf allen Seiten (gleicher Wert wie
+  /// [spacing]); die erste Major-Linie liegt um diesen Rand versetzt.
+  final double margin;
   final Color minorColor;
   final Color majorColor;
 
@@ -1430,6 +1459,7 @@ class _EditorGridPainter extends CustomPainter {
     required this.cellWidth,
     required this.cellHeight,
     required this.spacing,
+    required this.margin,
     required this.minorColor,
     required this.majorColor,
   });
@@ -1453,7 +1483,7 @@ class _EditorGridPainter extends CustomPainter {
     // Zelle, die Zellkante als Major-Linie. Dazu die rechte Kante
     // der letzten Spalte, damit das Raster geschlossen wirkt.
     for (var column = 0; column < columns; column++) {
-      final left = column * (cellWidth + spacing);
+      final left = margin + column * (cellWidth + spacing);
       for (var step = 0; step < _subdivisions; step++) {
         final x = left + step * cellWidth / _subdivisions;
         canvas.drawLine(
@@ -1463,7 +1493,8 @@ class _EditorGridPainter extends CustomPainter {
         );
       }
     }
-    final rightEdge = columns * cellWidth + (columns - 1) * spacing;
+    final rightEdge =
+        margin + columns * cellWidth + (columns - 1) * spacing;
     canvas.drawLine(
       Offset(rightEdge, 0),
       Offset(rightEdge, size.height),
@@ -1472,7 +1503,7 @@ class _EditorGridPainter extends CustomPainter {
 
     // Horizontale Linien analog (Zeilen × Viertel-Schritte).
     for (var row = 0; row < rows; row++) {
-      final top = row * (cellHeight + spacing);
+      final top = margin + row * (cellHeight + spacing);
       for (var step = 0; step < _subdivisions; step++) {
         final y = top + step * cellHeight / _subdivisions;
         canvas.drawLine(
@@ -1482,7 +1513,7 @@ class _EditorGridPainter extends CustomPainter {
         );
       }
     }
-    final bottomEdge = rows * cellHeight + (rows - 1) * spacing;
+    final bottomEdge = margin + rows * cellHeight + (rows - 1) * spacing;
     canvas.drawLine(
       Offset(0, bottomEdge),
       Offset(size.width, bottomEdge),
@@ -1497,6 +1528,7 @@ class _EditorGridPainter extends CustomPainter {
       oldDelegate.cellWidth != cellWidth ||
       oldDelegate.cellHeight != cellHeight ||
       oldDelegate.spacing != spacing ||
+      oldDelegate.margin != margin ||
       oldDelegate.minorColor != minorColor ||
       oldDelegate.majorColor != majorColor;
 }
