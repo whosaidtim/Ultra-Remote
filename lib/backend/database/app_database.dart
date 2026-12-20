@@ -21,38 +21,101 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.defaults() : super(driftDatabase(name: 'ultra_remote'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 4;
 
-  // Die App ist noch nicht veröffentlicht; es gibt keine Nutzerdatenbanken
-  // und keine alten `.ultraremote`-Dateien, die gelesen werden müssten.
-  // Daher wird bewusst kein Migrationspfad gepflegt: Eine Datenbank mit
-  // anderem Schema-Stand (z. B. aus der Entwicklung) wird beim Öffnen
-  // zurückgesetzt und mit dem aktuellen Schema neu angelegt.
+  // WICHTIG: Eine Migration darf NIEMALS Tabellen löschen oder Daten
+  // zurücksetzen. Das Upgrade ergänzt ausschließlich fehlende Spalten
+  // (idempotent, unabhängig vom bisherigen Schema-Stand) – vorhandene
+  // Räume, Fernbedienungen, Tasten und Makros bleiben immer erhalten.
+  // (Ein früherer Entwicklungsstand hat beim Schemawechsel Tabellen
+  // geleert; so etwas darf es nie wieder geben.)
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (migrator) => migrator.createAll(),
-        // Drift ruft onUpgrade sowohl bei Up- als auch Downgrades auf.
-        onUpgrade: _resetSchema,
+        onUpgrade: _addMissingColumns,
         beforeOpen: (details) async {
           // Fremdschlüssel (Kaskadieren, NULL setzen) aktivieren.
           await customStatement('PRAGMA foreign_keys = ON');
         },
       );
 
-  /// Setzt die Datenbank auf ein leeres Schema zurück (siehe [migration]).
-  /// Die Tabellen werden kind-zuerst gelöscht, damit die aktivierten
-  /// Fremdschlüssel beim Löschen nicht stören.
-  Future<void> _resetSchema(Migrator migrator, int from, int to) async {
-    for (final table in const <String>[
-      'macro_steps',
-      'ir_keys',
-      'sort_settings',
-      'macros',
-      'remotes',
-      'rooms',
-    ]) {
-      await migrator.deleteTable(table);
+  /// Ergänzt alle fehlenden Spalten, ohne eine Tabelle oder Zeile zu
+  /// verändern. Neue Spalten werden hier einfach zur Liste hinzugefügt.
+  Future<void> _addMissingColumns(Migrator migrator, int from, int to) async {
+    Future<Set<String>> columnsOf(String table) async {
+      final rows = await customSelect('PRAGMA table_info($table)').get();
+      return rows.map((row) => row.read<String>('name')).toSet();
     }
-    await migrator.createAll();
+
+    Future<void> addIfMissing(
+      String table,
+      String column,
+      Future<void> Function() add,
+    ) async {
+      if (!(await columnsOf(table)).contains(column)) {
+        await add();
+      }
+    }
+
+    await addIfMissing(
+      'remotes',
+      'grid_columns',
+      () => migrator.addColumn(remotes, remotes.gridColumns),
+    );
+    await addIfMissing(
+      'ir_keys',
+      'grid_row',
+      () => migrator.addColumn(irKeys, irKeys.gridRow),
+    );
+    await addIfMissing(
+      'ir_keys',
+      'grid_column',
+      () => migrator.addColumn(irKeys, irKeys.gridColumn),
+    );
+    await addIfMissing(
+      'ir_keys',
+      'col_span',
+      () => migrator.addColumn(irKeys, irKeys.colSpan),
+    );
+    await addIfMissing(
+      'ir_keys',
+      'row_span',
+      () => migrator.addColumn(irKeys, irKeys.rowSpan),
+    );
+    await addIfMissing(
+      'ir_keys',
+      'color_value',
+      () => migrator.addColumn(irKeys, irKeys.colorValue),
+    );
+    await addIfMissing(
+      'ir_keys',
+      'button_shape',
+      () => migrator.addColumn(irKeys, irKeys.buttonShape),
+    );
+    await addIfMissing(
+      'ir_keys',
+      'free_x',
+      () => migrator.addColumn(irKeys, irKeys.freeX),
+    );
+    await addIfMissing(
+      'ir_keys',
+      'free_y',
+      () => migrator.addColumn(irKeys, irKeys.freeY),
+    );
+    await addIfMissing(
+      'ir_keys',
+      'free_w',
+      () => migrator.addColumn(irKeys, irKeys.freeW),
+    );
+    await addIfMissing(
+      'ir_keys',
+      'free_h',
+      () => migrator.addColumn(irKeys, irKeys.freeH),
+    );
+    await addIfMissing(
+      'ir_keys',
+      'show_label',
+      () => migrator.addColumn(irKeys, irKeys.showLabel),
+    );
   }
 }
