@@ -1,8 +1,10 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../backend/models/room.dart';
+import '../providers/app_providers.dart';
+import '../theme/themed_device_icons.dart';
 import '../utils/haptics.dart';
-import '../utils/icon_catalog.dart';
 
 String _remoteCountLabel(int count) {
   if (count == 0) return 'Leer';
@@ -10,7 +12,7 @@ String _remoteCountLabel(int count) {
 }
 
 /// Raumkarte für das Raster auf dem Startbildschirm.
-class RoomCard extends StatelessWidget {
+class RoomCard extends ConsumerWidget {
   final Room room;
   final int remoteCount;
   final VoidCallback onTap;
@@ -27,12 +29,12 @@ class RoomCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final accent = room.colorValue != null ? Color(room.colorValue!) : scheme.tertiary;
-    final containerColor = room.colorValue != null
-        ? Color(room.colorValue!).withValues(alpha: 0.18)
-        : scheme.tertiaryContainer;
+    // Dynamic Colors folgen der Einstellung; solange die Einstellungen noch
+    // laden, liefert der Provider die Standardwerte (aktiviert).
+    final useDynamicColor =
+        ref.watch(effectiveSettingsProvider).dynamicColorEnabled;
 
     return RepaintBoundary(
       child: Card(
@@ -49,14 +51,15 @@ class RoomCard extends StatelessWidget {
             children: <Widget>[
               Row(
                 children: <Widget>[
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: containerColor,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(IconCatalog.roomIcon(room.iconKey), size: 22, color: accent),
+                  // Führendes Raum-Symbol als ThemeIcon in der bisherigen
+                  // Box-Größe; die eigene Raumfarbe bleibt erhalten (ohne
+                  // eigene Farbe null).
+                  ThemeIcon(
+                    iconKey: room.iconKey,
+                    deviceColor:
+                        room.colorValue == null ? null : Color(room.colorValue!),
+                    size: 42,
+                    useDynamicColor: useDynamicColor,
                   ),
                   const Spacer(),
                   MenuAnchor(
@@ -124,7 +127,7 @@ class RoomCard extends StatelessWidget {
 }
 
 /// Zeilenansicht eines Raums (für die benutzerdefinierte Reihenfolge).
-class RoomTile extends StatelessWidget {
+class RoomTile extends ConsumerWidget {
   final Room room;
   final int remoteCount;
   final VoidCallback onTap;
@@ -143,12 +146,12 @@ class RoomTile extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final accent = room.colorValue != null ? Color(room.colorValue!) : scheme.tertiary;
-    final containerColor = room.colorValue != null
-        ? Color(room.colorValue!).withValues(alpha: 0.18)
-        : scheme.tertiaryContainer;
+    // Dynamic Colors folgen der Einstellung; solange die Einstellungen noch
+    // laden, liefert der Provider die Standardwerte (aktiviert).
+    final useDynamicColor =
+        ref.watch(effectiveSettingsProvider).dynamicColorEnabled;
     return RepaintBoundary(
       child: Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
@@ -162,14 +165,15 @@ class RoomTile extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
           child: Row(
             children: <Widget>[
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: containerColor,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(IconCatalog.roomIcon(room.iconKey), size: 22, color: accent),
+              // Führendes Raum-Symbol als ThemeIcon in der bisherigen
+              // Box-Größe; die eigene Raumfarbe bleibt erhalten (ohne
+              // eigene Farbe null).
+              ThemeIcon(
+                iconKey: room.iconKey,
+                deviceColor:
+                    room.colorValue == null ? null : Color(room.colorValue!),
+                size: 42,
+                useDynamicColor: useDynamicColor,
               ),
               const SizedBox(width: 12),
               Expanded(

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Runde Variante des Adaptive Icons ab Android 8 (API 26) mit
+     Themed-Icon-Support: Hintergrund-Fallback Blau, Vordergrund in Vollfarbe
+     und monochrome Variante für systemweites Theming. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+</adaptive-icon>

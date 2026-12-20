@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vordergrund des Adaptive Icons (108 x 108, Safe-Zone des Systems beachten):
+     Fernbedienung mit IR-Wellen, roter IR-Dom, Power-Knopf, LED, Steuerkreuz
+     und Farbknöpfen in Vollfarbe. Der Hintergrund (Blau #1F88E6) kommt aus
+     ic_launcher_background.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- IR-Wellen über der Fernbedienung: drei Bogen-Striche, Mittelpunkt (54, 24) -->
+    <path
+        android:pathData="M47,24 A7,7 0 0 1 61,24"
+        android:fillColor="#00000000"
+        android:strokeColor="#111418"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M42,24 A12,12 0 0 1 66,24"
+        android:fillColor="#00000000"
+        android:strokeColor="#111418"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M37,24 A17,17 0 0 1 71,24"
+        android:fillColor="#00000000"
+        android:strokeColor="#111418"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+
+    <!-- Körper der Fernbedienung: x 32–76, y 30–94, Eckenradius 10 -->
+    <path
+        android:pathData="M42,30 H66 A10,10 0 0 1 76,40 V84 A10,10 0 0 1 66,94 H42 A10,10 0 0 1 32,84 V40 A10,10 0 0 1 42,30 Z"
+        android:fillColor="#263238"
+        android:strokeColor="#10151A"
+        android:strokeWidth="2.5" />
+
+    <!-- IR-Dom oben mittig: Halbkreis (Radius 7) bei (54, 30) -->
+    <path
+        android:pathData="M47,30 A7,7 0 0 1 61,30 Z"
+        android:fillColor="#E53935" />
+
+    <!-- Power-Knopf: Kreis (42, 40) r5,5 mit weißer Glyphe -->
+    <path
+        android:pathData="M36.5,40 A5.5,5.5 0 1,1 47.5,40 A5.5,5.5 0 1,1 36.5,40 Z"
+        android:fillColor="#E53935" />
+    <path
+        android:pathData="M41.3,36.5 H42.7 V40.5 H41.3 Z"
+        android:fillColor="#FFFFFF" />
+
+    <!-- LED-Punkt cyan bei (54, 40) -->
+    <path
+        android:pathData="M52.2,40 A1.8,1.8 0 1,1 55.8,40 A1.8,1.8 0 1,1 52.2,40 Z"
+        android:fillColor="#29B6F6" />
+
+    <!-- Leerer Knopf rechts daneben: 58–68 x 36–44, Radius 3 -->
+    <path
+        android:pathData="M61,36 H65 A3,3 0 0 1 68,39 V41 A3,3 0 0 1 65,44 H61 A3,3 0 0 1 58,41 V39 A3,3 0 0 1 61,36 Z"
+        android:fillColor="#37474F"
+        android:strokeColor="#10151A"
+        android:strokeWidth="1.5" />
+
+    <!-- Steuerkreuz: Außenkreis (54, 58) r11, vier Dreieck-Pfeile, Innenkreis r4,5 -->
+    <path
+        android:pathData="M43,58 A11,11 0 1,1 65,58 A11,11 0 1,1 43,58 Z"
+        android:fillColor="#37474F"
+        android:strokeColor="#10151A"
+        android:strokeWidth="1.5" />
+    <path
+        android:pathData="M54,50.5 L51.5,55.5 L56.5,55.5 Z"
+        android:fillColor="#10151A" />
+    <path
+        android:pathData="M54,65.5 L51.5,60.5 L56.5,60.5 Z"
+        android:fillColor="#10151A" />
+    <path
+        android:pathData="M46.5,58 L51.5,55.5 L51.5,60.5 Z"
+        android:fillColor="#10151A" />
+    <path
+        android:pathData="M61.5,58 L56.5,55.5 L56.5,60.5 Z"
+        android:fillColor="#10151A" />
+    <path
+        android:pathData="M49.5,58 A4.5,4.5 0 1,1 58.5,58 A4.5,4.5 0 1,1 49.5,58 Z"
+        android:fillColor="#455A64" />
+
+    <!-- Farbknöpfe Reihe 1 (y 76): cyan, orange, grün -->
+    <path
+        android:pathData="M42,76 H46 A2,2 0 0 1 48,78 V79 A2,2 0 0 1 46,81 H42 A2,2 0 0 1 40,79 V78 A2,2 0 0 1 42,76 Z"
+        android:fillColor="#26C6DA"
+        android:strokeColor="#10151A"
+        android:strokeWidth="1" />
+    <path
+        android:pathData="M52,76 H56 A2,2 0 0 1 58,78 V79 A2,2 0 0 1 56,81 H52 A2,2 0 0 1 50,79 V78 A2,2 0 0 1 52,76 Z"
+        android:fillColor="#FFA726"
+        android:strokeColor="#10151A"
+        android:strokeWidth="1" />
+    <path
+        android:pathData="M62,76 H66 A2,2 0 0 1 68,78 V79 A2,2 0 0 1 66,81 H62 A2,2 0 0 1 60,79 V78 A2,2 0 0 1 62,76 Z"
+        android:fillColor="#66BB6A"
+        android:strokeColor="#10151A"
+        android:strokeWidth="1" />
+
+    <!-- Farbknöpfe Reihe 2 (y 84): orange, cyan, grün -->
+    <path
+        android:pathData="M42,84 H46 A2,2 0 0 1 48,86 V87 A2,2 0 0 1 46,89 H42 A2,2 0 0 1 40,87 V86 A2,2 0 0 1 42,84 Z"
+        android:fillColor="#FFA726"
+        android:strokeColor="#10151A"
+        android:strokeWidth="1" />
+    <path
+        android:pathData="M52,84 H56 A2,2 0 0 1 58,86 V87 A2,2 0 0 1 56,89 H52 A2,2 0 0 1 50,87 V86 A2,2 0 0 1 52,84 Z"
+        android:fillColor="#26C6DA"
+        android:strokeColor="#10151A"
+        android:strokeWidth="1" />
+    <path
+        android:pathData="M62,84 H66 A2,2 0 0 1 68,86 V87 A2,2 0 0 1 66,89 H62 A2,2 0 0 1 60,87 V86 A2,2 0 0 1 62,84 Z"
+        android:fillColor="#66BB6A"
+        android:strokeColor="#10151A"
+        android:strokeWidth="1" />
+</vector>

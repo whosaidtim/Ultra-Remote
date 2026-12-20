@@ -1,11 +1,13 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../backend/models/remote_device.dart';
+import '../providers/app_providers.dart';
+import '../theme/themed_device_icons.dart';
 import '../utils/haptics.dart';
-import '../utils/icon_catalog.dart';
 
 /// Listeneintrag für eine Fernbedienung (Startbildschirm, Raum, Auswahl).
-class RemoteTile extends StatelessWidget {
+class RemoteTile extends ConsumerWidget {
   final RemoteDevice remote;
   final VoidCallback onTap;
 
@@ -44,9 +46,12 @@ class RemoteTile extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final icon = IconCatalog.deviceIcon(remote.iconKey);
+    // Dynamic Colors folgen der Einstellung; solange die Einstellungen noch
+    // laden, liefert der Provider die Standardwerte (aktiviert).
+    final useDynamicColor =
+        ref.watch(effectiveSettingsProvider).dynamicColorEnabled;
     final hasActions = onMenu != null || onToggleFavorite != null || trailing != null;
 
     // RepaintBoundary isoliert das Neuzeichnen einzelner Zeilen beim Scrollen.
@@ -69,18 +74,14 @@ class RemoteTile extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(14, 10, hasActions ? 6 : 14, 10),
           child: Row(
             children: <Widget>[
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: selected ? scheme.onSecondaryContainer.withValues(alpha: 0.12) : scheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
-                  icon,
-                  size: 24,
-                  color: selected ? scheme.onSecondaryContainer : scheme.onSecondaryContainer,
-                ),
+              // Führendes Geräte-Symbol als ThemeIcon in der bisherigen
+              // Box-Größe. Die Fernbedienung hat keine eigene Farbe, daher
+              // bleibt die Gerätefarbe null und nur die Kategorie zählt.
+              ThemeIcon(
+                iconKey: remote.iconKey,
+                category: remote.category,
+                size: 44,
+                useDynamicColor: useDynamicColor,
               ),
               const SizedBox(width: 12),
               Expanded(
