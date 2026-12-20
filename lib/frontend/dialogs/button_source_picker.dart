@@ -542,9 +542,9 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
                         ListTile(
                           contentPadding:
                               const EdgeInsets.only(left: 40, right: 16),
-                          leading: _buildIconPreview(
+                          leading: _buildKeyIconPreview(
                             scheme,
-                            IconCatalog.keyIcon(key.iconKey),
+                            key.iconKey,
                           ),
                           title: Text(
                             key.label,
@@ -844,10 +844,7 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
         final signal = signals[index];
         final naming = ButtonNaming.describe(signal.name);
         return ListTile(
-          leading: _buildIconPreview(
-            scheme,
-            IconCatalog.keyIcon(naming.iconKey),
-          ),
+          leading: _buildKeyIconPreview(scheme, naming.iconKey),
           title: Text(
             naming.label,
             maxLines: 1,
@@ -909,6 +906,30 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
           ),
         ),
       ],
+    );
+  }
+
+  /// Vorschau für Tasten-Symbole per Schlüssel: eigene Glyphen
+  /// (Sonne +/−, K+/K−) über den Widget-Helfer zeichnen.
+  Widget _buildKeyIconPreview(ColorScheme scheme, String? iconKey) {
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: scheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: iconKey == null
+          ? Icon(
+              Icons.touch_app,
+              size: 18,
+              color: scheme.onSecondaryContainer,
+            )
+          : IconCatalog.iconWidget(
+              iconKey,
+              size: 18,
+              color: scheme.onSecondaryContainer,
+            ),
     );
   }
 

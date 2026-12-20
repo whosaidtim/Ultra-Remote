@@ -130,11 +130,19 @@ class _KeySelectionDialogState extends ConsumerState<_KeySelectionDialog> {
         color: scheme.secondaryContainer,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Icon(
-        IconCatalog.keyIcon(iconKey) ?? Icons.touch_app,
-        size: 18,
-        color: scheme.onSecondaryContainer,
-      ),
+      // Über den Widget-Helfer zeichnen, damit eigene Glyphen
+      // (Sonne +/−, K+/K−) statt ihrer Platzhalter erscheinen.
+      child: iconKey == null
+          ? Icon(
+              Icons.touch_app,
+              size: 18,
+              color: scheme.onSecondaryContainer,
+            )
+          : IconCatalog.iconWidget(
+              iconKey,
+              size: 18,
+              color: scheme.onSecondaryContainer,
+            ),
     );
   }
 

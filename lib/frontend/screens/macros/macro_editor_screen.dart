@@ -535,7 +535,13 @@ class _RemoteKeyPickerSheetState extends State<_RemoteKeyPickerSheet> {
                       for (final key in remote.keys)
                         ListTile(
                           key: ValueKey<String>('picker-key-${key.id}'),
-                          leading: Icon(IconCatalog.keyIcon(key.iconKey) ?? Icons.touch_app),
+                          leading: key.iconKey == null
+                              ? const Icon(Icons.touch_app)
+                              : IconCatalog.iconWidget(
+                                  key.iconKey!,
+                                  size: 24,
+                                  color: scheme.onSurfaceVariant,
+                                ),
                           title: Text(key.label),
                           subtitle: Text(
                             IrCodeDescriber.describe(key.code),
