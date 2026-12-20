@@ -81,14 +81,22 @@ class HomeScreen extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: <Widget>[
-          FloatingActionButton.small(
+          FloatingActionButton.extended(
             heroTag: 'fab_new_room',
             tooltip: 'Neuer Raum',
             onPressed: () {
               Haptics.press();
               createOrEditRoomFlow(context, ref);
             },
-            child: const Icon(Icons.create_new_folder_outlined),
+            icon: const Icon(Icons.create_new_folder_outlined),
+            label: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text('+'),
+                SizedBox(width: 4),
+                Text('Ordner'),
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           FloatingActionButton.extended(
@@ -97,8 +105,16 @@ class HomeScreen extends ConsumerWidget {
               Haptics.press();
               createRemoteFlow(context, ref);
             },
-            icon: const Icon(Icons.add),
-            label: const Text('Fernbedienung'),
+            // Fernbedienungs-Gerät mit Signalbögen oben.
+            icon: const Icon(Icons.settings_remote),
+            label: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text('+'),
+                SizedBox(width: 4),
+                Text('Fernbedienung'),
+              ],
+            ),
           ),
         ],
       ),
