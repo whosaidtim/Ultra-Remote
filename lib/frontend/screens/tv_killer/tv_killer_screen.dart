@@ -24,9 +24,9 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
   final TextEditingController _brandSearch = TextEditingController();
   String _search = '';
   double? _intervalDraft;
-  // Intervall-Slider: standardmäßig aufgeklappt (damit er gefunden wird),
-  // klappt nach dem Auswählen (`onChangeEnd`) automatisch ein und lässt
-  // sich per Pfeil jederzeit wieder ein-/ausklappen. Keine Persistenz.
+  // Intervall-Slider: standardmäßig aufgeklappt (damit er gefunden wird)
+  // und bleibt nach dem Auswählen (`onChangeEnd`) ausgeklappt. Einzige
+  // Ein-/Ausklapp-Steuerung ist der manuelle Pfeil-Toggle. Keine Persistenz.
   bool _intervalExpanded = true;
   Timer? _searchDebounce;
 
@@ -161,8 +161,9 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
     final summaryIsError = state.mode == TvKillerMode.brands && codes.isEmpty;
 
     // Modus-Karte: Im Universal-Modus mit Beschreibung im scrollbaren
-    // Bereich; im Marken-Modus kompakt nur mit der Auswahl, damit der
-    // Marken-Karte genug Höhe für ihre interne Liste bleibt.
+    // Bereich; im Marken-Modus kompakt nur mit der Auswahl. Dort scrollt
+    // sie gemeinsam mit der Marken-Karte als ein Seitenbereich nach oben
+    // (siehe `CustomScrollView` unten).
     final modeCard = _KillerCard(
       title: 'Modus',
       icon: Icons.tune,
@@ -224,88 +225,108 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
       ],
     );
 
-    // Marken-Karte mit der gesamten Auswahl IN der Karte: Suche und
-    // Auswahl-Aktionen oben fixiert, die Markenliste als `Expanded`-
-    // Bereich mit interner, lazy scrollbarer Liste darunter (begrenzte
-    // Höhe durch das umgebende `Expanded` im Body – kein
-    // ListView-in-ListView). Die Auswahl-Zusammenfassung steht nicht mehr
-    // hier, sondern in der persistenten Leiste (siehe oben).
-    final brandsCard = _KillerCard(
-      title: 'Marken auswählen',
-      icon: Icons.sell_outlined,
-      children: <Widget>[
-        TextField(
-          controller: _brandSearch,
-          enabled: !state.running,
-          decoration: InputDecoration(
-            labelText: 'Marke suchen',
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: _search.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: 'Suche löschen',
-                    icon: const Icon(Icons.clear),
-                    onPressed: () {
-                      _searchDebounce?.cancel();
-                      _brandSearch.clear();
-                      setState(() => _search = '');
-                    },
-                  ),
-          ),
-          onChanged: _onSearchChanged,
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: <Widget>[
-            TextButton(
-              onPressed: state.running
-                  ? null
-                  : () {
-                      Haptics.tap();
-                      controller.setSelectedBrands(brandList.map((b) => b.id));
-                    },
-              child: Text(
-                query.isEmpty ? 'Alle auswählen' : 'Treffer auswählen',
-              ),
-            ),
-            TextButton(
-              onPressed: state.running || state.selectedBrandIds.isEmpty
-                  ? null
-                  : () {
-                      Haptics.tap();
-                      controller.clearSelection();
-                    },
-              child: const Text('Auswahl aufheben'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: brandList.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    'Keine Marke gefunden.',
-                    style: TextStyle(color: scheme.onSurfaceVariant),
-                  ),
-                )
-              : _BrandList(
-                  popularBrands: popularBrands,
-                  otherBrands: otherBrands,
-                  selectedBrandIds: state.selectedBrandIds,
-                  running: state.running,
-                  sortMode: _popularSortMode,
-                  onSortModeChanged: (mode) {
-                    Haptics.tap();
-                    setState(() => _popularSortMode = mode);
-                  },
-                  onToggle: (id) {
-                    Haptics.tap();
-                    controller.toggleBrand(id);
-                  },
+    // Marken-Karte als durchgehende Dekoration über mehrere Slivers: Sie
+    // ist kein einziges `Card`-Widget mehr (dessen Höhe begrenzt wäre),
+    // sondern wird unten in der `CustomScrollView` per `DecoratedSliver`
+    // über Kopf und alle Marken-Abschnitte gezeichnet – Farbe, Rahmen und
+    // Eckenradius kommen aus dem Card-Theme, damit sie wie die
+    // `_KillerCard`s darüber/daneben aussieht. Die Auswahl-Zusammenfassung
+    // steht nicht hier, sondern in der persistenten Leiste (siehe oben).
+    final cardTheme = Theme.of(context).cardTheme;
+    final cardShape = cardTheme.shape;
+    final BorderRadiusGeometry brandCardRadius =
+        cardShape is RoundedRectangleBorder
+        ? cardShape.borderRadius
+        : BorderRadius.circular(20);
+    final brandCardSide = cardShape is RoundedRectangleBorder
+        ? cardShape.side
+        : BorderSide.none;
+    final brandCardDecoration = BoxDecoration(
+      color: cardTheme.color ?? scheme.surfaceContainerLow,
+      borderRadius: brandCardRadius,
+      border: brandCardSide.style != BorderStyle.none
+          ? Border.all(color: brandCardSide.color, width: brandCardSide.width)
+          : null,
+    );
+
+    // Kopf der Marken-Karte (Titel, Suche, Auswahl-Aktionen): Erster
+    // Sliver-Abschnitt innerhalb der Karte und scrollt im Marken-Modus
+    // mit dem Rest der Seite nach oben – nichts bleibt fixiert.
+    final brandCardHeader = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.sell_outlined, size: 17, color: scheme.primary),
+              const SizedBox(width: 8),
+              Text(
+                'Marken auswählen',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.primary,
+                  letterSpacing: 0.2,
                 ),
-        ),
-      ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _brandSearch,
+            enabled: !state.running,
+            decoration: InputDecoration(
+              labelText: 'Marke suchen',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _search.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Suche löschen',
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _searchDebounce?.cancel();
+                        _brandSearch.clear();
+                        setState(() => _search = '');
+                      },
+                    ),
+            ),
+            onChanged: _onSearchChanged,
+          ),
+          const SizedBox(height: 6),
+          // `Wrap` statt `Row`: Bei normaler Schrift stehen beide
+          // Aktionen wie bisher nebeneinander; nur wenn sie nicht in
+          // eine Zeile passen (große Schrift/Testschrift Ahem), bricht
+          // die zweite Zeile um, statt dass die Zeile überläuft.
+          Wrap(
+            children: <Widget>[
+              TextButton(
+                onPressed: state.running
+                    ? null
+                    : () {
+                        Haptics.tap();
+                        controller.setSelectedBrands(
+                          brandList.map((b) => b.id),
+                        );
+                      },
+                child: Text(
+                  query.isEmpty ? 'Alle auswählen' : 'Treffer auswählen',
+                ),
+              ),
+              TextButton(
+                onPressed: state.running || state.selectedBrandIds.isEmpty
+                    ? null
+                    : () {
+                        Haptics.tap();
+                        controller.clearSelection();
+                      },
+                child: const Text('Auswahl aufheben'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
     );
 
     return Scaffold(
@@ -314,25 +335,67 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
         children: <Widget>[
           const IrHardwareBanner(),
           // Inhalt: Im Universal-Modus scrollt der bisherige Inhalt (Modus
-          // + Umfang) als Ganzes. Im Marken-Modus ist die Modus-Karte oben
-          // kompakt fixiert und die Marken-Karte füllt den Rest – inklusive
-          // ihrer internen Liste (`Expanded` in der Karte, siehe oben).
-          // Die Steuerleiste darunter behält ihre natürliche Höhe, der
-          // Inhaltsbereich schrumpft bei Bedarf statt zu überlaufen.
+          // + Umfang) als Ganzes (unveränderte `ListView`). Im Marken-Modus
+          // ist die gesamte Seite EIN scrollbarer Bereich: Modus-Karte,
+          // Marken-Karte (Kopf mit Suche/Aktionen, Abschnitte, Kacheln)
+          // sind Slivers in einer `CustomScrollView` – beim Scrollen
+          // wandern Modus-Karte und Suchfeld mit nach oben heraus, es gibt
+          // keinen inneren separaten Scrollbereich mehr. Die Steuerleiste
+          // darunter bleibt fixiert (außer bei offener Tastatur, siehe
+          // `hideControlBar`).
           Expanded(
             child: state.mode == TvKillerMode.universal
                 ? ListView(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                     children: <Widget>[modeCard, universalCard],
                   )
-                : Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                    child: Column(
-                      children: <Widget>[
-                        modeCard,
-                        Expanded(child: brandsCard),
-                      ],
-                    ),
+                : CustomScrollView(
+                    slivers: <Widget>[
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                        sliver: SliverToBoxAdapter(child: modeCard),
+                      ),
+                      // Die Marken-Karte optisch als EINE Karte: Ein
+                      // `DecoratedSliver` (über `material_ui` verfügbar,
+                      // Re-Export von `flutter/widgets`) zeichnet die
+                      // Card-Dekoration hinter der gesamten
+                      // `SliverMainAxisGroup`. So bleiben Farbe und Rahmen
+                      // durchgehend, die Rundung sitzt nur an der echten
+                      // Ober- und Unterkante der Karte – keine Lücken und
+                      // keine Einzelkarten je Abschnitt. Darum auch kein
+                      // `shrinkWrap`-Grid als Notlösung nötig.
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        sliver: DecoratedSliver(
+                          decoration: brandCardDecoration,
+                          sliver: SliverMainAxisGroup(
+                            slivers: <Widget>[
+                              SliverToBoxAdapter(child: brandCardHeader),
+                              _BrandSlivers(
+                                popularBrands: popularBrands,
+                                otherBrands: otherBrands,
+                                selectedBrandIds: state.selectedBrandIds,
+                                running: state.running,
+                                sortMode: _popularSortMode,
+                                onSortModeChanged: (mode) {
+                                  Haptics.tap();
+                                  setState(() => _popularSortMode = mode);
+                                },
+                                onToggle: (id) {
+                                  Haptics.tap();
+                                  controller.toggleBrand(id);
+                                },
+                              ),
+                              // Unterer Innenabstand der Karte (wie
+                              // `Padding` in `_KillerCard`).
+                              const SliverToBoxAdapter(
+                                child: SizedBox(height: 14),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
           ),
           // Bei offener Tastatur (Markensuche) wird die Leiste weich auf
@@ -366,12 +429,10 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                               200,
                               2000,
                             );
-                            // Nach dem Auswählen (neuer Wert persistiert)
-                            // klappt der Intervall-Bereich automatisch ein.
-                            setState(() {
-                              _intervalDraft = null;
-                              _intervalExpanded = false;
-                            });
+                            // Neuer Wert wird persistiert; der Bereich
+                            // bleibt ausgeklappt (ein-/ausklappen nur per
+                            // Pfeil-Toggle).
+                            setState(() => _intervalDraft = null);
                             settingsController.apply(
                               (current) =>
                                   current.copyWith(tvKillerIntervalMs: rounded),
@@ -655,10 +716,13 @@ class _RunningContent extends StatelessWidget {
   }
 }
 
-/// Eine gemeinsame, lazy scrollbare Markenliste: zuerst beliebte Marken,
-/// danach alle übrigen – Überschriften sind Listen-Items in derselben Liste.
-/// Je Zeile zwei Marken (kompakt, ca. 52 px hoch).
-class _BrandList extends StatelessWidget {
+/// Die Marken-Abschnitte als Slivers der gemeinsamen Seitenliste:
+/// zuerst beliebte Marken (mit Sortiermenü), danach alle übrigen.
+/// Je Abschnitt eine lazy `SliverList.builder` mit zwei Marken je Zeile –
+/// die Kacheln werden erst beim Scrollen gebaut (kein `shrinkWrap`-Grid,
+/// das alle ~128 Marken auf einmal layoutet, und keine feste Höhe, die
+/// bei der Testschrift Ahem überlaufen könnte).
+class _BrandSlivers extends StatelessWidget {
   final List<PopularTvBrand> popularBrands;
   final List<TvKillerBrand> otherBrands;
   final Set<String> selectedBrandIds;
@@ -669,7 +733,7 @@ class _BrandList extends StatelessWidget {
   final ValueChanged<PopularBrandSortMode> onSortModeChanged;
   final ValueChanged<String> onToggle;
 
-  const _BrandList({
+  const _BrandSlivers({
     required this.popularBrands,
     required this.otherBrands,
     required this.selectedBrandIds,
@@ -682,24 +746,6 @@ class _BrandList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // Kombinierte Item-Liste: Header (String) oder Marken-Paar (List<Widget>).
-    final items = <Object?>[];
-    Widget brandTile(
-      String id,
-      String name,
-      int count, {
-      required bool enabled,
-    }) {
-      return Expanded(
-        child: _BrandTile(
-          brandId: id,
-          name: name,
-          powerCodeCount: count,
-          selected: selectedBrandIds.contains(id),
-          onTap: enabled && !running ? () => onToggle(id) : null,
-        ),
-      );
-    }
 
     final headerStyle = TextStyle(
       fontSize: 12.5,
@@ -707,45 +753,89 @@ class _BrandList extends StatelessWidget {
       color: scheme.onSurfaceVariant,
     );
 
-    Widget header(String text) => Padding(
-      padding: const EdgeInsets.fromLTRB(0, 10, 0, 6),
-      child: Text(text, style: headerStyle),
+    // Abschnitts-Überschrift als eigener Sliver (seitlicher Abstand wie
+    // der Karten-Innenabstand von 16 dp).
+    Widget header(String text) => SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+        child: Text(text, style: headerStyle),
+      ),
     );
 
     // Kopfzeile der beliebten Marken mit kompakter Sortier-Auswahl: Sie
     // gilt nur für diesen Abschnitt (die übrigen Marken bleiben A–Z).
-    Widget popularHeader() => Padding(
-      padding: const EdgeInsets.fromLTRB(0, 10, 0, 6),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Text(
-              'Beliebte Marken',
-              style: headerStyle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+    Widget popularHeader() => SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                'Beliebte Marken',
+                style: headerStyle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-          ),
-          PopupMenuButton<PopularBrandSortMode>(
-            tooltip: 'Sortierung der beliebten Marken',
-            initialValue: sortMode,
-            onSelected: onSortModeChanged,
-            itemBuilder: (context) => <PopupMenuEntry<PopularBrandSortMode>>[
-              for (final mode in PopularBrandSortMode.values)
-                PopupMenuItem<PopularBrandSortMode>(
-                  value: mode,
+            // `Flexible` begrenzt die Auswahl auf den Rest der Zeile:
+            // Bei breiter Testschrift (Ahem) kürzt sich das Label sonst
+            // nicht und die Zeile würde überlaufen.
+            Flexible(
+              child: PopupMenuButton<PopularBrandSortMode>(
+                tooltip: 'Sortierung der beliebten Marken',
+                initialValue: sortMode,
+                onSelected: onSortModeChanged,
+                itemBuilder: (context) =>
+                    <PopupMenuEntry<PopularBrandSortMode>>[
+                      for (final mode in PopularBrandSortMode.values)
+                        PopupMenuItem<PopularBrandSortMode>(
+                          value: mode,
+                          child: Row(
+                            children: <Widget>[
+                              SizedBox(
+                                width: 18,
+                                child: mode == sortMode
+                                    ? Icon(
+                                        Icons.check,
+                                        size: 18,
+                                        color: scheme.primary,
+                                      )
+                                    : null,
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  mode.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 4,
+                  ),
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      SizedBox(
-                        width: 18,
-                        child: mode == sortMode
-                            ? Icon(Icons.check, size: 18, color: scheme.primary)
-                            : null,
+                      Icon(
+                        Icons.sort,
+                        size: 18,
+                        color: scheme.onSurfaceVariant,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 4),
                       Flexible(
                         child: Text(
-                          mode.label,
+                          sortMode.label,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSurfaceVariant,
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -753,88 +843,99 @@ class _BrandList extends StatelessWidget {
                     ],
                   ),
                 ),
-            ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    // Eine Zeile mit zwei Marken: Die Höhe ergibt sich aus den Kacheln
+    // selbst (keine feste Grid-Höhe), der untere Abstand je Zeile 6 dp.
+    Widget pairRow(Widget first, Widget? second) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          first,
+          const SizedBox(width: 8),
+          second ?? const Expanded(child: SizedBox.shrink()),
+        ],
+      ),
+    );
+
+    Widget popularTile(PopularTvBrand brand) => Expanded(
+      child: _BrandTile(
+        brandId: brand.brandId,
+        name: brand.name,
+        powerCodeCount: brand.powerCodeCount,
+        selected: selectedBrandIds.contains(brand.brandId),
+        onTap: brand.existsInCatalog && !running
+            ? () => onToggle(brand.brandId)
+            : null,
+      ),
+    );
+
+    Widget otherTile(TvKillerBrand brand) => Expanded(
+      child: _BrandTile(
+        brandId: brand.id,
+        name: brand.name,
+        powerCodeCount: brand.codes.length,
+        selected: selectedBrandIds.contains(brand.id),
+        onTap: running ? null : () => onToggle(brand.id),
+      ),
+    );
+
+    if (popularBrands.isEmpty && otherBrands.isEmpty) {
+      return SliverMainAxisGroup(
+        slivers: <Widget>[
+          SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Icon(Icons.sort, size: 18, color: scheme.onSurfaceVariant),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      sortMode.label,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Text(
+                'Keine Marke gefunden.',
+                style: TextStyle(color: scheme.onSurfaceVariant),
               ),
             ),
           ),
         ],
-      ),
-    );
-
-    Widget pairRow(List<Widget> tiles) => Padding(
-      padding: const EdgeInsets.fromLTRB(0, 0, 0, 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          tiles[0],
-          const SizedBox(width: 8),
-          if (tiles.length > 1)
-            tiles[1]
-          else
-            const Expanded(child: SizedBox.shrink()),
-        ],
-      ),
-    );
-
-    void addBrands(List<Widget> tiles) {
-      for (var i = 0; i < tiles.length; i += 2) {
-        items.add(pairRow(tiles.sublist(i, (i + 2).clamp(0, tiles.length))));
-      }
+      );
     }
 
-    if (popularBrands.isNotEmpty) {
-      items.add(popularHeader());
-      addBrands(<Widget>[
-        for (final b in popularBrands)
-          brandTile(
-            b.brandId,
-            b.name,
-            b.powerCodeCount,
-            enabled: b.existsInCatalog,
+    return SliverMainAxisGroup(
+      slivers: <Widget>[
+        if (popularBrands.isNotEmpty) ...<Widget>[
+          popularHeader(),
+          SliverList.builder(
+            itemCount: (popularBrands.length + 1) ~/ 2,
+            itemBuilder: (context, index) => RepaintBoundary(
+              key: ValueKey<String>('tvk-popular-item-$index'),
+              child: pairRow(
+                popularTile(popularBrands[index * 2]),
+                index * 2 + 1 < popularBrands.length
+                    ? popularTile(popularBrands[index * 2 + 1])
+                    : null,
+              ),
+            ),
           ),
-      ]);
-    }
-    if (otherBrands.isNotEmpty) {
-      items.add(header(popularBrands.isEmpty ? 'Alle Marken' : 'Alle Marken'));
-      addBrands(<Widget>[
-        for (final b in otherBrands)
-          brandTile(b.id, b.name, b.codes.length, enabled: true),
-      ]);
-    } else if (popularBrands.isNotEmpty) {
-      items.add(header('Keine weiteren Marken.'));
-    }
-
-    // Interne Liste der „Marken auswählen“-Karte: lazy per Builder, die
-    // Höhe kommt aus dem `Expanded` um die Karte herum (begrenzt, kein
-    // ListView-in-ListView). Die seitlichen Abstände liefert bereits die
-    // Karte, daher hier nur oben/unten.
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 4),
-      itemCount: items.length,
-      itemBuilder: (context, index) => RepaintBoundary(
-        key: ValueKey<String>('tvk-list-item-$index'),
-        child: items[index]! as Widget,
-      ),
+        ],
+        if (otherBrands.isNotEmpty) ...<Widget>[
+          header('Alle Marken'),
+          SliverList.builder(
+            itemCount: (otherBrands.length + 1) ~/ 2,
+            itemBuilder: (context, index) => RepaintBoundary(
+              key: ValueKey<String>('tvk-other-item-$index'),
+              child: pairRow(
+                otherTile(otherBrands[index * 2]),
+                index * 2 + 1 < otherBrands.length
+                    ? otherTile(otherBrands[index * 2 + 1])
+                    : null,
+              ),
+            ),
+          ),
+        ] else if (popularBrands.isNotEmpty)
+          header('Keine weiteren Marken.'),
+      ],
     );
   }
 }
@@ -1297,8 +1398,8 @@ class _ControlBar extends StatelessWidget {
             const SizedBox(width: 2),
             // Einklapp-Pfeil am rechten Ende der Intervall-Zeile: oben =
             // aufgeklappt (Slider sichtbar, Pfeil klappt ein), unten =
-            // eingeklappt (Pfeil klappt aus). Nach dem Auswählen des
-            // Sliders klappt der Bereich automatisch ein (siehe Screen).
+            // eingeklappt (Pfeil klappt aus). Ausschließlich manuelle
+            // Steuerung – kein automatisches Einklappen nach dem Auswählen.
             IconButton(
               tooltip: 'Intervall ein-/ausklappen',
               icon: Icon(
