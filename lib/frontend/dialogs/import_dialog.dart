@@ -615,8 +615,13 @@ class _ImportDeviceSelectionDialogState
     return AlertDialog(
       icon: const Icon(Icons.settings_remote),
       title: Text(widget.title),
-      content: SizedBox(
-        width: 440,
+      // Die Höhe begrenzt allein das Flexible der Liste (s. u.): Der
+      // AlertDialog gibt dem Inhalt eine endliche Maximalhöhe, die
+      // Column verteilt sie nach den festen Geschwistern (Dateiname,
+      // Aktionszeile, Schalter) – so überläuft der Inhalt bei keiner
+      // Bildschirmhöhe (auch Querformat/kleines Fenster) mehr.
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -628,25 +633,56 @@ class _ImportDeviceSelectionDialogState
               style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 8),
+            // Aktionszeile flexibel: Die Buttons umbrechen in einer Wrap
+            // im Expanded-Bereich, der Zähler rechts wird bei Platzmangel
+            // ellipsiert – so überläuft die Zeile auch bei schmalen
+            // Dialogen (z. B. 300 dp) nicht mehr.
             Row(
               children: <Widget>[
-                TextButton(
-                  onPressed: _allSelected ? null : _selectAll,
-                  child: const Text('Alle auswählen'),
+                Expanded(
+                  flex: 2,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      TextButton(
+                        onPressed: _allSelected ? null : _selectAll,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          minimumSize: const Size(0, 36),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text('Alle auswählen'),
+                      ),
+                      TextButton(
+                        onPressed: _selected.isEmpty ? null : _selectNone,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          minimumSize: const Size(0, 36),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text('Alle abwählen'),
+                      ),
+                    ],
+                  ),
                 ),
-                TextButton(
-                  onPressed: _selected.isEmpty ? null : _selectNone,
-                  child: const Text('Alle abwählen'),
-                ),
-                const Spacer(),
-                Text(
-                  '${_selected.length} ausgewählt',
-                  style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${_selected.length} ausgewählt',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                  ),
                 ),
               ],
             ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 360),
+            Flexible(
+              // shrinkWrap hält den Dialog bei wenigen Geräten kompakt;
+              // sobald die Einträge den Platz sprengen, begrenzt die
+              // Flexible-Höhe die Liste und sie scrollt intern.
               child: ListView.builder(
                 shrinkWrap: true,
                 itemCount: widget.devices.length,

@@ -172,6 +172,7 @@ JSON: `format: "ultraremote"`, `version: 1`, `app: "Ultra Remote"`, `exportedAt`
 - `test/widget/app_smoke_test.dart` nutzt `runAppTest(...)` mit echtem In-Memory-Drift, echter Katalogdatei und gemockten Platform-Channels (`IrTransmitter.channelName`, `FileIntentChannel.channelName`).
 - **Aufräum-Reihenfolge ist Pflicht:** erst `tester.pumpWidget(const SizedBox.shrink())`, dann `tester.pump()` (Drift-Stream-Timer abarbeiten), dann `db.close()` starten, `tester.pump(50ms)`, Close abwarten, `tester.pump()`. Sonst bleiben FakeAsync-Timer hängen und der Testprozess blockiert. Das steckt bereits in `runAppTest`; neue Tests sollten es verwenden.
 - Aufräumen muss im Test-Body (FakeAsync-Zone) passieren, nicht in `addTearDown`.
+- Dialog-Overflow vermeiden: In `AlertDialog`-Inhalten die Liste als einziges `Flexible`-Kind in der Column führen (der Dialog begrenzt die Höhe bereits; feste `maxHeight`-Kappen ignorieren Icon/Titel/Aktionen und überlaufen bei kleinen Höhen). Aktionszeilen mit mehreren Buttons + Zählertext als `Wrap`/`Flexible` bauen, nie als starre `Row` mit `Spacer`. Vorbild: `_ImportDeviceSelectionDialog` in `import_dialog.dart`.
 
 ## 6. Konventionen & Stolperfallen
 
