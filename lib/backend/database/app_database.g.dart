@@ -511,6 +511,18 @@ class $RemotesTable extends Remotes with TableInfo<$RemotesTable, RemoteRow> {
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _gridColumnsMeta = const VerificationMeta(
+    'gridColumns',
+  );
+  @override
+  late final GeneratedColumn<int> gridColumns = GeneratedColumn<int>(
+    'grid_columns',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(4),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -543,6 +555,7 @@ class $RemotesTable extends Remotes with TableInfo<$RemotesTable, RemoteRow> {
     model,
     iconKey,
     isFavorite,
+    gridColumns,
     createdAt,
     updatedAt,
   ];
@@ -607,6 +620,15 @@ class $RemotesTable extends Remotes with TableInfo<$RemotesTable, RemoteRow> {
         isFavorite.isAcceptableOrUnknown(data['is_favorite']!, _isFavoriteMeta),
       );
     }
+    if (data.containsKey('grid_columns')) {
+      context.handle(
+        _gridColumnsMeta,
+        gridColumns.isAcceptableOrUnknown(
+          data['grid_columns']!,
+          _gridColumnsMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -664,6 +686,10 @@ class $RemotesTable extends Remotes with TableInfo<$RemotesTable, RemoteRow> {
         DriftSqlType.bool,
         data['${effectivePrefix}is_favorite'],
       )!,
+      gridColumns: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}grid_columns'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -690,6 +716,9 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
   final String? model;
   final String iconKey;
   final bool isFavorite;
+
+  /// Anzahl der Spalten im Tastenraster des WYSIWYG-Editors (Schema v2).
+  final int gridColumns;
   final DateTime createdAt;
   final DateTime updatedAt;
   const RemoteRow({
@@ -701,6 +730,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     this.model,
     required this.iconKey,
     required this.isFavorite,
+    required this.gridColumns,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -721,6 +751,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     }
     map['icon_key'] = Variable<String>(iconKey);
     map['is_favorite'] = Variable<bool>(isFavorite);
+    map['grid_columns'] = Variable<int>(gridColumns);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -742,6 +773,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
           : Value(model),
       iconKey: Value(iconKey),
       isFavorite: Value(isFavorite),
+      gridColumns: Value(gridColumns),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -761,6 +793,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
       model: serializer.fromJson<String?>(json['model']),
       iconKey: serializer.fromJson<String>(json['iconKey']),
       isFavorite: serializer.fromJson<bool>(json['isFavorite']),
+      gridColumns: serializer.fromJson<int>(json['gridColumns']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -777,6 +810,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
       'model': serializer.toJson<String?>(model),
       'iconKey': serializer.toJson<String>(iconKey),
       'isFavorite': serializer.toJson<bool>(isFavorite),
+      'gridColumns': serializer.toJson<int>(gridColumns),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -791,6 +825,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     Value<String?> model = const Value.absent(),
     String? iconKey,
     bool? isFavorite,
+    int? gridColumns,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => RemoteRow(
@@ -802,6 +837,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     model: model.present ? model.value : this.model,
     iconKey: iconKey ?? this.iconKey,
     isFavorite: isFavorite ?? this.isFavorite,
+    gridColumns: gridColumns ?? this.gridColumns,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -817,6 +853,9 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
       isFavorite: data.isFavorite.present
           ? data.isFavorite.value
           : this.isFavorite,
+      gridColumns: data.gridColumns.present
+          ? data.gridColumns.value
+          : this.gridColumns,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -833,6 +872,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
           ..write('model: $model, ')
           ..write('iconKey: $iconKey, ')
           ..write('isFavorite: $isFavorite, ')
+          ..write('gridColumns: $gridColumns, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -849,6 +889,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     model,
     iconKey,
     isFavorite,
+    gridColumns,
     createdAt,
     updatedAt,
   );
@@ -864,6 +905,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
           other.model == this.model &&
           other.iconKey == this.iconKey &&
           other.isFavorite == this.isFavorite &&
+          other.gridColumns == this.gridColumns &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -877,6 +919,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
   final Value<String?> model;
   final Value<String> iconKey;
   final Value<bool> isFavorite;
+  final Value<int> gridColumns;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -889,6 +932,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     this.model = const Value.absent(),
     this.iconKey = const Value.absent(),
     this.isFavorite = const Value.absent(),
+    this.gridColumns = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -902,6 +946,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     this.model = const Value.absent(),
     this.iconKey = const Value.absent(),
     this.isFavorite = const Value.absent(),
+    this.gridColumns = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -918,6 +963,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     Expression<String>? model,
     Expression<String>? iconKey,
     Expression<bool>? isFavorite,
+    Expression<int>? gridColumns,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -931,6 +977,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
       if (model != null) 'model': model,
       if (iconKey != null) 'icon_key': iconKey,
       if (isFavorite != null) 'is_favorite': isFavorite,
+      if (gridColumns != null) 'grid_columns': gridColumns,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -946,6 +993,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     Value<String?>? model,
     Value<String>? iconKey,
     Value<bool>? isFavorite,
+    Value<int>? gridColumns,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -959,6 +1007,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
       model: model ?? this.model,
       iconKey: iconKey ?? this.iconKey,
       isFavorite: isFavorite ?? this.isFavorite,
+      gridColumns: gridColumns ?? this.gridColumns,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -992,6 +1041,9 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     if (isFavorite.present) {
       map['is_favorite'] = Variable<bool>(isFavorite.value);
     }
+    if (gridColumns.present) {
+      map['grid_columns'] = Variable<int>(gridColumns.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -1015,6 +1067,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
           ..write('model: $model, ')
           ..write('iconKey: $iconKey, ')
           ..write('isFavorite: $isFavorite, ')
+          ..write('gridColumns: $gridColumns, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -1086,6 +1139,65 @@ class $IrKeysTable extends IrKeys with TableInfo<$IrKeysTable, IrKeyRow> {
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _gridRowMeta = const VerificationMeta(
+    'gridRow',
+  );
+  @override
+  late final GeneratedColumn<int> gridRow = GeneratedColumn<int>(
+    'grid_row',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _gridColumnMeta = const VerificationMeta(
+    'gridColumn',
+  );
+  @override
+  late final GeneratedColumn<int> gridColumn = GeneratedColumn<int>(
+    'grid_column',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _colSpanMeta = const VerificationMeta(
+    'colSpan',
+  );
+  @override
+  late final GeneratedColumn<int> colSpan = GeneratedColumn<int>(
+    'col_span',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _rowSpanMeta = const VerificationMeta(
+    'rowSpan',
+  );
+  @override
+  late final GeneratedColumn<int> rowSpan = GeneratedColumn<int>(
+    'row_span',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _colorValueMeta = const VerificationMeta(
+    'colorValue',
+  );
+  @override
+  late final GeneratedColumn<int> colorValue = GeneratedColumn<int>(
+    'color_value',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _codeJsonMeta = const VerificationMeta(
     'codeJson',
   );
@@ -1115,6 +1227,11 @@ class $IrKeysTable extends IrKeys with TableInfo<$IrKeysTable, IrKeyRow> {
     label,
     iconKey,
     position,
+    gridRow,
+    gridColumn,
+    colSpan,
+    rowSpan,
+    colorValue,
     codeJson,
     createdAt,
   ];
@@ -1165,6 +1282,36 @@ class $IrKeysTable extends IrKeys with TableInfo<$IrKeysTable, IrKeyRow> {
     } else if (isInserting) {
       context.missing(_positionMeta);
     }
+    if (data.containsKey('grid_row')) {
+      context.handle(
+        _gridRowMeta,
+        gridRow.isAcceptableOrUnknown(data['grid_row']!, _gridRowMeta),
+      );
+    }
+    if (data.containsKey('grid_column')) {
+      context.handle(
+        _gridColumnMeta,
+        gridColumn.isAcceptableOrUnknown(data['grid_column']!, _gridColumnMeta),
+      );
+    }
+    if (data.containsKey('col_span')) {
+      context.handle(
+        _colSpanMeta,
+        colSpan.isAcceptableOrUnknown(data['col_span']!, _colSpanMeta),
+      );
+    }
+    if (data.containsKey('row_span')) {
+      context.handle(
+        _rowSpanMeta,
+        rowSpan.isAcceptableOrUnknown(data['row_span']!, _rowSpanMeta),
+      );
+    }
+    if (data.containsKey('color_value')) {
+      context.handle(
+        _colorValueMeta,
+        colorValue.isAcceptableOrUnknown(data['color_value']!, _colorValueMeta),
+      );
+    }
     if (data.containsKey('code_json')) {
       context.handle(
         _codeJsonMeta,
@@ -1210,6 +1357,26 @@ class $IrKeysTable extends IrKeys with TableInfo<$IrKeysTable, IrKeyRow> {
         DriftSqlType.int,
         data['${effectivePrefix}position'],
       )!,
+      gridRow: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}grid_row'],
+      )!,
+      gridColumn: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}grid_column'],
+      )!,
+      colSpan: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}col_span'],
+      )!,
+      rowSpan: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}row_span'],
+      )!,
+      colorValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}color_value'],
+      ),
       codeJson: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}code_json'],
@@ -1233,6 +1400,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
   final String label;
   final String? iconKey;
   final int position;
+  final int gridRow;
+  final int gridColumn;
+  final int colSpan;
+  final int rowSpan;
+  final int? colorValue;
   final String codeJson;
   final DateTime createdAt;
   const IrKeyRow({
@@ -1241,6 +1413,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
     required this.label,
     this.iconKey,
     required this.position,
+    required this.gridRow,
+    required this.gridColumn,
+    required this.colSpan,
+    required this.rowSpan,
+    this.colorValue,
     required this.codeJson,
     required this.createdAt,
   });
@@ -1254,6 +1431,13 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
       map['icon_key'] = Variable<String>(iconKey);
     }
     map['position'] = Variable<int>(position);
+    map['grid_row'] = Variable<int>(gridRow);
+    map['grid_column'] = Variable<int>(gridColumn);
+    map['col_span'] = Variable<int>(colSpan);
+    map['row_span'] = Variable<int>(rowSpan);
+    if (!nullToAbsent || colorValue != null) {
+      map['color_value'] = Variable<int>(colorValue);
+    }
     map['code_json'] = Variable<String>(codeJson);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
@@ -1268,6 +1452,13 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
           ? const Value.absent()
           : Value(iconKey),
       position: Value(position),
+      gridRow: Value(gridRow),
+      gridColumn: Value(gridColumn),
+      colSpan: Value(colSpan),
+      rowSpan: Value(rowSpan),
+      colorValue: colorValue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(colorValue),
       codeJson: Value(codeJson),
       createdAt: Value(createdAt),
     );
@@ -1284,6 +1475,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
       label: serializer.fromJson<String>(json['label']),
       iconKey: serializer.fromJson<String?>(json['iconKey']),
       position: serializer.fromJson<int>(json['position']),
+      gridRow: serializer.fromJson<int>(json['gridRow']),
+      gridColumn: serializer.fromJson<int>(json['gridColumn']),
+      colSpan: serializer.fromJson<int>(json['colSpan']),
+      rowSpan: serializer.fromJson<int>(json['rowSpan']),
+      colorValue: serializer.fromJson<int?>(json['colorValue']),
       codeJson: serializer.fromJson<String>(json['codeJson']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -1297,6 +1493,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
       'label': serializer.toJson<String>(label),
       'iconKey': serializer.toJson<String?>(iconKey),
       'position': serializer.toJson<int>(position),
+      'gridRow': serializer.toJson<int>(gridRow),
+      'gridColumn': serializer.toJson<int>(gridColumn),
+      'colSpan': serializer.toJson<int>(colSpan),
+      'rowSpan': serializer.toJson<int>(rowSpan),
+      'colorValue': serializer.toJson<int?>(colorValue),
       'codeJson': serializer.toJson<String>(codeJson),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -1308,6 +1509,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
     String? label,
     Value<String?> iconKey = const Value.absent(),
     int? position,
+    int? gridRow,
+    int? gridColumn,
+    int? colSpan,
+    int? rowSpan,
+    Value<int?> colorValue = const Value.absent(),
     String? codeJson,
     DateTime? createdAt,
   }) => IrKeyRow(
@@ -1316,6 +1522,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
     label: label ?? this.label,
     iconKey: iconKey.present ? iconKey.value : this.iconKey,
     position: position ?? this.position,
+    gridRow: gridRow ?? this.gridRow,
+    gridColumn: gridColumn ?? this.gridColumn,
+    colSpan: colSpan ?? this.colSpan,
+    rowSpan: rowSpan ?? this.rowSpan,
+    colorValue: colorValue.present ? colorValue.value : this.colorValue,
     codeJson: codeJson ?? this.codeJson,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -1326,6 +1537,15 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
       label: data.label.present ? data.label.value : this.label,
       iconKey: data.iconKey.present ? data.iconKey.value : this.iconKey,
       position: data.position.present ? data.position.value : this.position,
+      gridRow: data.gridRow.present ? data.gridRow.value : this.gridRow,
+      gridColumn: data.gridColumn.present
+          ? data.gridColumn.value
+          : this.gridColumn,
+      colSpan: data.colSpan.present ? data.colSpan.value : this.colSpan,
+      rowSpan: data.rowSpan.present ? data.rowSpan.value : this.rowSpan,
+      colorValue: data.colorValue.present
+          ? data.colorValue.value
+          : this.colorValue,
       codeJson: data.codeJson.present ? data.codeJson.value : this.codeJson,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
@@ -1339,6 +1559,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
           ..write('label: $label, ')
           ..write('iconKey: $iconKey, ')
           ..write('position: $position, ')
+          ..write('gridRow: $gridRow, ')
+          ..write('gridColumn: $gridColumn, ')
+          ..write('colSpan: $colSpan, ')
+          ..write('rowSpan: $rowSpan, ')
+          ..write('colorValue: $colorValue, ')
           ..write('codeJson: $codeJson, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -1346,8 +1571,20 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, remoteId, label, iconKey, position, codeJson, createdAt);
+  int get hashCode => Object.hash(
+    id,
+    remoteId,
+    label,
+    iconKey,
+    position,
+    gridRow,
+    gridColumn,
+    colSpan,
+    rowSpan,
+    colorValue,
+    codeJson,
+    createdAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1357,6 +1594,11 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
           other.label == this.label &&
           other.iconKey == this.iconKey &&
           other.position == this.position &&
+          other.gridRow == this.gridRow &&
+          other.gridColumn == this.gridColumn &&
+          other.colSpan == this.colSpan &&
+          other.rowSpan == this.rowSpan &&
+          other.colorValue == this.colorValue &&
           other.codeJson == this.codeJson &&
           other.createdAt == this.createdAt);
 }
@@ -1367,6 +1609,11 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
   final Value<String> label;
   final Value<String?> iconKey;
   final Value<int> position;
+  final Value<int> gridRow;
+  final Value<int> gridColumn;
+  final Value<int> colSpan;
+  final Value<int> rowSpan;
+  final Value<int?> colorValue;
   final Value<String> codeJson;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
@@ -1376,6 +1623,11 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
     this.label = const Value.absent(),
     this.iconKey = const Value.absent(),
     this.position = const Value.absent(),
+    this.gridRow = const Value.absent(),
+    this.gridColumn = const Value.absent(),
+    this.colSpan = const Value.absent(),
+    this.rowSpan = const Value.absent(),
+    this.colorValue = const Value.absent(),
     this.codeJson = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1386,6 +1638,11 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
     required String label,
     this.iconKey = const Value.absent(),
     required int position,
+    this.gridRow = const Value.absent(),
+    this.gridColumn = const Value.absent(),
+    this.colSpan = const Value.absent(),
+    this.rowSpan = const Value.absent(),
+    this.colorValue = const Value.absent(),
     required String codeJson,
     required DateTime createdAt,
     this.rowid = const Value.absent(),
@@ -1401,6 +1658,11 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
     Expression<String>? label,
     Expression<String>? iconKey,
     Expression<int>? position,
+    Expression<int>? gridRow,
+    Expression<int>? gridColumn,
+    Expression<int>? colSpan,
+    Expression<int>? rowSpan,
+    Expression<int>? colorValue,
     Expression<String>? codeJson,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
@@ -1411,6 +1673,11 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
       if (label != null) 'label': label,
       if (iconKey != null) 'icon_key': iconKey,
       if (position != null) 'position': position,
+      if (gridRow != null) 'grid_row': gridRow,
+      if (gridColumn != null) 'grid_column': gridColumn,
+      if (colSpan != null) 'col_span': colSpan,
+      if (rowSpan != null) 'row_span': rowSpan,
+      if (colorValue != null) 'color_value': colorValue,
       if (codeJson != null) 'code_json': codeJson,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
@@ -1423,6 +1690,11 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
     Value<String>? label,
     Value<String?>? iconKey,
     Value<int>? position,
+    Value<int>? gridRow,
+    Value<int>? gridColumn,
+    Value<int>? colSpan,
+    Value<int>? rowSpan,
+    Value<int?>? colorValue,
     Value<String>? codeJson,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
@@ -1433,6 +1705,11 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
       label: label ?? this.label,
       iconKey: iconKey ?? this.iconKey,
       position: position ?? this.position,
+      gridRow: gridRow ?? this.gridRow,
+      gridColumn: gridColumn ?? this.gridColumn,
+      colSpan: colSpan ?? this.colSpan,
+      rowSpan: rowSpan ?? this.rowSpan,
+      colorValue: colorValue ?? this.colorValue,
       codeJson: codeJson ?? this.codeJson,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
@@ -1457,6 +1734,21 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
     if (position.present) {
       map['position'] = Variable<int>(position.value);
     }
+    if (gridRow.present) {
+      map['grid_row'] = Variable<int>(gridRow.value);
+    }
+    if (gridColumn.present) {
+      map['grid_column'] = Variable<int>(gridColumn.value);
+    }
+    if (colSpan.present) {
+      map['col_span'] = Variable<int>(colSpan.value);
+    }
+    if (rowSpan.present) {
+      map['row_span'] = Variable<int>(rowSpan.value);
+    }
+    if (colorValue.present) {
+      map['color_value'] = Variable<int>(colorValue.value);
+    }
     if (codeJson.present) {
       map['code_json'] = Variable<String>(codeJson.value);
     }
@@ -1477,6 +1769,11 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
           ..write('label: $label, ')
           ..write('iconKey: $iconKey, ')
           ..write('position: $position, ')
+          ..write('gridRow: $gridRow, ')
+          ..write('gridColumn: $gridColumn, ')
+          ..write('colSpan: $colSpan, ')
+          ..write('rowSpan: $rowSpan, ')
+          ..write('colorValue: $colorValue, ')
           ..write('codeJson: $codeJson, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
@@ -2962,6 +3259,7 @@ typedef $$RemotesTableCreateCompanionBuilder = RemotesCompanion Function({
   Value<String?> model,
   Value<String> iconKey,
   Value<bool> isFavorite,
+  Value<int> gridColumns,
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<int> rowid,
@@ -2975,6 +3273,7 @@ typedef $$RemotesTableUpdateCompanionBuilder = RemotesCompanion Function({
   Value<String?> model,
   Value<String> iconKey,
   Value<bool> isFavorite,
+  Value<int> gridColumns,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<int> rowid,
@@ -3062,6 +3361,11 @@ class $$RemotesTableFilterComposer
 
   ColumnFilters<bool> get isFavorite => $composableBuilder(
     column: $table.isFavorite,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get gridColumns => $composableBuilder(
+    column: $table.gridColumns,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3168,6 +3472,11 @@ class $$RemotesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get gridColumns => $composableBuilder(
+    column: $table.gridColumns,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -3231,6 +3540,11 @@ class $$RemotesTableAnnotationComposer
 
   GeneratedColumn<bool> get isFavorite => $composableBuilder(
     column: $table.isFavorite,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get gridColumns => $composableBuilder(
+    column: $table.gridColumns,
     builder: (column) => column,
   );
 
@@ -3325,6 +3639,7 @@ class $$RemotesTableTableManager
                 Value<String?> model = const Value.absent(),
                 Value<String> iconKey = const Value.absent(),
                 Value<bool> isFavorite = const Value.absent(),
+                Value<int> gridColumns = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -3337,6 +3652,7 @@ class $$RemotesTableTableManager
                 model: model,
                 iconKey: iconKey,
                 isFavorite: isFavorite,
+                gridColumns: gridColumns,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -3351,6 +3667,7 @@ class $$RemotesTableTableManager
                 Value<String?> model = const Value.absent(),
                 Value<String> iconKey = const Value.absent(),
                 Value<bool> isFavorite = const Value.absent(),
+                Value<int> gridColumns = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -3363,6 +3680,7 @@ class $$RemotesTableTableManager
                 model: model,
                 iconKey: iconKey,
                 isFavorite: isFavorite,
+                gridColumns: gridColumns,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -3456,6 +3774,11 @@ typedef $$IrKeysTableCreateCompanionBuilder = IrKeysCompanion Function({
   required String label,
   Value<String?> iconKey,
   required int position,
+  Value<int> gridRow,
+  Value<int> gridColumn,
+  Value<int> colSpan,
+  Value<int> rowSpan,
+  Value<int?> colorValue,
   required String codeJson,
   required DateTime createdAt,
   Value<int> rowid,
@@ -3466,6 +3789,11 @@ typedef $$IrKeysTableUpdateCompanionBuilder = IrKeysCompanion Function({
   Value<String> label,
   Value<String?> iconKey,
   Value<int> position,
+  Value<int> gridRow,
+  Value<int> gridColumn,
+  Value<int> colSpan,
+  Value<int> rowSpan,
+  Value<int?> colorValue,
   Value<String> codeJson,
   Value<DateTime> createdAt,
   Value<int> rowid,
@@ -3519,6 +3847,31 @@ class $$IrKeysTableFilterComposer
 
   ColumnFilters<int> get position => $composableBuilder(
     column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get gridRow => $composableBuilder(
+    column: $table.gridRow,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get gridColumn => $composableBuilder(
+    column: $table.gridColumn,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get colSpan => $composableBuilder(
+    column: $table.colSpan,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get rowSpan => $composableBuilder(
+    column: $table.rowSpan,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get colorValue => $composableBuilder(
+    column: $table.colorValue,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3585,6 +3938,31 @@ class $$IrKeysTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get gridRow => $composableBuilder(
+    column: $table.gridRow,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get gridColumn => $composableBuilder(
+    column: $table.gridColumn,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get colSpan => $composableBuilder(
+    column: $table.colSpan,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get rowSpan => $composableBuilder(
+    column: $table.rowSpan,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get colorValue => $composableBuilder(
+    column: $table.colorValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get codeJson => $composableBuilder(
     column: $table.codeJson,
     builder: (column) => ColumnOrderings(column),
@@ -3639,6 +4017,25 @@ class $$IrKeysTableAnnotationComposer
 
   GeneratedColumn<int> get position =>
       $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<int> get gridRow =>
+      $composableBuilder(column: $table.gridRow, builder: (column) => column);
+
+  GeneratedColumn<int> get gridColumn => $composableBuilder(
+    column: $table.gridColumn,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get colSpan =>
+      $composableBuilder(column: $table.colSpan, builder: (column) => column);
+
+  GeneratedColumn<int> get rowSpan =>
+      $composableBuilder(column: $table.rowSpan, builder: (column) => column);
+
+  GeneratedColumn<int> get colorValue => $composableBuilder(
+    column: $table.colorValue,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get codeJson =>
       $composableBuilder(column: $table.codeJson, builder: (column) => column);
@@ -3703,6 +4100,11 @@ class $$IrKeysTableTableManager
                 Value<String> label = const Value.absent(),
                 Value<String?> iconKey = const Value.absent(),
                 Value<int> position = const Value.absent(),
+                Value<int> gridRow = const Value.absent(),
+                Value<int> gridColumn = const Value.absent(),
+                Value<int> colSpan = const Value.absent(),
+                Value<int> rowSpan = const Value.absent(),
+                Value<int?> colorValue = const Value.absent(),
                 Value<String> codeJson = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -3712,6 +4114,11 @@ class $$IrKeysTableTableManager
                 label: label,
                 iconKey: iconKey,
                 position: position,
+                gridRow: gridRow,
+                gridColumn: gridColumn,
+                colSpan: colSpan,
+                rowSpan: rowSpan,
+                colorValue: colorValue,
                 codeJson: codeJson,
                 createdAt: createdAt,
                 rowid: rowid,
@@ -3723,6 +4130,11 @@ class $$IrKeysTableTableManager
                 required String label,
                 Value<String?> iconKey = const Value.absent(),
                 required int position,
+                Value<int> gridRow = const Value.absent(),
+                Value<int> gridColumn = const Value.absent(),
+                Value<int> colSpan = const Value.absent(),
+                Value<int> rowSpan = const Value.absent(),
+                Value<int?> colorValue = const Value.absent(),
                 required String codeJson,
                 required DateTime createdAt,
                 Value<int> rowid = const Value.absent(),
@@ -3732,6 +4144,11 @@ class $$IrKeysTableTableManager
                 label: label,
                 iconKey: iconKey,
                 position: position,
+                gridRow: gridRow,
+                gridColumn: gridColumn,
+                colSpan: colSpan,
+                rowSpan: rowSpan,
+                colorValue: colorValue,
                 codeJson: codeJson,
                 createdAt: createdAt,
                 rowid: rowid,

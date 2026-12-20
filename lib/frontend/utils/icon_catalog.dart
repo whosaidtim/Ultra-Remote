@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'all_material_icons.dart';
+
 /// Ein auswählbares Symbol mit Schlüssel und deutscher Bezeichnung.
 class IconOption {
   final String key;
@@ -446,10 +448,67 @@ class IconCatalog {
     IconOption('welcome_home', Icons.home_work, 'Zuhause'),
   ];
 
+  /// Alle auswählbaren Symbole: zuerst die kuratierten Listen oben
+  /// ([roomIcons], [deviceIcons], [keyIcons], [macroIcons]), danach die
+  /// vollständige Material-Liste ([kAllMaterialIcons] aus
+  /// `all_material_icons.dart`).
+  ///
+  /// Dedupliziert nach Schlüssel mit Vorrang für die kuratierten Einträge:
+  /// Ein Schlüssel, der in einer kuratierten Liste (oder bereits in einer
+  /// früheren kuratierten Liste) vorkommt, wird aus der Gesamtliste nicht
+  /// noch einmal aufgenommen. So bleiben bestehende Schlüssel, Symbole und
+  /// Bezeichnungen unverändert gültig und die Gesamtliste ist rein additiv.
+  static final List<IconOption> _allIcons = _buildAllIcons();
+
+  /// Die Gesamtliste aller Symbole (kuratiert + alle Material-Symbole),
+  /// dedupliziert nach Schlüssel; kuratierte Einträge haben Vorrang.
+  static List<IconOption> get allIcons => _allIcons;
+
+  static List<IconOption> _buildAllIcons() {
+    final seenKeys = <String>{};
+    final result = <IconOption>[];
+    void addAll(Iterable<IconOption> options) {
+      for (final option in options) {
+        if (seenKeys.add(option.key)) result.add(option);
+      }
+    }
+
+    addAll(roomIcons);
+    addAll(deviceIcons);
+    addAll(keyIcons);
+    addAll(macroIcons);
+    addAll(kAllMaterialIcons);
+    return List<IconOption>.unmodifiable(result);
+  }
+
+  /// Nachschlagetabelle für [iconFor]: die Gesamtliste ([allIcons]),
+  /// darübergelegt die historischen [_icons] (gewinnen bei gleichen
+  /// Schlüsseln, damit gespeicherte Schlüssel ihr bisheriges Symbol
+  /// behalten). Enthält dadurch auch Schlüssel, die nur in [_icons]
+  /// vorkommen (z. B. 'living_room').
+  static final Map<String, IconData> _allIconsByKey =
+      <String, IconData>{
+        for (final option in _allIcons) option.key: option.icon,
+        ..._icons,
+      };
+
   /// Liefert das Symbol zu einem Schlüssel oder [fallback].
+  ///
+  /// Findet neben den kuratierten Schlüsseln auch jeden Schlüssel der
+  /// Gesamtliste ([allIcons] / [kAllMaterialIcons]).
   static IconData? iconFor(String? key, {IconData? fallback}) {
     if (key == null) return fallback;
-    return _icons[key] ?? fallback;
+    return _allIconsByKey[key] ?? fallback;
+  }
+
+  /// Lesbare Bezeichnung zu einem Schlüssel aus der Gesamtliste
+  /// (kuratierte Einträge haben Vorrang); `null`, wenn unbekannt.
+  static String? labelForKey(String? key) {
+    if (key == null) return null;
+    for (final option in _allIcons) {
+      if (option.key == key) return option.label;
+    }
+    return null;
   }
 
   /// Symbol für eine Gerätekategorie (Fallback: Fernbedienung).

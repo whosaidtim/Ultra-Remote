@@ -42,6 +42,10 @@ class RemoteDevice {
   final String? model;
   final String iconKey;
   final bool isFavorite;
+
+  /// Anzahl der Spalten im Tastenraster des WYSIWYG-Editors (2–6).
+  final int gridColumns;
+
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -56,6 +60,7 @@ class RemoteDevice {
     this.roomId,
     this.brand,
     this.model,
+    this.gridColumns = 4,
   });
 
   RemoteDevice copyWith({
@@ -69,6 +74,7 @@ class RemoteDevice {
     bool clearModel = false,
     String? iconKey,
     bool? isFavorite,
+    int? gridColumns,
     DateTime? updatedAt,
   }) {
     return RemoteDevice(
@@ -80,6 +86,7 @@ class RemoteDevice {
       model: clearModel ? null : (model ?? this.model),
       iconKey: iconKey ?? this.iconKey,
       isFavorite: isFavorite ?? this.isFavorite,
+      gridColumns: gridColumns ?? this.gridColumns,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

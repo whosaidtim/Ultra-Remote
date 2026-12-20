@@ -26,11 +26,19 @@ class UltraRemotePackage {
   final List<RemoteWithKeys> remotes;
   final List<MacroWithSteps> macros;
 
+  /// Ob die Rasterlayouts (Position, Größe, Farbe) mit exportiert werden.
+  ///
+  /// `false` erzeugt eine layoutfreie, abwärtskompatible Sicherung:
+  /// Der Codec schreibt dann keine Layoutfelder; die Tasten bleiben in
+  /// ihrer Listenreihenfolge mit ihrer `position` erhalten.
+  final bool includeLayout;
+
   const UltraRemotePackage({
     required this.scope,
     required this.exportedAt,
     this.rooms = const <Room>[],
     this.remotes = const <RemoteWithKeys>[],
     this.macros = const <MacroWithSteps>[],
+    this.includeLayout = true,
   });
 }

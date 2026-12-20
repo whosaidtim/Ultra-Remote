@@ -31,6 +31,10 @@ class Remotes extends Table {
   TextColumn get model => text().nullable()();
   TextColumn get iconKey => text().withDefault(const Constant('remote'))();
   BoolColumn get isFavorite => boolean().withDefault(const Constant(false))();
+
+  /// Anzahl der Spalten im Tastenraster des WYSIWYG-Editors (Schema v2).
+  IntColumn get gridColumns => integer().withDefault(const Constant(4))();
+
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 
@@ -47,6 +51,15 @@ class IrKeys extends Table {
   TextColumn get label => text().withLength(min: 1, max: 80)();
   TextColumn get iconKey => text().nullable()();
   IntColumn get position => integer()();
+
+  // Layout des WYSIWYG-Editors (Schema v2): Rasterposition und -größe
+  // sowie eine optionale eigene Farbe (ARGB) je Taste.
+  IntColumn get gridRow => integer().withDefault(const Constant(0))();
+  IntColumn get gridColumn => integer().withDefault(const Constant(0))();
+  IntColumn get colSpan => integer().withDefault(const Constant(1))();
+  IntColumn get rowSpan => integer().withDefault(const Constant(1))();
+  IntColumn get colorValue => integer().nullable()();
+
   TextColumn get codeJson => text()();
   DateTimeColumn get createdAt => dateTime()();
 

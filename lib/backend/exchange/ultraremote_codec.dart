@@ -20,22 +20,34 @@ class UltraRemoteFormatException implements Exception {
 
 /// JSON-Codec für das `.ultraremote`-Dateiformat.
 ///
-/// Aufbau (Version 1):
+/// Aufbau (Version 2, abwärtskompatibel zu Version 1):
 /// ```json
 /// {
 ///   "format": "ultraremote",
-///   "version": 1,
+///   "version": 2,
 ///   "app": "Ultra Remote",
 ///   "exportedAt": "2026-12-19T12:00:00.000Z",
 ///   "scope": "full",
 ///   "rooms": [...],
-///   "remotes": [ { ..., "keys": [ { ..., "code": {...} } ] } ],
+///   "remotes": [ { ..., "gridColumns": 4,
+///                  "keys": [ { ..., "gridRow": 0, "gridColumn": 0,
+///                              "colSpan": 1, "rowSpan": 1,
+///                              "colorValue": 4278190080, "code": {...} } ] } ],
 ///   "macros": [ { ..., "steps": [...] } ]
 /// }
 /// ```
+///
+/// Beim Schreiben mit `includeLayout: false` im Paket entfallen alle
+/// Layoutfelder (`gridColumns`, `gridRow`, `gridColumn`, `colSpan`,
+/// `rowSpan`, `colorValue`); die Tasten bleiben in Listenreihenfolge.
+/// Beim Lesen werden Versionen 1 und 2 akzeptiert. Fehlen die
+/// Layoutfelder (Version 1 oder layoutfreier Export), werden Zeile und
+/// Spalte aus der Position abgeleitet (Spalte = Position % Spaltenzahl,
+/// Zeile = Position ~/ Spaltenzahl; Spaltenzahl aus `gridColumns`,
+/// sonst 4) – die Anzeige muss dafür keinen Sonderfall mehr behandeln.
 class UltraRemoteCodec {
   static const String formatId = 'ultraremote';
-  static const int currentVersion = 1;
+  static const int currentVersion = 2;
   static const String appName = 'Ultra Remote';
   static const String fileExtension = '.ultraremote';
   static const String mimeType = 'application/x-ultraremote';
@@ -51,7 +63,12 @@ class UltraRemoteCodec {
       'exportedAt': package.exportedAt.toUtc().toIso8601String(),
       'scope': package.scope.id,
       'rooms': package.rooms.map(_roomToJson).toList(),
-      'remotes': package.remotes.map(_remoteToJson).toList(),
+      'remotes': package.remotes
+          .map((remote) => _remoteToJson(
+                remote,
+                includeLayout: package.includeLayout,
+              ))
+          .toList(),
       'macros': package.macros.map(_macroToJson).toList(),
     };
     return pretty
@@ -140,8 +157,23 @@ class UltraRemoteCodec {
         'updatedAt': room.updatedAt.toUtc().toIso8601String(),
       };
 
-  Map<String, dynamic> _remoteToJson(RemoteWithKeys remote) {
+  Map<String, dynamic> _remoteToJson(
+    RemoteWithKeys remote, {
+    required bool includeLayout,
+  }) {
     final d = remote.device;
+    // Mit Layout in Rasterreihenfolge schreiben, ohne Layout unverändert
+    // in der übergebenen Listenreihenfolge (die `position` bleibt erhalten).
+    final keys = includeLayout
+        ? (List<IrKey>.of(remote.keys)
+          ..sort((a, b) {
+            final byRow = a.gridRow.compareTo(b.gridRow);
+            if (byRow != 0) return byRow;
+            final byColumn = a.gridColumn.compareTo(b.gridColumn);
+            if (byColumn != 0) return byColumn;
+            return a.position.compareTo(b.position);
+          }))
+        : remote.keys;
     return <String, dynamic>{
       'id': d.id,
       'name': d.name,
@@ -151,17 +183,26 @@ class UltraRemoteCodec {
       'model': d.model,
       'iconKey': d.iconKey,
       'isFavorite': d.isFavorite,
+      if (includeLayout) 'gridColumns': d.gridColumns,
       'createdAt': d.createdAt.toUtc().toIso8601String(),
       'updatedAt': d.updatedAt.toUtc().toIso8601String(),
       'keys': <Map<String, dynamic>>[
-        for (var i = 0; i < remote.keys.length; i++)
+        for (var i = 0; i < keys.length; i++)
           <String, dynamic>{
-            'id': remote.keys[i].id,
-            'label': remote.keys[i].label,
-            'iconKey': remote.keys[i].iconKey,
+            'id': keys[i].id,
+            'label': keys[i].label,
+            'iconKey': keys[i].iconKey,
             'position': i,
-            'code': remote.keys[i].code.toJson(),
-            'createdAt': remote.keys[i].createdAt.toUtc().toIso8601String(),
+            if (includeLayout) ...<String, dynamic>{
+              'gridRow': keys[i].gridRow,
+              'gridColumn': keys[i].gridColumn,
+              'colSpan': keys[i].colSpan,
+              'rowSpan': keys[i].rowSpan,
+              if (keys[i].colorValue != null)
+                'colorValue': keys[i].colorValue,
+            },
+            'code': keys[i].code.toJson(),
+            'createdAt': keys[i].createdAt.toUtc().toIso8601String(),
           },
       ],
     };
@@ -257,6 +298,12 @@ class UltraRemoteCodec {
     final id = _requireString(json, 'id', 'Fernbedienung');
     final name = _requireString(json, 'name', 'Fernbedienung „$id“');
     final context = 'Fernbedienung „$name“';
+    // Spaltenzahl vor den Tasten lesen: Sie wird für die Ableitung des
+    // Layouts bei Dateien ohne Layoutfelder (Version 1) benötigt.
+    final rawGridColumns = json['gridColumns'];
+    final gridColumns = rawGridColumns is int
+        ? rawGridColumns.clamp(2, 6)
+        : 4;
     final keys = <IrKey>[];
     final rawKeys = _readList(json['keys'], 'keys');
     for (var i = 0; i < rawKeys.length; i++) {
@@ -264,13 +311,37 @@ class UltraRemoteCodec {
       final keyId = _requireString(keyJson, 'id', '$context, Taste ${i + 1}');
       final label = _requireString(keyJson, 'label', '$context, Taste „$keyId“');
       final keyContext = '$context, Taste „$label“';
+      final rawPosition = keyJson['position'];
+      final position = rawPosition is int && rawPosition >= 0 ? rawPosition : i;
+      // Layout: Vorhandene Werte übernehmen, sonst aus der Position in
+      // ein sequenzielles Raster umrechnen (siehe Klassen-Doku).
+      final rawGridRow = keyJson['gridRow'];
+      final rawGridColumn = keyJson['gridColumn'];
+      final gridRow = rawGridRow is int && rawGridRow >= 0
+          ? rawGridRow
+          : position ~/ gridColumns;
+      final gridColumn = rawGridColumn is int && rawGridColumn >= 0
+          ? rawGridColumn
+          : position % gridColumns;
+      final rawColSpan = keyJson['colSpan'];
+      final colSpan = rawColSpan is int && rawColSpan >= 1
+          ? rawColSpan.clamp(1, gridColumns)
+          : 1;
+      final rawRowSpan = keyJson['rowSpan'];
+      final rowSpan = rawRowSpan is int && rawRowSpan >= 1 ? rawRowSpan : 1;
+      final rawColor = keyJson['colorValue'];
       keys.add(
         IrKey(
           id: keyId,
           remoteId: id,
           label: label,
           iconKey: keyJson['iconKey'] is String ? keyJson['iconKey'] as String : null,
-          position: i,
+          position: position,
+          gridRow: gridRow,
+          gridColumn: gridColumn,
+          colSpan: colSpan,
+          rowSpan: rowSpan,
+          colorValue: rawColor is int ? rawColor : null,
           code: _readCode(keyJson['code'], keyContext),
           createdAt: _readDate(keyJson, 'createdAt', now),
         ),
@@ -288,6 +359,7 @@ class UltraRemoteCodec {
       model: model is String ? model : null,
       iconKey: json['iconKey'] is String ? json['iconKey'] as String : 'remote',
       isFavorite: json['isFavorite'] == true,
+      gridColumns: gridColumns,
       createdAt: _readDate(json, 'createdAt', now),
       updatedAt: _readDate(json, 'updatedAt', now),
     );

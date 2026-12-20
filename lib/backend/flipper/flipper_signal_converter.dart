@@ -1,7 +1,30 @@
 import '../ir/ir_validation_exception.dart';
 import '../ir/raw_signal_codec.dart';
 import '../models/ir_code.dart';
+import '../models/ir_key.dart';
+import '../models/remote_device.dart';
 import 'flipper_ir_parser.dart';
+
+/// Ergebnis eines Flipper-Exports (Dateiinhalt plus Zähler).
+///
+/// [skippedCount] zählt die Tasten, die sich nicht ins Flipper-Format
+/// umwandeln ließen (z. B. Pronto-Codes); sie fehlen im [content].
+class FlipperExportResult {
+  /// Vollständiger Inhalt der Flipper-`.ir`-Datei.
+  final String content;
+
+  /// Anzahl der exportierten Tasten.
+  final int exportedCount;
+
+  /// Anzahl der übersprungenen (nicht umwandelbaren) Tasten.
+  final int skippedCount;
+
+  const FlipperExportResult({
+    required this.content,
+    required this.exportedCount,
+    required this.skippedCount,
+  });
+}
 
 /// Wandelt Flipper-Zero-Signale in Ultra-Remote-`IrCode`-Objekte um.
 ///
@@ -293,5 +316,94 @@ class FlipperSignalConverter {
       default:
         return null;
     }
+  }
+
+  /// Bereinigt ein Button-Label für den `name:`-Eintrag einer `.ir`-Datei:
+  /// Doppelpunkte und Zeilenumbrüche (sowie weitere Steuerzeichen) werden
+  /// entfernt, Leerzeichen zusammengefasst und auf höchstens 24 Zeichen
+  /// gekürzt. Icons werden nie als Name verwendet – immer der Text.
+  static String _flipperButtonName(String label, int fallbackIndex) {
+    var cleaned = label
+        .replaceAll(RegExp(r'[:\r\n]+'), ' ')
+        .replaceAll(RegExp(r'[\x00-\x1F\x7F]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (cleaned.isEmpty) cleaned = 'Taste ${fallbackIndex + 1}';
+    final runes = cleaned.runes.toList();
+    if (runes.length > 24) {
+      cleaned = String.fromCharCodes(runes.take(24)).trim();
+    }
+    return cleaned.isEmpty ? 'Taste ${fallbackIndex + 1}' : cleaned;
+  }
+
+  /// Erzeugt eine vollständige Flipper-`.ir`-Datei aus einer
+  /// Fernbedienung.
+  ///
+  /// Die Tasten werden in Layout-Reihenfolge (Zeile, Spalte, Position)
+  /// exportiert; der Name je Block ist das bereinigte Button-Label als
+  /// Text. Tasten, die sich mit [fromIrCode] nicht umwandeln lassen
+  /// (z. B. Pronto-Codes oder unbekannte Protokolle), werden übersprungen
+  /// und in `FlipperExportResult.skippedCount` gezählt – sie fehlen im
+  /// Dateiinhalt. Die `data:`-Zeile von Raw-Signalen wird wie im
+  /// Flipper-Standard und wie vom vorhandenen Parser erwartet in einer
+  /// einzigen (gegebenenfalls langen) Zeile geschrieben.
+  static FlipperExportResult remoteToIrFileContent(RemoteWithKeys remote) {
+    final keys = List<IrKey>.of(remote.keys)
+      ..sort((a, b) {
+        final byRow = a.gridRow.compareTo(b.gridRow);
+        if (byRow != 0) return byRow;
+        final byColumn = a.gridColumn.compareTo(b.gridColumn);
+        if (byColumn != 0) return byColumn;
+        return a.position.compareTo(b.position);
+      });
+
+    final buffer = StringBuffer()
+      ..writeln('Filetype: IR signals file')
+      ..writeln('Version: 1');
+    var exported = 0;
+    var skipped = 0;
+
+    for (var i = 0; i < keys.length; i++) {
+      final key = keys[i];
+      final signal = fromIrCode(
+        name: _flipperButtonName(key.label, i),
+        code: key.code,
+      );
+      if (signal == null) {
+        skipped++;
+        continue;
+      }
+      if (signal.type == FlipperSignalType.raw &&
+          (signal.frequencyHz == null ||
+              (signal.rawTimings ?? const <int>[]).isEmpty)) {
+        skipped++;
+        continue;
+      }
+      buffer.writeln('#');
+      buffer.writeln('name: ${signal.name}');
+      if (signal.type == FlipperSignalType.parsed) {
+        buffer
+          ..writeln('type: parsed')
+          ..writeln('protocol: ${signal.protocol ?? ''}')
+          ..writeln('address: ${signal.addressHex ?? ''}')
+          ..writeln('command: ${signal.commandHex ?? ''}');
+      } else {
+        buffer
+          ..writeln('type: raw')
+          ..writeln('frequency: ${signal.frequencyHz}')
+          ..writeln(
+            'duty_cycle: '
+            '${(signal.dutyCycle ?? 0.33).toStringAsFixed(6)}',
+          )
+          ..writeln('data: ${(signal.rawTimings ?? const <int>[]).join(' ')}');
+      }
+      exported++;
+    }
+
+    return FlipperExportResult(
+      content: buffer.toString(),
+      exportedCount: exported,
+      skippedCount: skipped,
+    );
   }
 }

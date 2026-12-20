@@ -131,9 +131,14 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
   /// Erstellt das Vollbackup und teilt oder speichert es. Die Busy-Sperre
   /// hält der Aufrufer (`_startExport`) für die Dauer des Popup- und
   /// Export-Flows; hier wird nur noch ausgeführt.
-  Future<void> _exportFull({required bool share}) async {
+  Future<void> _exportFull({
+    required bool share,
+    bool includeLayout = true,
+  }) async {
     try {
-      final json = await ref.read(exchangeServiceProvider).exportFullJson();
+      final json = await ref
+          .read(exchangeServiceProvider)
+          .exportFullJson(includeLayout: includeLayout);
       final fileName = UltraRemoteService.fileNameForFullExport();
       if (!mounted) return;
       if (share) {
@@ -155,6 +160,7 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
     Set<String> selectedIds,
     List<RemoteDevice> remotes, {
     required bool share,
+    bool includeLayout = true,
   }) async {
     if (selectedIds.isEmpty) {
       showAppSnackBar(context, 'Bitte wähle mindestens eine Fernbedienung aus.');
@@ -162,7 +168,10 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
     }
     try {
       final service = ref.read(exchangeServiceProvider);
-      final json = await service.exportRemotesJson(selectedIds.toList());
+      final json = await service.exportRemotesJson(
+        selectedIds.toList(),
+        includeLayout: includeLayout,
+      );
       final String fileName;
       if (selectedIds.length == 1) {
         final remote = remotes.firstWhere((r) => r.id == selectedIds.first);
@@ -231,7 +240,10 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
       if (kind == _ExportKind.full) {
         final result = await showExportDialog(context, fullBackup: true);
         if (result == null || !mounted) return;
-        await _exportFull(share: result.action == ExportAction.share);
+        await _exportFull(
+          share: result.action == ExportAction.share,
+          includeLayout: result.includeLayout,
+        );
         return;
       }
 
@@ -281,6 +293,7 @@ class _ExchangeScreenState extends ConsumerState<ExchangeScreen> {
         selectedSnapshot,
         <RemoteDevice>[for (final remote in sortedRemotes) remote.device],
         share: result.action == ExportAction.share,
+        includeLayout: result.includeLayout,
       );
     } finally {
       if (mounted) setState(() => _busy = false);

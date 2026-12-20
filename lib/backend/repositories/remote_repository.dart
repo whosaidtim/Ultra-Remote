@@ -19,6 +19,14 @@ class RemoteRepository {
   // Abbildung Datenbankzeile ↔ Domänenmodell
   // ---------------------------------------------------------------------
 
+  /// Erlaubte Anzahl Raster-Spalten einer Fernbedienung (2–6).
+  static const int minGridColumns = 2;
+  static const int maxGridColumns = 6;
+
+  /// Begrenzt eine Spaltenzahl auf den erlaubten Bereich (2–6).
+  static int clampGridColumns(int value) =>
+      value.clamp(minGridColumns, maxGridColumns);
+
   static RemoteDevice mapRemoteRow(RemoteRow row) => RemoteDevice(
         id: row.id,
         name: row.name,
@@ -28,6 +36,7 @@ class RemoteRepository {
         model: row.model,
         iconKey: row.iconKey,
         isFavorite: row.isFavorite,
+        gridColumns: clampGridColumns(row.gridColumns),
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       );
@@ -38,6 +47,11 @@ class RemoteRepository {
         label: row.label,
         iconKey: row.iconKey,
         position: row.position,
+        gridRow: row.gridRow < 0 ? 0 : row.gridRow,
+        gridColumn: row.gridColumn < 0 ? 0 : row.gridColumn,
+        colSpan: row.colSpan < 1 ? 1 : row.colSpan,
+        rowSpan: row.rowSpan < 1 ? 1 : row.rowSpan,
+        colorValue: row.colorValue,
         code: IrCode.fromJson(
           Map<String, dynamic>.from(jsonDecode(row.codeJson) as Map),
         ),
@@ -131,6 +145,8 @@ class RemoteRepository {
     ])
       ..where(_db.remotes.id.equals(id))
       ..orderBy(<OrderingTerm>[
+        OrderingTerm.asc(_db.irKeys.gridRow),
+        OrderingTerm.asc(_db.irKeys.gridColumn),
         OrderingTerm.asc(_db.irKeys.position),
       ]);
     return query.watch().map(_rowsToRemoteWithKeys);
@@ -142,6 +158,8 @@ class RemoteRepository {
     ])
       ..where(_db.remotes.id.equals(id))
       ..orderBy(<OrderingTerm>[
+        OrderingTerm.asc(_db.irKeys.gridRow),
+        OrderingTerm.asc(_db.irKeys.gridColumn),
         OrderingTerm.asc(_db.irKeys.position),
       ]);
     return _rowsToRemoteWithKeys(await query.get());
@@ -154,6 +172,8 @@ class RemoteRepository {
     ])
       ..orderBy(<OrderingTerm>[
         OrderingTerm.asc(_db.remotes.createdAt),
+        OrderingTerm.asc(_db.irKeys.gridRow),
+        OrderingTerm.asc(_db.irKeys.gridColumn),
         OrderingTerm.asc(_db.irKeys.position),
       ]);
     final rows = await query.get();
@@ -185,6 +205,7 @@ class RemoteRepository {
     String? model,
     String? roomId,
     bool isFavorite = false,
+    int gridColumns = 4,
     String? id,
   }) async {
     final now = DateTime.now();
@@ -197,6 +218,7 @@ class RemoteRepository {
       model: _clean(model),
       iconKey: iconKey ?? category.iconKey,
       isFavorite: isFavorite,
+      gridColumns: clampGridColumns(gridColumns),
       createdAt: now,
       updatedAt: now,
     );
@@ -210,6 +232,7 @@ class RemoteRepository {
             model: Value(device.model),
             iconKey: Value(device.iconKey),
             isFavorite: Value(device.isFavorite),
+            gridColumns: Value(device.gridColumns),
             createdAt: now,
             updatedAt: now,
           ),
@@ -229,6 +252,19 @@ class RemoteRepository {
         model: Value(_clean(device.model)),
         iconKey: Value(device.iconKey),
         isFavorite: Value(device.isFavorite),
+        gridColumns: Value(clampGridColumns(device.gridColumns)),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// Stellt die Anzahl der Raster-Spalten einer Fernbedienung ein
+  /// (wird auf 2–6 begrenzt). Bestehende Tastenlayouts bleiben unverändert.
+  Future<void> setRemoteGridColumns(String remoteId, int columns) async {
+    final clamped = clampGridColumns(columns);
+    await (_db.update(_db.remotes)..where((t) => t.id.equals(remoteId))).write(
+      RemotesCompanion(
+        gridColumns: Value(clamped),
         updatedAt: Value(DateTime.now()),
       ),
     );
@@ -272,6 +308,8 @@ class RemoteRepository {
     final query = _db.select(_db.irKeys)
       ..where((t) => t.remoteId.equals(remoteId))
       ..orderBy(<OrderClauseGenerator<$IrKeysTable>>[
+        (t) => OrderingTerm.asc(t.gridRow),
+        (t) => OrderingTerm.asc(t.gridColumn),
         (t) => OrderingTerm.asc(t.position),
       ]);
     return query.watch().map((rows) => rows.map(mapKeyRow).toList());
@@ -281,11 +319,17 @@ class RemoteRepository {
     final query = _db.select(_db.irKeys)
       ..where((t) => t.remoteId.equals(remoteId))
       ..orderBy(<OrderClauseGenerator<$IrKeysTable>>[
+        (t) => OrderingTerm.asc(t.gridRow),
+        (t) => OrderingTerm.asc(t.gridColumn),
         (t) => OrderingTerm.asc(t.position),
       ]);
     final rows = await query.get();
     return rows.map(mapKeyRow).toList();
   }
+
+  static int _sanitizeNonNegative(int value) => value < 0 ? 0 : value;
+
+  static int _sanitizeSpan(int value) => value < 1 ? 1 : value;
 
   IrKeysCompanion _keyCompanion(IrKey key, {required int position}) =>
       IrKeysCompanion.insert(
@@ -294,16 +338,33 @@ class RemoteRepository {
         label: validateKeyLabel(key.label),
         iconKey: Value(_clean(key.iconKey)),
         position: position,
+        gridRow: Value(_sanitizeNonNegative(key.gridRow)),
+        gridColumn: Value(_sanitizeNonNegative(key.gridColumn)),
+        colSpan: Value(_sanitizeSpan(key.colSpan)),
+        rowSpan: Value(_sanitizeSpan(key.rowSpan)),
+        colorValue: Value(key.colorValue),
         codeJson: jsonEncode(key.code.toJson()),
         createdAt: key.createdAt,
       );
 
   /// Fügt eine Taste am Ende des Rasters hinzu.
+  ///
+  /// Ohne explizite Layout-Angaben landet die neue Taste in der ersten
+  /// freien Zeile unterhalb des bestehenden Layouts (`gridColumn` 0,
+  /// Zeile = größtes `gridRow + rowSpan` der vorhandenen Tasten); die
+  /// fortlaufende `position` bleibt als Sortier-Fallback erhalten.
+  /// Die optionalen Layout-Parameter erlauben das sofortige Anlegen mit
+  /// Position, Größe und Farbe.
   Future<IrKey> addKey({
     required String remoteId,
     required String label,
     String? iconKey,
     required IrCode code,
+    int? gridRow,
+    int? gridColumn,
+    int? colSpan,
+    int? rowSpan,
+    int? colorValue,
   }) async {
     final trimmed = validateKeyLabel(label);
     return _db.transaction(() async {
@@ -311,12 +372,22 @@ class RemoteRepository {
       final position = existing.isEmpty
           ? 0
           : existing.map((key) => key.position).reduce((a, b) => a > b ? a : b) + 1;
+      final nextRow = existing.isEmpty
+          ? 0
+          : existing
+              .map((key) => key.gridRow + key.rowSpan)
+              .reduce((a, b) => a > b ? a : b);
       final key = IrKey(
         id: _uuid.v4(),
         remoteId: remoteId,
         label: trimmed,
         iconKey: _clean(iconKey),
         position: position,
+        gridRow: _sanitizeNonNegative(gridRow ?? nextRow),
+        gridColumn: _sanitizeNonNegative(gridColumn ?? 0),
+        colSpan: _sanitizeSpan(colSpan ?? 1),
+        rowSpan: _sanitizeSpan(rowSpan ?? 1),
+        colorValue: colorValue,
         code: code,
         createdAt: DateTime.now(),
       );
@@ -326,7 +397,7 @@ class RemoteRepository {
     });
   }
 
-  /// Speichert eine geänderte Taste.
+  /// Speichert eine geänderte Taste inklusive Layout und Farbe.
   Future<void> updateKey(IrKey key) async {
     await _db.transaction(() async {
       await (_db.update(_db.irKeys)..where((t) => t.id.equals(key.id))).write(
@@ -334,10 +405,65 @@ class RemoteRepository {
           label: Value(validateKeyLabel(key.label)),
           iconKey: Value(_clean(key.iconKey)),
           position: Value(key.position),
+          gridRow: Value(_sanitizeNonNegative(key.gridRow)),
+          gridColumn: Value(_sanitizeNonNegative(key.gridColumn)),
+          colSpan: Value(_sanitizeSpan(key.colSpan)),
+          rowSpan: Value(_sanitizeSpan(key.rowSpan)),
+          colorValue: Value(key.colorValue),
           codeJson: Value(jsonEncode(key.code.toJson())),
         ),
       );
       await _touchRemote(key.remoteId);
+    });
+  }
+
+  /// Speichert nur das Layout einer Taste (Position und Größe im Raster).
+  ///
+  /// Die Spannen müssen mindestens 1 sein. `colSpan` wird auf die
+  /// Spaltenzahl der Fernbedienung begrenzt, soweit sie sich ermitteln
+  /// lässt (und auf die bis zum rechten Rasterrand verbleibenden Zellen).
+  Future<void> updateKeyLayout(
+    String keyId, {
+    required int gridRow,
+    required int gridColumn,
+    int colSpan = 1,
+    int rowSpan = 1,
+  }) async {
+    if (gridRow < 0) {
+      throw ArgumentError('Die Zeile der Taste darf nicht negativ sein.');
+    }
+    if (gridColumn < 0) {
+      throw ArgumentError('Die Spalte der Taste darf nicht negativ sein.');
+    }
+    if (colSpan < 1) {
+      throw ArgumentError('Die Breite der Taste muss mindestens 1 betragen.');
+    }
+    if (rowSpan < 1) {
+      throw ArgumentError('Die Höhe der Taste muss mindestens 1 betragen.');
+    }
+    await _db.transaction(() async {
+      final row = await (_db.select(_db.irKeys)..where((t) => t.id.equals(keyId)))
+          .getSingleOrNull();
+      if (row == null) return;
+      var effectiveColSpan = colSpan;
+      final remote = await getRemote(row.remoteId);
+      if (remote != null) {
+        final columns = clampGridColumns(remote.gridColumns);
+        effectiveColSpan = effectiveColSpan.clamp(1, columns);
+        if (gridColumn < columns) {
+          effectiveColSpan =
+              effectiveColSpan.clamp(1, columns - gridColumn);
+        }
+      }
+      await (_db.update(_db.irKeys)..where((t) => t.id.equals(keyId))).write(
+        IrKeysCompanion(
+          gridRow: Value(gridRow),
+          gridColumn: Value(gridColumn),
+          colSpan: Value(effectiveColSpan),
+          rowSpan: Value(rowSpan),
+        ),
+      );
+      await _touchRemote(row.remoteId);
     });
   }
 
@@ -363,9 +489,16 @@ class RemoteRepository {
   }
 
   /// Speichert eine neue Reihenfolge der Tasten (per Drag & Drop).
+  ///
+  /// Neben der fortlaufenden `position` wird das Rasterlayout sequenziell
+  /// neu befüllt: Taste an Index `i` landet in Zeile `i ~/ gridColumns`
+  /// und Spalte `i % gridColumns` der Fernbedienung (Spannen werden auf
+  /// 1×1 zurückgesetzt, damit sich die Zellen nicht überlappen).
   Future<void> reorderKeys(String remoteId, List<String> orderedIds) async {
     await _db.transaction(() async {
       final existing = await getKeys(remoteId);
+      final remote = await getRemote(remoteId);
+      final columns = clampGridColumns(remote?.gridColumns ?? 4);
       final byId = <String, IrKey>{for (final key in existing) key.id: key};
       final ordered = <IrKey>[];
       for (final id in orderedIds) {
@@ -375,9 +508,26 @@ class RemoteRepository {
       // Nicht genannte Tasten bleiben in ihrer bisherigen Reihenfolge hinten.
       ordered.addAll(existing.where((key) => byId.containsKey(key.id)));
       for (var i = 0; i < ordered.length; i++) {
-        if (ordered[i].position == i) continue;
-        await (_db.update(_db.irKeys)..where((t) => t.id.equals(ordered[i].id)))
-            .write(IrKeysCompanion(position: Value(i)));
+        final gridRow = i ~/ columns;
+        final gridColumn = i % columns;
+        final key = ordered[i];
+        if (key.position == i &&
+            key.gridRow == gridRow &&
+            key.gridColumn == gridColumn &&
+            key.colSpan == 1 &&
+            key.rowSpan == 1) {
+          continue;
+        }
+        await (_db.update(_db.irKeys)..where((t) => t.id.equals(key.id)))
+            .write(
+          IrKeysCompanion(
+            position: Value(i),
+            gridRow: Value(gridRow),
+            gridColumn: Value(gridColumn),
+            colSpan: const Value(1),
+            rowSpan: const Value(1),
+          ),
+        );
       }
       await _touchRemote(remoteId);
     });
@@ -407,6 +557,7 @@ class RemoteRepository {
               model: Value(_clean(device.model)),
               iconKey: Value(device.iconKey),
               isFavorite: Value(device.isFavorite),
+              gridColumns: Value(clampGridColumns(device.gridColumns)),
               createdAt: device.createdAt,
               updatedAt: device.updatedAt,
             ),
@@ -424,6 +575,13 @@ class RemoteRepository {
                 label: validateKeyLabel(key.label),
                 iconKey: Value(_clean(key.iconKey)),
                 position: i,
+                gridRow:
+                    Value(_sanitizeNonNegative(key.gridRow)),
+                gridColumn:
+                    Value(_sanitizeNonNegative(key.gridColumn)),
+                colSpan: Value(_sanitizeSpan(key.colSpan)),
+                rowSpan: Value(_sanitizeSpan(key.rowSpan)),
+                colorValue: Value(key.colorValue),
                 codeJson: jsonEncode(key.code.toJson()),
                 createdAt: key.createdAt,
               ),

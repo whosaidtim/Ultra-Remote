@@ -240,7 +240,7 @@ class _RemoteDialogState extends State<_RemoteDialog> {
               ),
               const SizedBox(height: 10),
               IconPickerGrid(
-                options: IconCatalog.deviceIcons,
+                options: IconCatalog.allIcons,
                 selectedKey: _iconKey,
                 onChanged: (key) => setState(() {
                   _iconTouched = true;

@@ -22,7 +22,16 @@ class ExportDialogResult {
   final ExportAction action;
   final Set<String>? selectedRemoteIds;
 
-  const ExportDialogResult({required this.action, this.selectedRemoteIds});
+  /// Ob das eigene Layout (Positionen, Größen, Farben) mit exportiert
+  /// werden soll. `false` entfernt die Layout-Felder aus dem Backup
+  /// (Kompatibilität, z. B. für einfache Empfänger).
+  final bool includeLayout;
+
+  const ExportDialogResult({
+    required this.action,
+    this.selectedRemoteIds,
+    this.includeLayout = true,
+  });
 }
 
 /// Ein Eintrag in der Geräteauswahl des Export-Dialogs.
@@ -72,11 +81,18 @@ Future<ExportDialogResult?> showExportDialog(
 /// Popup für das vollständige Backup: ein Satz Inhalt, dann Teilen oder
 /// Speichern. Bewusst schlicht gehalten, damit der Export keine weitere
 /// Hürde hat.
-class _FullExportDialog extends StatelessWidget {
+class _FullExportDialog extends StatefulWidget {
   /// Optionaler kurzer Inhaltssatz; ohne Wert wird der Standardtext gezeigt.
   final String? summary;
 
   const _FullExportDialog({this.summary});
+
+  @override
+  State<_FullExportDialog> createState() => _FullExportDialogState();
+}
+
+class _FullExportDialogState extends State<_FullExportDialog> {
+  bool _includeLayout = true;
 
   @override
   Widget build(BuildContext context) {
@@ -89,9 +105,22 @@ class _FullExportDialog extends StatelessWidget {
       // Breitenabfrage des AlertDialogs (siehe Auswahl-Dialog unten).
       content: SizedBox(
         width: 440,
-        child: Text(
-          summary ?? 'Alle Räume, Fernbedienungen und Makros.',
-          style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              widget.summary ?? 'Alle Räume, Fernbedienungen und Makros.',
+              style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Eigenes Layout mit exportieren'),
+              subtitle: const Text('Positionen, Größen und Farben der Tasten'),
+              value: _includeLayout,
+              onChanged: (value) => setState(() => _includeLayout = value),
+            ),
+          ],
         ),
       ),
       actions: <Widget>[
@@ -103,7 +132,10 @@ class _FullExportDialog extends StatelessWidget {
           onPressed: () {
             Haptics.press();
             Navigator.of(context).pop(
-              const ExportDialogResult(action: ExportAction.save),
+              ExportDialogResult(
+                action: ExportAction.save,
+                includeLayout: _includeLayout,
+              ),
             );
           },
           icon: const Icon(Icons.save_alt, size: 18),
@@ -113,7 +145,10 @@ class _FullExportDialog extends StatelessWidget {
           onPressed: () {
             Haptics.press();
             Navigator.of(context).pop(
-              const ExportDialogResult(action: ExportAction.share),
+              ExportDialogResult(
+                action: ExportAction.share,
+                includeLayout: _includeLayout,
+              ),
             );
           },
           icon: const Icon(Icons.share_outlined, size: 18),
@@ -147,6 +182,7 @@ class _SelectionExportDialogState extends State<_SelectionExportDialog> {
   // nur weil der Nutzer das Popup versehentlich bestätigt. Wer alles
   // braucht, nutzt „Alle auswählen“ oder gleich das Vollbackup-Popup.
   final Set<String> _selected = <String>{};
+  bool _includeLayout = true;
 
   bool get _allSelected =>
       widget.devices.isNotEmpty && _selected.length == widget.devices.length;
@@ -183,6 +219,7 @@ class _SelectionExportDialogState extends State<_SelectionExportDialog> {
         // Snapshot: Die Auswahl darf sich nach dem Schließen nicht mehr
         // verändern, der Aufrufer arbeitet asynchron weiter damit.
         selectedRemoteIds: Set<String>.of(_selected),
+        includeLayout: _includeLayout,
       ),
     );
   }
@@ -313,6 +350,13 @@ class _SelectionExportDialogState extends State<_SelectionExportDialog> {
                     );
                   },
                 ),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Eigenes Layout mit exportieren'),
+                subtitle: const Text('Positionen, Größen und Farben der Tasten'),
+                value: _includeLayout,
+                onChanged: (value) => setState(() => _includeLayout = value),
               ),
             ],
           ],

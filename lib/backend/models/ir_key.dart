@@ -12,6 +12,21 @@ class IrKey {
   /// Position im Tastenraster (aufsteigend).
   final int position;
 
+  /// Zeile im WYSIWYG-Raster (0-basiert).
+  final int gridRow;
+
+  /// Spalte im WYSIWYG-Raster (0-basiert).
+  final int gridColumn;
+
+  /// Breite der Taste in Rasterzellen (mindestens 1).
+  final int colSpan;
+
+  /// Höhe der Taste in Rasterzellen (mindestens 1).
+  final int rowSpan;
+
+  /// Eigene Farbe der Taste als ARGB-Wert; `null` = Standardfarbe.
+  final int? colorValue;
+
   /// Das gesendete IR-Signal.
   final IrCode code;
   final DateTime createdAt;
@@ -24,6 +39,11 @@ class IrKey {
     required this.code,
     required this.createdAt,
     this.iconKey,
+    this.gridRow = 0,
+    this.gridColumn = 0,
+    this.colSpan = 1,
+    this.rowSpan = 1,
+    this.colorValue,
   });
 
   IrKey copyWith({
@@ -31,6 +51,12 @@ class IrKey {
     String? iconKey,
     bool clearIcon = false,
     int? position,
+    int? gridRow,
+    int? gridColumn,
+    int? colSpan,
+    int? rowSpan,
+    int? colorValue,
+    bool clearColor = false,
     IrCode? code,
   }) {
     return IrKey(
@@ -39,6 +65,11 @@ class IrKey {
       label: label ?? this.label,
       iconKey: clearIcon ? null : (iconKey ?? this.iconKey),
       position: position ?? this.position,
+      gridRow: gridRow ?? this.gridRow,
+      gridColumn: gridColumn ?? this.gridColumn,
+      colSpan: colSpan ?? this.colSpan,
+      rowSpan: rowSpan ?? this.rowSpan,
+      colorValue: clearColor ? null : (colorValue ?? this.colorValue),
       code: code ?? this.code,
       createdAt: createdAt,
     );

@@ -12,7 +12,14 @@ import '../utils/icon_catalog.dart';
 /// für die Einbettung in bereits scrollbaren Ansichten (z. B.
 /// `SingleChildScrollView` oder `ListView`), weil es seine Höhe selbst
 /// begrenzt.
-class IconPickerGrid extends StatelessWidget {
+///
+/// Mit [showSearch] (Standard `true`) steht über dem Raster ein Suchfeld,
+/// das nach Bezeichnung und Schlüssel filtert. Das macht die Gesamtliste
+/// aller Material-Symbole (`IconCatalog.allIcons`, mehrere tausend Einträge)
+/// erst nutzbar, ohne an der API der Aufrufer etwas zu ändern. Das
+/// Suchfeld wird nie automatisch fokussiert, sodass sich beim Öffnen eines
+/// Dialogs die Tastatur nicht von selbst öffnet.
+class IconPickerGrid extends StatefulWidget {
   final List<IconOption> options;
   final String? selectedKey;
   final ValueChanged<String?> onChanged;
@@ -28,6 +35,10 @@ class IconPickerGrid extends StatelessWidget {
   /// verfügbaren Breite so berechnet, dass die Zellen etwa 48 dp breit sind.
   final int? crossAxisCount;
 
+  /// Wenn `true` (Standard), wird über dem Raster ein Suchfeld
+  /// („Symbol suchen“) gezeigt, das nach Bezeichnung und Schlüssel filtert.
+  final bool showSearch;
+
   const IconPickerGrid({
     super.key,
     required this.options,
@@ -36,20 +47,72 @@ class IconPickerGrid extends StatelessWidget {
     this.allowNone = false,
     this.maxHeight = 240,
     this.crossAxisCount,
+    this.showSearch = true,
   });
+
+  @override
+  State<IconPickerGrid> createState() => _IconPickerGridState();
+}
+
+class _IconPickerGridState extends State<IconPickerGrid> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  /// Optionen nach aktueller Suche: ohne Eingabe alle, sonst nur Treffer,
+  /// deren Bezeichnung oder Schlüssel die Suche enthält (Groß-/Kleinschreibung
+  /// egal). Eine Suche mit Leerzeichen wird zusätzlich als Schlüsselform
+  /// mit '_' geprüft (z. B. „power settings“ findet 'power_settings_new').
+  List<IconOption> get _filteredOptions {
+    final query = _query.trim().toLowerCase();
+    if (query.isEmpty) return widget.options;
+    final keyQuery = query.replaceAll(' ', '_');
+    return widget.options.where((option) {
+      final label = option.label.toLowerCase();
+      final key = option.key.toLowerCase();
+      return label.contains(query) ||
+          key.contains(query) ||
+          key.contains(keyQuery);
+    }).toList();
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() => _query = '');
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final entries = <IconOption?>[if (allowNone) null, ...options];
+    final queryActive = _query.trim().isNotEmpty;
+    // „Kein Symbol“ nur ohne aktive Suche anbieten, damit ein leeres
+    // Suchergebnis nicht fälschlich als einziger Eintrag erscheint.
+    final entries = <IconOption?>[
+      if (widget.allowNone && !queryActive) null,
+      ..._filteredOptions,
+    ];
     const cellSize = 48.0;
     const spacing = 8.0;
-    return LayoutBuilder(
+    final grid = LayoutBuilder(
       builder: (context, constraints) {
+        if (entries.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'Keine Symbole gefunden',
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          );
+        }
         final width = constraints.maxWidth;
         final hasBoundedWidth = width.isFinite && width > 0;
-        final columns = crossAxisCount != null
-            ? math.max(1, crossAxisCount!)
+        final columns = widget.crossAxisCount != null
+            ? math.max(1, widget.crossAxisCount!)
             : hasBoundedWidth
             ? math.max(1, ((width + spacing) / (cellSize + spacing)).floor())
             : 6;
@@ -59,13 +122,9 @@ class IconPickerGrid extends StatelessWidget {
             ? (width - spacing * (columns - 1)) / columns
             : cellSize;
         final effectiveCellExtent = cellExtent > 0 ? cellExtent : cellSize;
-        final rows = entries.isEmpty
-            ? 0
-            : (entries.length + columns - 1) ~/ columns;
-        final contentHeight = rows == 0
-            ? 0.0
-            : rows * effectiveCellExtent + (rows - 1) * spacing;
-        final height = math.min(contentHeight, maxHeight);
+        final rows = (entries.length + columns - 1) ~/ columns;
+        final contentHeight = rows * effectiveCellExtent + (rows - 1) * spacing;
+        final height = math.min(contentHeight, widget.maxHeight);
         return SizedBox(
           height: height,
           child: GridView.builder(
@@ -83,12 +142,12 @@ class IconPickerGrid extends StatelessWidget {
                 child: _IconChoice(
                   option: option,
                   selected: option == null
-                      ? selectedKey == null
-                      : selectedKey == option.key,
+                      ? widget.selectedKey == null
+                      : widget.selectedKey == option.key,
                   scheme: scheme,
                   onTap: () {
                     Haptics.tap();
-                    onChanged(option?.key);
+                    widget.onChanged(option?.key);
                   },
                 ),
               );
@@ -96,6 +155,31 @@ class IconPickerGrid extends StatelessWidget {
           ),
         );
       },
+    );
+    if (!widget.showSearch) return grid;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        TextField(
+          controller: _searchController,
+          decoration: InputDecoration(
+            labelText: 'Symbol suchen',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: queryActive
+                ? IconButton(
+                    icon: const Icon(Icons.close),
+                    tooltip: 'Suche löschen',
+                    onPressed: _clearSearch,
+                  )
+                : null,
+            isDense: true,
+          ),
+          onChanged: (value) => setState(() => _query = value),
+        ),
+        const SizedBox(height: 8),
+        grid,
+      ],
     );
   }
 }

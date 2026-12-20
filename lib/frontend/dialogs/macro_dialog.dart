@@ -51,7 +51,7 @@ class _MacroDialogState extends State<_MacroDialog> {
     _nameController = TextEditingController(text: existing?.name ?? '');
     _descriptionController = TextEditingController(text: existing?.description ?? '');
     _iconKey = existing?.iconKey ?? 'movie';
-    if (!IconCatalog.macroIcons.any((option) => option.key == _iconKey)) {
+    if (!IconCatalog.allIcons.any((option) => option.key == _iconKey)) {
       _iconKey = 'movie';
     }
   }
@@ -130,7 +130,7 @@ class _MacroDialogState extends State<_MacroDialog> {
               ),
               const SizedBox(height: 10),
               IconPickerGrid(
-                options: IconCatalog.macroIcons,
+                options: IconCatalog.allIcons,
                 selectedKey: _iconKey,
                 onChanged: (key) => setState(() => _iconKey = key ?? 'movie'),
               ),

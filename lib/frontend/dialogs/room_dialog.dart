@@ -69,7 +69,7 @@ class _RoomDialogState extends State<_RoomDialog> {
     final existing = widget.existing;
     _nameController = TextEditingController(text: existing?.name ?? '');
     _iconKey = existing?.iconKey ?? 'sofa';
-    if (!IconCatalog.roomIcons.any((option) => option.key == _iconKey)) {
+    if (!IconCatalog.allIcons.any((option) => option.key == _iconKey)) {
       _iconKey = 'other';
     }
     _colorValue = existing?.colorValue;
@@ -139,7 +139,6 @@ class _RoomDialogState extends State<_RoomDialog> {
             children: <Widget>[
               TextField(
                 controller: _nameController,
-                autofocus: true,
                 textCapitalization: TextCapitalization.sentences,
                 maxLength: 80,
                 decoration: InputDecoration(
@@ -157,7 +156,7 @@ class _RoomDialogState extends State<_RoomDialog> {
               Text('Symbol', style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant)),
               const SizedBox(height: 10),
               IconPickerGrid(
-                options: IconCatalog.roomIcons,
+                options: IconCatalog.allIcons,
                 selectedKey: _iconKey,
                 onChanged: (key) => setState(() => _iconKey = key ?? 'other'),
               ),

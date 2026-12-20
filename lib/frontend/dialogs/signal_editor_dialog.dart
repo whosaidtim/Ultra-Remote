@@ -346,7 +346,7 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
                     if (_showIconPicker) ...<Widget>[
                       const SizedBox(height: 10),
                       IconPickerGrid(
-                        options: IconCatalog.keyIcons,
+                        options: IconCatalog.allIcons,
                         selectedKey: _iconKey,
                         allowNone: true,
                         onChanged: (key) => setState(() {
@@ -434,12 +434,7 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
     );
   }
 
-  String _iconLabel(String key) {
-    for (final option in IconCatalog.keyIcons) {
-      if (option.key == key) return option.label;
-    }
-    return key;
-  }
+  String _iconLabel(String key) => IconCatalog.labelForKey(key) ?? key;
 
   List<Widget> _buildFormatFields(ColorScheme scheme) {
     switch (_format) {

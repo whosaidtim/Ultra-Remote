@@ -21,11 +21,26 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.defaults() : super(driftDatabase(name: 'ultra_remote'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (migrator) => migrator.createAll(),
+        onUpgrade: (migrator, from, to) async {
+          if (from < 2) {
+            // Schema v1 → v2 (WYSIWYG-Layout): Neue Spalten mit ihren
+            // Standardwerten ergänzen. Vorhandene Tasten behalten ihre
+            // `position`; `grid_row`/`grid_column` stehen bei Altzeilen
+            // zunächst auf 0. Die Anzeige nutzt in diesem Fall einen
+            // Fallback (Position → Zelle), wenn alle Spalten 0 sind.
+            await migrator.addColumn(remotes, remotes.gridColumns);
+            await migrator.addColumn(irKeys, irKeys.gridRow);
+            await migrator.addColumn(irKeys, irKeys.gridColumn);
+            await migrator.addColumn(irKeys, irKeys.colSpan);
+            await migrator.addColumn(irKeys, irKeys.rowSpan);
+            await migrator.addColumn(irKeys, irKeys.colorValue);
+          }
+        },
         beforeOpen: (details) async {
           // Fremdschlüssel (Kaskadieren, NULL setzen) aktivieren.
           await customStatement('PRAGMA foreign_keys = ON');

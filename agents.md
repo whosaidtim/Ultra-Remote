@@ -90,7 +90,7 @@ Das Flutter-Projekt liegt im Repository-Root. Die fachliche Trennung erfolgt üb
 │       │   ├── shell/            app_shell.dart – NavigationBar (4 Tabs) + Empfang eingehender .ultraremote-Dateien
 │       │   ├── home/             home_screen.dart – Favoriten, Fernbedienungen, Räume, Sortierung
 │       │   ├── room/             room_screen.dart – Raum mit eigener Sortierung
-│       │   ├── remote/           remote_screen.dart (Tastenraster), remote_editor_screen.dart
+│       │   ├── remote/           remote_screen.dart (WYSIWYG-Tastenraster), remote_editor_screen.dart (WYSIWYG-Editor)
 │       │   ├── macros/           macros_screen.dart, macro_editor_screen.dart, macro_run_screen.dart
 │       │   ├── finder/           signal_finder_screen.dart – Markenauswahl + Test-Fernbedienung
 │       │   ├── tv_killer/        tv_killer_screen.dart
@@ -135,7 +135,7 @@ NEC, NEC2, NECext (16-Bit-Adresse), NEC42, NECx1, NECx2, Samsung32, Samsung36, R
 
 ### Datenbank (Drift)
 
-- Tabellen: `rooms`, `remotes`, `ir_keys`, `macros`, `macro_steps`, `sort_settings` (Fremdschlüssel mit `ON DELETE SET NULL`/`CASCADE`, `PRAGMA foreign_keys = ON`).
+- Tabellen: `rooms`, `remotes`, `ir_keys`, `macros`, `macro_steps`, `sort_settings` (Fremdschlüssel mit `ON DELETE SET NULL`/`CASCADE`, `PRAGMA foreign_keys = ON`). Schema-Version 2: `remotes.grid_columns` (Default 4) sowie `ir_keys.grid_row/grid_column/col_span/row_span/color_value` für das WYSIWYG-Tastenlayout (Migration per `addColumn`; Altzeilen behalten `position`, das Frontend leitet Zellen daraus ab, wenn Raster ungültig/überlappend ist).
 - Sortierung: Scopes `home_rooms`, `home_remotes`, `room:<id>`; `sort_settings` speichert `sort_mode` (`az`, `za`, `custom`) und `custom_order` als JSON-Liste von IDs. `sortBySetting` sortiert in Dart.
 - Datumsangaben in der DB sind lokale `DateTime`; im Export UTC-ISO-Strings.
 - Wichtig: Spalten-/Zeilennamen sind englisch, Nutzertexte deutsch.
@@ -166,7 +166,7 @@ NEC, NEC2, NECext (16-Bit-Adresse), NEC42, NECx1, NECx2, Samsung32, Samsung36, R
 
 ### `.ultraremote`-Format
 
-JSON: `format: "ultraremote"`, `version: 1`, `app: "Ultra Remote"`, `exportedAt`, `scope: "full" | "selection"`, `rooms`, `remotes` (mit `keys`, jede mit `code`), `macros` (mit `steps` inkl. `delayMsAfter`). Decoder wirft `UltraRemoteFormatException` mit deutschen Meldungen. Import ist Upsert per ID (nichts wird gelöscht); `asCopy: true` vergibt für Fernbedienungen neue IDs und hängt „ (Kopie)“ an. Dateiendung `.ultraremote`, MIME-Typ `application/x-ultraremote`.
+JSON: `format: "ultraremote"`, `version: 2` (Decode akzeptiert auch v1), `app: "Ultra Remote"`, `exportedAt`, `scope: "full" | "selection"`, `rooms`, `remotes` (mit `gridColumns` und `keys`, jede mit `code` sowie `gridRow/gridColumn/colSpan/rowSpan/colorValue`), `macros` (mit `steps` inkl. `delayMsAfter`). Export mit `includeLayout: false` lässt alle Layoutfelder weg (Kompatibilität für einfache Empfänger); im Export-Popup per Schalter „Eigenes Layout mit exportieren“ wählbar. Decoder wirft `UltraRemoteFormatException` mit deutschen Meldungen. Import ist Upsert per ID (nichts wird gelöscht); `asCopy: true` vergibt für Fernbedienungen neue IDs und hängt „ (Kopie)“ an. Dateiendung `.ultraremote`, MIME-Typ `application/x-ultraremote`. Flipper-Export: `FlipperSignalConverter.remoteToIrFileContent(remote)` erzeugt eine `.ir`-Datei in Raster-Reihenfolge (Icons werden nie Namen – immer der Text/Fallback der Taste, max. 24 Zeichen; nicht umwandelbare Tasten werden übersprungen und gezählt); Einstieg im Aktionsmenü der Remote-Ansicht („Als Flipper-.ir exportieren“).
 
 ### Widget-Tests (wichtig!)
 
@@ -185,7 +185,9 @@ JSON: `format: "ultraremote"`, `version: 1`, `app: "Ultra Remote"`, `exportedAt`
 - Datei-Kodierung: PowerShell 5.1 ist hier OEM-codiert; deutsche Texte in Dateien mit dem Write/Edit-Tool schreiben, nicht per Shell-Heredoc. `Get-Content` ohne `-Encoding UTF8` zeigt Umlaute falsch an, die Dateien sind aber UTF-8.
 - Haptik: `Haptics.tap()/press()/heavy()` (berücksichtigt die Einstellung `hapticsEnabled`).
 - Fehlermeldungen für Nutzer auf Deutsch und konkret; `IrValidationException`, `FlipperParseException`, `UltraRemoteFormatException`, `IrTransmissionException` tragen deutsche Meldungen.
-- Icons: Schlüssel → `IconData` in `frontend/utils/icon_catalog.dart` (Räume 47, Geräte 42, Tasten 79, Makros 36; bestehende Keys sind stabil und dürfen nicht umbenannt werden). `IconPickerGrid` (`widgets/icon_picker.dart`) ist ein scrollbares Grid mit begrenzter Höhe (Parameter `maxHeight`, Default 240 dp; Zellen ~48 dp) statt `Wrap`. Startbildschirm-FABs: zwei gleich große Extended-Buttons („+ Ordner“ mit `Icons.create_new_folder_outlined`, „+ Fernbedienung“ mit `Icons.settings_remote`).
+- Icons: Schlüssel → `IconData` in `frontend/utils/icon_catalog.dart` (Räume 47, Geräte 42, Tasten 79, Makros 36; bestehende Keys sind stabil und dürfen nicht umbenannt werden) plus Gesamtliste `IconCatalog.allIcons` (8959 Einträge: kuratierte Listen + alle 8825 Material-Icons aus `utils/all_material_icons.dart`, generiert per `tool/generate_material_icons.dart` aus dem Pub-Cache; kuratierte Keys haben Vorrang). Alle Icon-Dialoge nutzen `allIcons`. `IconPickerGrid` (`widgets/icon_picker.dart`) ist ein scrollbares Grid mit begrenzter Höhe (Parameter `maxHeight`, Default 240 dp; Zellen ~48 dp) statt `Wrap`, mit Suchfeld („Symbol suchen“, Parameter `showSearch`). Startbildschirm-FABs: zwei gleich große Extended-Buttons („+ Ordner“ mit `Icons.create_new_folder_outlined`, „+ Fernbedienung“ mit `Icons.settings_remote`).
+- WYSIWYG-Remote-Editor (`remote_editor_screen.dart` + `widgets/remote_layout_editor.dart`): Canvas zeigt das echte Raster (`device.gridColumns` 2–6, `gridRow/gridColumn/colSpan/rowSpan` je Taste). Ziehen per Long-Press-Drag mit Home-Screen-Verdrängung (überlappende Nachbarn weichen in Leserichtung in freie Zellen, `resolveKeyLayout`), Resize über Griffe rechts/unten/Ecke plus Schrittbuttons im Auswahl-Panel, Speicherung per `updateKeyLayout` beim Loslassen (Autosave). Auswahl-Panel je Taste: Text (immer nicht-leer; Fallback aus Icon-Label/ButtonNaming, sonst „Taste“), Icon (`IconPickerGrid` mit Gesamtliste), Farbe (Presets + RGB-Picker, `colorValue`), Signal bearbeiten, Löschen/Duplizieren. Die Remote-Ansicht (`remote_screen.dart`) rendert dasselbe Raster (eigener SliverGrid-Delegate mit Spans, Alt-Daten-Fallback, Farbe mit Luminanz-Text/Icon).
+- Raum-Dialog fokussiert das Namensfeld beim Bearbeiten NICHT automatisch (kein `autofocus` im `room_dialog.dart` – sonst öffnet sich die Tastatur auch, wenn man nur Farbe/Icon ändern will).
 - Eigene Farben: `showColorPickerDialog` (`widgets/color_picker.dart`) mit RGB-Slidern (0–255, 255 Teilungen), HEX-Eingabe mit deutscher Validierung und großer Farb-Vorschau; im Raum-Dialog als zusätzlicher Punkt neben den Presets (Ergebnis bleibt ARGB-int `colorValue`, eigene Farben werden vorbefüllt und bleiben auswählbar). Presets leben in `room_dialog.dart` (`kRoomColorChoices`).
 - Einstellungen/„Über“-UI: keine Lizenzhinweise und keine technischen Begriffe wie `ConsumerIrManager` in der Oberfläche. Datenquellen als Zeilen „Quelle • Anzahl“ (Flipper-IRDB, android-ir-blaster, tvkill) unter „Über“; Hardware-Status schlicht „IR-Blaster vorhanden/nicht vorhanden“ und „IR-Empfänger vorhanden/nicht vorhanden“, Sendefrequenzen als Chips (`formatCarrierRange` in `backend/util/formatting.dart`). Die Karte „Daten & Backup“ enthält nur „Import, Export & Teilen“ (keine Gerätedatenbank mehr).
 - `AppDatabase.defaults()` nutzt `driftDatabase(name: 'ultra_remote')`.
@@ -231,7 +233,7 @@ $env:JAVA_HOME = "C:\Users\whosaidtim\jdk21"
 - [x] Natives Android: IR-Blaster-Kanal, Datei-Intent-Kanal, Manifest-Filter, FileProvider
 - [x] Theme, Dynamic Colors, Router, App-Shell (4 Tabs) inkl. Makros-Button oben rechts auf dem Startbildschirm und Empfang eingehender `.ultraremote`-Dateien
 - [x] Startbildschirm, Räume, Favoriten, Sortierung (A–Z, Z–A, Drag & Drop, persistent)
-- [x] Fernbedienungs-Ansicht & Editor, Signal-Editor mit Validierung und „Signal testen“
+- [x] Fernbedienungs-Ansicht (WYSIWYG-Raster mit Layout/Farben) & WYSIWYG-Editor (Ziehen mit Verdrängung, Resize Breite/Höhe, Text/Icon/Farbe je Taste, Fallback-Text), Signal-Editor mit Validierung und „Signal testen“
 - [x] Makros (Übersicht, Editor, Ausführung mit Fortschritt/Stopp)
 - [x] Signal-Finder mit Pflicht-Testtasten, Übernahme als Fernbedienung, kompaktem Geräteart-Feld (Default: Alle Kategorien, Favoriten oben), übersetzten Kategorien, zusammengeführten Marken (u. a. Amazon/AmazonBasics) und Sortierung nach Herstellergröße/A–Z/Z–A/Anzahl
 - [x] Import/Export/Teilen (`.ultraremote`, IR-Blaster-Backup und Flipper-`.ir` über einen Smart-Import-Button mit Geräteauswahl; Export über einen Button mit Auswahl komplett/einzelne Geräte)

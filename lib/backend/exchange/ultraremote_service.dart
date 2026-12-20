@@ -70,20 +70,27 @@ class UltraRemoteService {
   // ---------------------------------------------------------------------
 
   /// Exportiert alle Räume, Fernbedienungen und Makros.
-  Future<String> exportFullJson() async {
+  ///
+  /// Mit [includeLayout] = false wird ein layoutfreier Export erzeugt
+  /// (abwärtskompatibel: keine Rasterfelder, Tasten in Listenreihenfolge).
+  Future<String> exportFullJson({bool includeLayout = true}) async {
     final package = UltraRemotePackage(
       scope: UltraRemoteScope.full,
       exportedAt: DateTime.now(),
       rooms: await roomsRepo.getRooms(),
       remotes: await remotesRepo.getAllRemotesWithKeys(),
       macros: await macrosRepo.getAllMacrosWithSteps(),
+      includeLayout: includeLayout,
     );
     return codec.encode(package);
   }
 
   /// Exportiert die ausgewählten Fernbedienungen (inklusive der Räume, in
   /// denen sie liegen).
-  Future<String> exportRemotesJson(List<String> remoteIds) async {
+  Future<String> exportRemotesJson(
+    List<String> remoteIds, {
+    bool includeLayout = true,
+  }) async {
     final selected = <RemoteWithKeys>[];
     final neededRoomIds = <String>{};
     for (final id in remoteIds) {
@@ -100,13 +107,20 @@ class UltraRemoteService {
       exportedAt: DateTime.now(),
       rooms: rooms,
       remotes: selected,
+      includeLayout: includeLayout,
     );
     return codec.encode(package);
   }
 
   /// Exportiert genau eine Fernbedienung (für die Teilen-Funktion).
-  Future<String> exportSingleRemoteJson(String remoteId) =>
-      exportRemotesJson(<String>[remoteId]);
+  Future<String> exportSingleRemoteJson(
+    String remoteId, {
+    bool includeLayout = true,
+  }) =>
+      exportRemotesJson(
+        <String>[remoteId],
+        includeLayout: includeLayout,
+      );
 
   // ---------------------------------------------------------------------
   // Import
@@ -240,6 +254,7 @@ class UltraRemoteService {
         model: device.model,
         iconKey: device.iconKey,
         isFavorite: false,
+        gridColumns: device.gridColumns,
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),
       ),
@@ -251,6 +266,11 @@ class UltraRemoteService {
             label: remote.keys[i].label,
             iconKey: remote.keys[i].iconKey,
             position: i,
+            gridRow: remote.keys[i].gridRow,
+            gridColumn: remote.keys[i].gridColumn,
+            colSpan: remote.keys[i].colSpan,
+            rowSpan: remote.keys[i].rowSpan,
+            colorValue: remote.keys[i].colorValue,
             code: remote.keys[i].code,
             createdAt: DateTime.now(),
           ),
