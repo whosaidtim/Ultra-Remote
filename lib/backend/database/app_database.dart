@@ -21,7 +21,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.defaults() : super(driftDatabase(name: 'ultra_remote'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -39,6 +39,12 @@ class AppDatabase extends _$AppDatabase {
             await migrator.addColumn(irKeys, irKeys.colSpan);
             await migrator.addColumn(irKeys, irKeys.rowSpan);
             await migrator.addColumn(irKeys, irKeys.colorValue);
+          }
+          if (from < 3) {
+            // Schema v2 → v3 (Button-Form): Spalte `button_shape` mit
+            // Standard 'rounded' ergänzen; vorhandene Tasten behalten
+            // damit das bisherige abgerundete Aussehen.
+            await migrator.addColumn(irKeys, irKeys.buttonShape);
           }
         },
         beforeOpen: (details) async {

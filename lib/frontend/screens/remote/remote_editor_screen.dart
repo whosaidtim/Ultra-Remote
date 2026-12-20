@@ -8,17 +8,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../../backend/ir/ir_code_describer.dart';
 import '../../../backend/models/ir_key.dart';
 import '../../../backend/models/remote_device.dart';
-import '../../../backend/models/room.dart';
 import '../../dialogs/common_dialogs.dart';
 import '../../dialogs/signal_editor_dialog.dart';
 import '../../providers/app_providers.dart';
-import '../../providers/home_providers.dart';
 import '../../providers/remote_providers.dart';
+import '../../screens/shared/icon_picker_screen.dart';
 import '../../utils/feedback.dart';
 import '../../utils/haptics.dart';
 import '../../utils/icon_catalog.dart';
 import '../../widgets/color_picker.dart';
-import '../../widgets/icon_picker.dart';
 import '../../widgets/remote_layout_editor.dart';
 
 /// Farb-Presets für die Tastenfarbe (zusätzlich zum RGB-Picker).
@@ -34,13 +32,28 @@ const List<Color> _kButtonColorPresets = <Color>[
   Color(0xFF546E7A),
 ];
 
-/// Editor einer Fernbedienung: Details-Formular (Name, Kategorie, Ort,
-/// Symbol) oben und darunter der WYSIWYG-Editor für das Tastenlayout.
+/// Fullscreen-Tasten-Editor einer Fernbedienung: nur die Tasten.
 ///
-/// Layout-Änderungen (Ziehen, Größe, Spaltenzahl) und Erscheinungsbild-
-/// Änderungen (Text, Symbol, Farbe) werden sofort gespeichert (Autosave
-/// über `updateKeyLayout`/`setRemoteGridColumns`/`updateKey`); der
-/// „Speichern“-Button oben rechts sichert nur die Geräte-Details.
+/// Die Seite enthält bewusst kein Details-Formular mehr (Name,
+/// Kategorie, Marke, Modell, Ort, Favorit, Geräte-Symbol). Diese
+/// Felder bearbeitet weiterhin der Dialog „Details bearbeiten“
+/// (`editRemoteFlow` in `remote_actions.dart` bzw. `remote_dialog.dart`)
+/// – der Editor hier ist ausschließlich für das Tastenlayout da.
+///
+/// Ein „Speichern“-Button ist deshalb entfallen: Es gibt keine
+/// ungespeicherten Formulardaten mehr. Layout (Ziehen, Pinch-Größe,
+/// Spaltenzahl) und Erscheinungsbild (Text, Symbol, Farbe, Form)
+/// werden wie bisher sofort gespeichert (Autosave über
+/// `updateKeyLayout`/`setRemoteGridColumns`/`updateKey`); das sagt
+/// auch die Unterzeile im AppBar-Titel dem Nutzer.
+///
+/// Aufbau: kompakte Werkzeugzeile (Spaltenzahl als Slider 2–12,
+/// „Taste hinzufügen“) oben, das große Raster-Canvas in einem
+/// eigenen Scrollbereich in der Mitte (scrollbar nur, wenn das
+/// Raster höher als der Bildschirm ist; Ziehen auf Tasten löst
+/// über den Long-Press-Drag aus und scrollt nicht versehentlich)
+/// und darunter das Bearbeitungs-Panel der gewählten Taste in
+/// einem fest begrenzten Bereich, der intern scrollt.
 class RemoteEditorScreen extends ConsumerStatefulWidget {
   final String remoteId;
 
@@ -51,19 +64,20 @@ class RemoteEditorScreen extends ConsumerStatefulWidget {
 }
 
 class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
-  final TextEditingController _nameController = TextEditingController();
-  final TextEditingController _brandController = TextEditingController();
-  final TextEditingController _modelController = TextEditingController();
   final TextEditingController _buttonLabelController = TextEditingController();
-  DeviceCategory _category = DeviceCategory.tv;
-  String _iconKey = 'tv';
-  bool _isFavorite = false;
-  String? _roomId;
   bool _initialized = false;
-  bool _saving = false;
-  String? _nameError;
 
+  /// Zuletzt gespeicherte Spaltenzahl (wird beim Slider-Loslassen
+  /// per `setRemoteGridColumns` persistiert).
   int _gridColumns = 4;
+
+  /// Vorschau-Wert während des Slider-Ziehens (noch nicht gespeichert).
+  int? _gridColumnsPreview;
+
+  /// Anzeige- wirksame Spaltenzahl (Vorschau, solange gezogen wird).
+  int get _effectiveGridColumns =>
+      clampKeyGridColumns(_gridColumnsPreview ?? _gridColumns);
+
   String? _selectedKeyId;
 
   /// Tasten-ID, für die [_buttonLabelController] gerade befüllt ist.
@@ -72,8 +86,8 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   /// Zuletzt per Provider gelieferte Tasten (für verzögertes Speichern).
   List<IrKey> _lastKeys = const <IrKey>[];
 
-  /// Live-Vorschau des Bearbeitungs-Panels (Text/Symbol/Farbe), bis die
-  /// gespeicherten Tasten die Werte erreicht haben.
+  /// Live-Vorschau des Bearbeitungs-Panels (Text/Symbol/Farbe/Form), bis
+  /// die gespeicherten Tasten die Werte erreicht haben.
   final Map<String, KeyAppearanceOverride> _appearanceOverrides =
       <String, KeyAppearanceOverride>{};
   Timer? _labelSaveTimer;
@@ -81,23 +95,13 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   @override
   void dispose() {
     _labelSaveTimer?.cancel();
-    _nameController.dispose();
-    _brandController.dispose();
-    _modelController.dispose();
     _buttonLabelController.dispose();
     super.dispose();
   }
 
   void _initializeFrom(RemoteDevice device) {
     _initialized = true;
-    _nameController.text = device.name;
-    _brandController.text = device.brand ?? '';
-    _modelController.text = device.model ?? '';
-    _category = device.category;
-    _iconKey = device.iconKey;
-    _isFavorite = device.isFavorite;
-    _roomId = device.roomId;
-    _gridColumns = device.gridColumns.clamp(2, 6).toInt();
+    _gridColumns = clampKeyGridColumns(device.gridColumns);
   }
 
   /// Absoluter Fallback für eine leere Bezeichnung: Aus dem Symbol wird
@@ -131,6 +135,15 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     return override != null ? override.colorValue : key.colorValue;
   }
 
+  /// Aktuelle Form-Kennung einer Taste (Vorschau schlägt gespeicherten
+  /// Wert), normalisiert auf eine Kennung aus `IrButtonShape`.
+  String _shapeOf(IrKey key) {
+    final override = _appearanceOverrides[key.id];
+    return IrButtonShape.normalize(
+      override != null ? override.buttonShape : key.buttonShape,
+    );
+  }
+
   /// Die rohe, noch ungeklampte gespeicherte Platzierung einer Taste.
   KeyGridPlacement _rawPlacement(IrKey key) => KeyGridPlacement(
     row: key.gridRow,
@@ -138,53 +151,6 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     colSpan: key.colSpan,
     rowSpan: key.rowSpan,
   );
-
-  Future<void> _save(RemoteDevice device) async {
-    final name = _nameController.text.trim();
-    if (name.isEmpty) {
-      setState(
-        () => _nameError = 'Bitte gib einen Namen für die Fernbedienung ein.',
-      );
-      return;
-    }
-    setState(() {
-      _saving = true;
-      _nameError = null;
-    });
-    Haptics.press();
-    try {
-      final updated = device.copyWith(
-        name: name,
-        category: _category,
-        iconKey: _iconKey,
-        brand: _brandController.text.trim().isEmpty
-            ? null
-            : _brandController.text.trim(),
-        clearBrand: _brandController.text.trim().isEmpty,
-        model: _modelController.text.trim().isEmpty
-            ? null
-            : _modelController.text.trim(),
-        clearModel: _modelController.text.trim().isEmpty,
-        roomId: _roomId,
-        clearRoom: _roomId == null,
-        isFavorite: _isFavorite,
-        // Aktuelle Spaltenzahl mit übernehmen, damit ein noch nicht per
-        // Stream nachgezogener Zwischenstand sie nicht zurücksetzt.
-        gridColumns: _gridColumns,
-        updatedAt: DateTime.now(),
-      );
-      await ref.read(remoteRepositoryProvider).updateRemote(updated);
-      if (!mounted) return;
-      showAppSnackBar(context, 'Fernbedienung „$name“ gespeichert.');
-      context.pop();
-    } on ArgumentError catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _nameError = '${error.message}';
-      });
-    }
-  }
 
   // ---------------------------------------------------------------------
   // Layout speichern (Autosave beim Ziehen/Resizen bzw. Spaltenwechsel)
@@ -214,13 +180,22 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     unawaited(_saveLayoutChanges(changes));
   }
 
-  /// Ändert die Spaltenzahl sofort (Vorschau) und speichert sie per
+  /// Slider-Vorschau: zeigt die neue Spaltenzahl sofort im Raster,
+  /// speichert aber erst beim Loslassen ([_commitGridColumns]).
+  void _previewGridColumns(int columns) {
+    final clamped = clampKeyGridColumns(columns);
+    if (clamped == _effectiveGridColumns) return;
+    setState(() => _gridColumnsPreview = clamped);
+  }
+
+  /// Ändert die Spaltenzahl jetzt fest (2–12) und speichert sie per
   /// `setRemoteGridColumns`. Beim Reduzieren werden Zellen umgebrochen
   /// und Spans auf die neue Spaltenzahl geklemmt (siehe
   /// [normalizeKeyPlacements]); die so ermittelten Platzierungen werden
   /// anschließend per `updateKeyLayout` gesichert.
-  Future<void> _changeGridColumns(int columns, List<IrKey> keys) async {
-    final clamped = columns.clamp(2, 6).toInt();
+  Future<void> _commitGridColumns(int columns, List<IrKey> keys) async {
+    final clamped = clampKeyGridColumns(columns);
+    setState(() => _gridColumnsPreview = null);
     if (clamped == _gridColumns) return;
     Haptics.press();
     setState(() => _gridColumns = clamped);
@@ -240,19 +215,21 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     await _saveLayoutChanges(changes);
   }
 
-  /// Größen-Steuerung im Panel (zusätzlich zu den Griffen im Raster):
-  /// gleiche Verdrängungs-Logik wie beim Ziehen ([resolveKeyLayout]).
+  /// Größen-Steuerung im Panel (zusätzlich zu den Griffen im Raster
+  /// und zur Pinch-Geste): gleiche Verdrängungs-Logik wie beim
+  /// Ziehen ([resolveKeyLayout]).
   Future<void> _resizeSelected(
     IrKey key, {
     int colDelta = 0,
     int rowDelta = 0,
   }) async {
-    final placements = normalizeKeyPlacements(_lastKeys, _gridColumns);
+    final columns = _effectiveGridColumns;
+    final placements = normalizeKeyPlacements(_lastKeys, columns);
     final current = placements[key.id];
     if (current == null) return;
     final target = current.copyWith(
       colSpan: (current.colSpan + colDelta)
-          .clamp(1, _gridColumns - current.column)
+          .clamp(1, columns - current.column)
           .toInt(),
       rowSpan: (current.rowSpan + rowDelta).clamp(1, 3).toInt(),
     );
@@ -263,18 +240,18 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
       placements: placements,
       movedKeyId: key.id,
       target: target,
-      gridColumns: _gridColumns,
+      gridColumns: columns,
     );
     final changes = <String, KeyGridPlacement>{
       for (final other in _lastKeys)
-        if (resolved[other.id] != placementForKey(other, _gridColumns))
+        if (resolved[other.id] != placementForKey(other, columns))
           other.id: resolved[other.id]!,
     };
     await _saveLayoutChanges(changes);
   }
 
   // ---------------------------------------------------------------------
-  // Erscheinungsbild (Text, Symbol, Farbe) – sofort speichern
+  // Erscheinungsbild (Text, Symbol, Farbe, Form) – sofort speichern
   // ---------------------------------------------------------------------
 
   /// Speichert einen noch nicht per Ruhezeit gespeicherten Textentwurf
@@ -291,6 +268,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
         label: _buttonLabelController.text,
         iconKey: _iconOf(oldKey),
         colorValue: _colorOf(oldKey),
+        buttonShape: _shapeOf(oldKey),
       ),
     );
   }
@@ -314,18 +292,21 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     required String label,
     required String? iconKey,
     required int? colorValue,
+    required String buttonShape,
   }) async {
     final effectiveLabel = _effectiveLabel(label, iconKey);
+    final shape = IrButtonShape.normalize(buttonShape);
     setState(() {
       _appearanceOverrides[key.id] = KeyAppearanceOverride(
         label: effectiveLabel,
         iconKey: iconKey,
         colorValue: colorValue,
+        buttonShape: shape,
       );
     });
     // Frischeste bekannte Fassung verwenden, damit ein parallel
     // verschobenes Layout nicht durch eine ältere Momentaufnahme
-    // überschrieben wird (`updateKey` schreibt auch Layout/Farbe).
+    // überschrieben wird (`updateKey` schreibt auch Layout/Farbe/Form).
     final latest = _keyById(_lastKeys, key.id) ?? key;
     try {
       await ref
@@ -337,12 +318,19 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
               clearIcon: iconKey == null,
               colorValue: colorValue,
               clearColor: colorValue == null,
+              buttonShape: shape,
             ),
           );
     } on ArgumentError catch (error) {
       if (mounted) showAppSnackBar(context, '${error.message}', error: true);
     }
   }
+
+  /// Der im Panel sichtbare Textentwurf einer Taste (Controller, wenn
+  /// die Taste gerade im Panel gezeigt wird, sonst der gespeicherte
+  /// Text).
+  String _draftLabelOf(IrKey key) =>
+      _panelKeyId == key.id ? _buttonLabelController.text : key.label;
 
   /// Tippen im Textfeld: Vorschau sofort, Speichern verzögert (Ruhezeit),
   /// damit die Datenbank nicht bei jedem Zeichen aktualisiert wird.
@@ -353,6 +341,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
         label: _effectiveLabel(value, iconKey),
         iconKey: iconKey,
         colorValue: _colorOf(key),
+        buttonShape: _shapeOf(key),
       );
     });
     _labelSaveTimer?.cancel();
@@ -366,6 +355,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
           label: _buttonLabelController.text,
           iconKey: _iconOf(latest),
           colorValue: _colorOf(latest),
+          buttonShape: _shapeOf(latest),
         ),
       );
     });
@@ -379,6 +369,31 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
         label: _buttonLabelController.text,
         iconKey: _iconOf(key),
         colorValue: _colorOf(key),
+        buttonShape: _shapeOf(key),
+      ),
+    );
+  }
+
+  /// Symbolwahl über die Fullscreen-Symbolseite
+  /// (`showIconPickerPage`, `screens/shared/icon_picker_screen.dart`)
+  /// statt eines Inline-Rasters im Panel – so bleibt das Panel
+  /// kompakt. Bei Abbruch bleibt die bisherige Auswahl unverändert.
+  Future<void> _openIconPicker(IrKey key) async {
+    Haptics.tap();
+    final result = await showIconPickerPage(
+      context,
+      selectedKey: _iconOf(key),
+      allowNone: true,
+    );
+    if (!mounted || result.cancelled) return;
+    final latest = _keyById(_lastKeys, key.id) ?? key;
+    unawaited(
+      _saveAppearance(
+        latest,
+        label: _draftLabelOf(latest),
+        iconKey: result.key,
+        colorValue: _colorOf(latest),
+        buttonShape: _shapeOf(latest),
       ),
     );
   }
@@ -393,9 +408,10 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     unawaited(
       _saveAppearance(
         _keyById(_lastKeys, key.id) ?? key,
-        label: _buttonLabelController.text,
+        label: _draftLabelOf(key),
         iconKey: _iconOf(key),
         colorValue: picked.toARGB32(),
+        buttonShape: _shapeOf(key),
       ),
     );
   }
@@ -426,12 +442,19 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
           _buttonLabelController.text = added.label;
         });
       } else {
+        // Frischeste Fassung samt noch nicht gespeicherter Vorschau
+        // (Farbe/Form) verwenden, damit das Signal-Update sie nicht
+        // auf den gespeicherten Stand zurücksetzt.
+        final latest = _keyById(_lastKeys, existing.id) ?? existing;
         await repository.updateKey(
-          existing.copyWith(
+          latest.copyWith(
             label: result.label,
             iconKey: result.iconKey,
             clearIcon: result.iconKey == null,
             code: result.code,
+            colorValue: _colorOf(latest),
+            clearColor: _colorOf(latest) == null,
+            buttonShape: _shapeOf(latest),
           ),
         );
         if (!mounted) return;
@@ -449,7 +472,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     }
   }
 
-  /// Dupliziert eine Taste mit gleichem Signal, Symbol und Farbe.
+  /// Dupliziert eine Taste mit gleichem Signal, Symbol, Farbe und Form.
   /// Die Kopie bekommt von `addKey` eine freie Zelle am Ende des Rasters;
   /// Größe der Vorlage wird (auf die Spaltenzahl geklemmt) übernommen.
   Future<void> _duplicateKey(IrKey key) async {
@@ -460,16 +483,17 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
       var label = '${key.label} (Kopie)';
       if (label.length > 80) label = label.substring(0, 80);
       // `addKey` legt die Kopie in eine freie Zelle unterhalb des Layouts
-      // (Spalte 0); Farbe und Größe der Vorlage werden direkt mitgegeben
-      // (Breite auf die Spaltenzahl geklemmt).
+      // (Spalte 0); Farbe, Form und Größe der Vorlage werden direkt
+      // mitgegeben (Breite auf die Spaltenzahl geklemmt).
       final copy = await repository.addKey(
         remoteId: widget.remoteId,
         label: label,
-        iconKey: key.iconKey,
+        iconKey: _iconOf(key),
         code: key.code,
-        colSpan: math.min(key.colSpan, _gridColumns),
+        colSpan: math.min(key.colSpan, _effectiveGridColumns),
         rowSpan: key.rowSpan.clamp(1, 3).toInt(),
-        colorValue: key.colorValue,
+        colorValue: _colorOf(key),
+        buttonShape: _shapeOf(key),
       );
       if (!mounted) return;
       showAppSnackBar(context, 'Taste „$label“ dupliziert.');
@@ -507,7 +531,6 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   Widget build(BuildContext context) {
     final remoteAsync = ref.watch(remoteWithKeysProvider(widget.remoteId));
     final data = remoteAsync.value;
-    final rooms = ref.watch(roomsProvider).value ?? const <Room>[];
     final scheme = Theme.of(context).colorScheme;
 
     if (remoteAsync.isLoading && data == null) {
@@ -515,7 +538,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     }
     if (data == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Fernbedienung bearbeiten')),
+        appBar: AppBar(title: const Text('Tasten bearbeiten')),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -533,10 +556,6 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     }
 
     if (!_initialized) _initializeFrom(data.device);
-    if (_roomId != null && rooms.every((room) => room.id != _roomId)) {
-      // Raum wurde gelöscht – auf Startbildschirm zurückfallen.
-      _roomId = null;
-    }
     final keys = data.keys;
     _lastKeys = keys;
 
@@ -546,7 +565,9 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
       return key != null &&
           key.label == override.label &&
           key.iconKey == override.iconKey &&
-          key.colorValue == override.colorValue;
+          key.colorValue == override.colorValue &&
+          IrButtonShape.normalize(key.buttonShape) ==
+              IrButtonShape.normalize(override.buttonShape);
     });
 
     final selectedKey = _keyById(keys, _selectedKeyId);
@@ -560,284 +581,195 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
       _buttonLabelController.text = selectedKey.label;
     }
 
-    final dropdownRooms = List<Room>.of(rooms)
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final effectiveColumns = _effectiveGridColumns;
+    // Das Auswahl-Panel bekommt einen fest begrenzten Anteil der
+    // Bildschirmhöhe und scrollt intern – das Raster-Canvas behält
+    // den Rest und wächst/scrollt nur, wenn es höher als der
+    // verfügbare Platz ist.
+    final panelHeight = math.min(
+      470.0,
+      MediaQuery.of(context).size.height * 0.48,
+    );
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Fernbedienung bearbeiten'),
-        actions: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: FilledButton.icon(
-              onPressed: _saving ? null : () => _save(data.device),
-              icon: const Icon(Icons.check, size: 18),
-              label: const Text('Speichern'),
-            ),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
-        children: <Widget>[
-          // -----------------------------------------------------------
-          // Details
-          // -----------------------------------------------------------
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  TextField(
-                    controller: _nameController,
-                    textCapitalization: TextCapitalization.sentences,
-                    maxLength: 120,
-                    decoration: InputDecoration(
-                      labelText: 'Name',
-                      errorText: _nameError,
-                      counterText: '',
-                    ),
-                    onChanged: (_) {
-                      if (_nameError != null) setState(() => _nameError = null);
-                    },
-                  ),
-                  const SizedBox(height: 14),
-                  DropdownMenu<DeviceCategory>(
-                    key: ValueKey<String>('category-${_category.id}'),
-                    initialSelection: _category,
-                    // Volle Breite wie bisheriges `isExpanded: true`.
-                    expandedInsets: EdgeInsets.zero,
-                    enableFilter: false,
-                    label: const Text('Kategorie'),
-                    dropdownMenuEntries: <DropdownMenuEntry<DeviceCategory>>[
-                      for (final category in DeviceCategory.values)
-                        DropdownMenuEntry<DeviceCategory>(
-                          value: category,
-                          label: category.label,
-                        ),
-                    ],
-                    onSelected: (value) {
-                      if (value == null) return;
-                      setState(() {
-                        final previousDefault = _category.iconKey;
-                        _category = value;
-                        if (_iconKey == previousDefault) {
-                          _iconKey = value.iconKey;
-                        }
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: TextField(
-                          controller: _brandController,
-                          textCapitalization: TextCapitalization.words,
-                          decoration: const InputDecoration(labelText: 'Marke'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextField(
-                          controller: _modelController,
-                          decoration: const InputDecoration(
-                            labelText: 'Modell',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  DropdownMenu<String?>(
-                    key: ValueKey<String>('room-${_roomId ?? 'home'}'),
-                    initialSelection: _roomId,
-                    // Volle Breite wie bisheriges `isExpanded: true`.
-                    expandedInsets: EdgeInsets.zero,
-                    enableFilter: false,
-                    label: const Text('Ort'),
-                    dropdownMenuEntries: <DropdownMenuEntry<String?>>[
-                      const DropdownMenuEntry<String?>(
-                        value: null,
-                        label: 'Startbildschirm',
-                      ),
-                      for (final room in dropdownRooms)
-                        DropdownMenuEntry<String?>(
-                          value: room.id,
-                          label: room.name,
-                        ),
-                    ],
-                    onSelected: (value) => setState(() => _roomId = value),
-                  ),
-                  const SizedBox(height: 6),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Oben anheften'),
-                    subtitle: const Text(
-                      'Als Favorit auf dem Startbildschirm anzeigen',
-                    ),
-                    value: _isFavorite,
-                    onChanged: (value) {
-                      Haptics.tap();
-                      setState(() => _isFavorite = value);
-                    },
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Symbol',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  IconPickerGrid(
-                    options: IconCatalog.allIcons,
-                    selectedKey: _iconKey,
-                    onChanged: (key) =>
-                        setState(() => _iconKey = key ?? _category.iconKey),
-                  ),
-                ],
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(data.device.name, overflow: TextOverflow.ellipsis),
+            Text(
+              'Tasten bearbeiten · Änderungen werden automatisch gespeichert',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: scheme.onSurfaceVariant,
               ),
             ),
-          ),
-
-          // -----------------------------------------------------------
-          // Tastenlayout (WYSIWYG-Vorschau)
-          // -----------------------------------------------------------
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
+          ],
+        ),
+      ),
+      body: Column(
+        children: <Widget>[
+          _buildToolbar(context, scheme, effectiveColumns, keys),
+          Expanded(
+            child: SingleChildScrollView(
+              // Seitlich 20 dp, damit die herausragenden Resize-Griffe
+              // der äußersten Spalte nicht abgeschnitten werden.
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Text(
-                    'Tastenlayout',
-                    style: Theme.of(context).textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Lang drücken und ziehen zum Verschieben – Nachbarn weichen '
-                    'automatisch aus. Tippen wählt eine Taste aus; die Griffe '
-                    'rechts/unten ändern ihre Größe.',
-                    style: TextStyle(
-                      color: scheme.onSurfaceVariant,
-                      height: 1.35,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
                   RemoteLayoutEditor(
                     keys: keys,
-                    gridColumns: _gridColumns,
+                    gridColumns: effectiveColumns,
                     selectedKeyId: _selectedKeyId,
                     appearanceOverrides: _appearanceOverrides,
                     onSelected: _selectKey,
                     onLayoutChanged: _handleLayoutChanged,
                   ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Spaltenzahl',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurfaceVariant,
+                  if (keys.isEmpty) ...<Widget>[
+                    const SizedBox(height: 16),
+                    Text(
+                      'Noch keine Tasten. Tippe oben auf „Taste hinzufügen“ '
+                      'und wähle dabei Protokoll, Pronto-HEX oder '
+                      'Raw-Timings – mit Validierung und „Signal testen“. '
+                      'Die neue Taste erscheint im Raster und lässt sich '
+                      'von dort ziehen und in der Größe anpassen.',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        height: 1.4,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  SegmentedButton<int>(
-                    showSelectedIcon: false,
-                    segments: <ButtonSegment<int>>[
-                      for (var columns = 2; columns <= 6; columns++)
-                        ButtonSegment<int>(
-                          value: columns,
-                          label: Text('$columns'),
-                        ),
-                    ],
-                    selected: <int>{_gridColumns},
-                    onSelectionChanged: (selection) {
-                      if (selection.isEmpty) return;
-                      unawaited(_changeGridColumns(selection.first, keys));
-                    },
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Weniger Spalten brechen die Tasten auf die nächste Zeile um.',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
+                  ],
                 ],
               ),
             ),
           ),
-
-          // -----------------------------------------------------------
-          // Tasten-Kopfzeile
-          // -----------------------------------------------------------
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 22, 6, 8),
-            child: Row(
-              children: <Widget>[
-                Text(
-                  'Tasten',
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '${keys.length}',
-                  style: TextStyle(
-                    color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: () {
-                    Haptics.tap();
-                    _openSignalEditor();
-                  },
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Taste hinzufügen'),
-                ),
-              ],
-            ),
-          ),
-          if (keys.isEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Text(
-                  'Noch keine Tasten. Füge eine Taste hinzu und wähle dabei Protokoll, '
-                  'Pronto-HEX oder Raw-Timings – mit Validierung und „Signal testen“. '
-                  'Die neue Taste erscheint in der Vorschau oben und lässt sich dort '
-                  'ziehen und in der Größe anpassen.',
-                  style: TextStyle(color: scheme.onSurfaceVariant, height: 1.4),
-                ),
-              ),
-            )
-          else if (selectedKey == null)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Text(
-                  'Tippe in der Vorschau oben auf eine Taste, um Text, Symbol, '
-                  'Farbe, Größe und Signal zu bearbeiten.',
-                  style: TextStyle(color: scheme.onSurfaceVariant, height: 1.4),
-                ),
-              ),
-            )
+          if (selectedKey == null)
+            _buildHintBar(context, scheme, hasKeys: keys.isNotEmpty)
           else
-            _buildButtonPanel(context, scheme, selectedKey),
+            Container(
+              key: ValueKey<String>('button-panel-${selectedKey.id}'),
+              height: panelHeight,
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow,
+                border: Border(top: BorderSide(color: scheme.outlineVariant)),
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                child: _buildButtonPanel(context, scheme, selectedKey),
+              ),
+            ),
         ],
       ),
     );
   }
 
   // ---------------------------------------------------------------------
-  // Bearbeitungs-Panel für die gewählte Taste
+  // Werkzeugzeile über dem Raster (Spaltenzahl, „Taste hinzufügen“)
+  // ---------------------------------------------------------------------
+
+  Widget _buildToolbar(
+    BuildContext context,
+    ColorScheme scheme,
+    int effectiveColumns,
+    List<IrKey> keys,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.grid_view, size: 18, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 8),
+              Text(
+                'Spalten: $effectiveColumns',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: () {
+                  Haptics.tap();
+                  _openSignalEditor();
+                },
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Taste hinzufügen'),
+              ),
+            ],
+          ),
+          Slider(
+            value: effectiveColumns.toDouble(),
+            min: kMinKeyGridColumns.toDouble(),
+            max: kMaxKeyGridColumns.toDouble(),
+            divisions: kMaxKeyGridColumns - kMinKeyGridColumns,
+            label: '$effectiveColumns Spalten',
+            onChanged: (value) => _previewGridColumns(value.round()),
+            onChangeEnd: (value) =>
+                unawaited(_commitGridColumns(value.round(), keys)),
+          ),
+          Text(
+            'Lang drücken und ziehen: Taste verschieben · zwei Finger '
+            'auf einer gewählten Taste auseinanderziehen: Größe ändern. '
+            'Mehr Spalten = feineres Raster.',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: scheme.onSurfaceVariant,
+              height: 1.35,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Kompakte Leiste unter dem Raster, wenn keine Taste gewählt ist.
+  Widget _buildHintBar(
+    BuildContext context,
+    ColorScheme scheme, {
+    required bool hasKeys,
+  }) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        border: Border(top: BorderSide(color: scheme.outlineVariant)),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(
+            Icons.touch_app_outlined,
+            size: 20,
+            color: scheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              hasKeys
+                  ? 'Tippe eine Taste an, um Text, Symbol, Farbe, Form und '
+                        'Signal zu bearbeiten. Tippe auf eine freie Zelle, '
+                        'um die Auswahl aufzuheben.'
+                  : 'Füge oben eine Taste hinzu, um zu beginnen.',
+              style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // Bearbeitungs-Panel für die gewählte Taste (Inhalt des Bereichs
+  // unter dem Raster; Scrollen übernimmt der Aufrufer)
   // ---------------------------------------------------------------------
 
   Widget _buildButtonPanel(
@@ -847,248 +779,394 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   ) {
     final currentIconKey = _iconOf(key);
     final currentColorValue = _colorOf(key);
-    final placements = normalizeKeyPlacements(_lastKeys, _gridColumns);
-    final placement = placements[key.id] ?? placementForKey(key, _gridColumns);
+    final currentShapeId = _shapeOf(key);
+    final columns = _effectiveGridColumns;
+    final placements = normalizeKeyPlacements(_lastKeys, columns);
+    final placement = placements[key.id] ?? placementForKey(key, columns);
     final fallback = buttonFallbackLabel(currentIconKey);
     final isCustomColor =
         currentColorValue != null &&
         !_kButtonColorPresets.any(
           (color) => color.toARGB32() == currentColorValue,
         );
+    final currentIcon = IconCatalog.keyIcon(currentIconKey);
 
-    return Card(
-      key: ValueKey<String>('button-panel-${key.id}'),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        'Ausgewählte Taste',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        IrCodeDescriber.describe(key.code),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Ausgewählte Taste',
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Taste duplizieren',
-                  onPressed: () => _duplicateKey(key),
-                  icon: const Icon(Icons.content_copy_outlined, size: 20),
-                ),
-                IconButton(
-                  tooltip: 'Löschen',
-                  onPressed: () => _deleteKey(key),
-                  icon: Icon(
-                    Icons.delete_outline,
-                    size: 20,
-                    color: scheme.error,
+                  const SizedBox(height: 2),
+                  Text(
+                    IrCodeDescriber.describe(key.code),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _buttonLabelController,
-              textCapitalization: TextCapitalization.sentences,
-              maxLength: 80,
-              decoration: InputDecoration(
-                labelText: 'Bezeichnung',
-                hintText: 'z. B. Ein/Aus, Lauter, OK',
-                counterText: '',
-                // Fallback-Regel: Bleibt das Feld leer, wird beim Speichern
-                // automatisch dieser Text (aus dem Symbol) übernommen.
-                helperText:
-                    'Leer lassen = „$fallback“ wird als Text übernommen.',
-              ),
-              onChanged: (value) => _onLabelDraftChanged(value, key),
-              onSubmitted: (_) => _commitLabel(key),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: _buildSizeStepper(
-                    context,
-                    scheme,
-                    label: 'Breite',
-                    valueLabel: placement.colSpan == 1
-                        ? '1 Spalte'
-                        : '${placement.colSpan} Spalten',
-                    canDecrease: placement.colSpan > 1,
-                    canIncrease:
-                        placement.column + placement.colSpan < _gridColumns,
-                    onDecrease: () =>
-                        unawaited(_resizeSelected(key, colDelta: -1)),
-                    onIncrease: () =>
-                        unawaited(_resizeSelected(key, colDelta: 1)),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildSizeStepper(
-                    context,
-                    scheme,
-                    label: 'Höhe',
-                    valueLabel: placement.rowSpan == 1
-                        ? '1 Zeile'
-                        : '${placement.rowSpan} Zeilen',
-                    canDecrease: placement.rowSpan > 1,
-                    canIncrease: placement.rowSpan < 3,
-                    onDecrease: () =>
-                        unawaited(_resizeSelected(key, rowDelta: -1)),
-                    onIncrease: () =>
-                        unawaited(_resizeSelected(key, rowDelta: 1)),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Text(
-              'Symbol',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurfaceVariant,
+                ],
               ),
             ),
-            const SizedBox(height: 10),
-            IconPickerGrid(
-              options: IconCatalog.allIcons,
-              selectedKey: currentIconKey,
-              allowNone: true,
-              onChanged: (newIconKey) {
-                unawaited(
-                  _saveAppearance(
-                    _keyById(_lastKeys, key.id) ?? key,
-                    label: _buttonLabelController.text,
-                    iconKey: newIconKey,
-                    colorValue: _colorOf(key),
-                  ),
-                );
-              },
+            IconButton(
+              tooltip: 'Taste duplizieren',
+              onPressed: () => _duplicateKey(key),
+              icon: const Icon(Icons.content_copy_outlined, size: 20),
             ),
-            const SizedBox(height: 18),
-            Text(
-              'Farbe',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurfaceVariant,
+            IconButton(
+              tooltip: 'Löschen',
+              onPressed: () => _deleteKey(key),
+              icon: Icon(Icons.delete_outline, size: 20, color: scheme.error),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _buttonLabelController,
+          textCapitalization: TextCapitalization.sentences,
+          maxLength: 80,
+          decoration: InputDecoration(
+            labelText: 'Bezeichnung',
+            hintText: 'z. B. Ein/Aus, Lauter, OK',
+            counterText: '',
+            // Fallback-Regel: Bleibt das Feld leer, wird beim Speichern
+            // automatisch dieser Text (aus dem Symbol) übernommen.
+            helperText: 'Leer lassen = „$fallback“ wird als Text übernommen.',
+          ),
+          onChanged: (value) => _onLabelDraftChanged(value, key),
+          onSubmitted: (_) => _commitLabel(key),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _buildSizeStepper(
+                context,
+                scheme,
+                label: 'Breite',
+                valueLabel: placement.colSpan == 1
+                    ? '1 Spalte'
+                    : '${placement.colSpan} Spalten',
+                canDecrease: placement.colSpan > 1,
+                canIncrease: placement.column + placement.colSpan < columns,
+                onDecrease: () => unawaited(_resizeSelected(key, colDelta: -1)),
+                onIncrease: () => unawaited(_resizeSelected(key, colDelta: 1)),
               ),
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: <Widget>[
-                _colorDot(
-                  context,
-                  scheme,
-                  colorValue: null,
-                  label: 'Keine Farbe',
-                  selected: currentColorValue == null,
-                  onTap: () {
-                    unawaited(
-                      _saveAppearance(
-                        _keyById(_lastKeys, key.id) ?? key,
-                        label: _buttonLabelController.text,
-                        iconKey: _iconOf(key),
-                        colorValue: null,
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(width: 10),
-                Container(
-                  width: 20,
-                  height: 20,
-                  decoration: BoxDecoration(
-                    color: currentColorValue == null
-                        ? Colors.transparent
-                        : Color(currentColorValue),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: scheme.outlineVariant),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    currentColorValue == null
-                        ? 'Keine Farbe'
-                        : '#${(currentColorValue & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}',
-                    style: TextStyle(color: scheme.onSurfaceVariant),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: <Widget>[
-                for (final color in _kButtonColorPresets)
-                  _colorDot(
-                    context,
-                    scheme,
-                    colorValue: color.toARGB32(),
-                    label: 'Farbe ${_hexLabel(color.toARGB32())}',
-                    selected: currentColorValue == color.toARGB32(),
-                    onTap: () {
-                      unawaited(
-                        _saveAppearance(
-                          _keyById(_lastKeys, key.id) ?? key,
-                          label: _buttonLabelController.text,
-                          iconKey: _iconOf(key),
-                          colorValue: color.toARGB32(),
-                        ),
-                      );
-                    },
-                  ),
-                if (isCustomColor)
-                  _colorDot(
-                    context,
-                    scheme,
-                    colorValue: currentColorValue,
-                    label: 'Eigene Farbe',
-                    selected: true,
-                    onTap: () => _openCustomColorPicker(key),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () => _openCustomColorPicker(key),
-              icon: const Icon(Icons.palette_outlined, size: 18),
-              label: const Text('Eigene Farbe'),
-            ),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonalIcon(
-                onPressed: () => _openSignalEditor(existing: key),
-                icon: const Icon(Icons.sensors, size: 18),
-                label: const Text('Signal bearbeiten'),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildSizeStepper(
+                context,
+                scheme,
+                label: 'Höhe',
+                valueLabel: placement.rowSpan == 1
+                    ? '1 Zeile'
+                    : '${placement.rowSpan} Zeilen',
+                canDecrease: placement.rowSpan > 1,
+                canIncrease: placement.rowSpan < 3,
+                onDecrease: () => unawaited(_resizeSelected(key, rowDelta: -1)),
+                onIncrease: () => unawaited(_resizeSelected(key, rowDelta: 1)),
               ),
             ),
           ],
         ),
+        const SizedBox(height: 6),
+        Text(
+          'Größe auch direkt auf der Taste per Zwei-Finger-Pinch ändern.',
+          style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Form',
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        _buildShapeSelector(context, scheme, key, currentShapeId),
+        const SizedBox(height: 18),
+        Row(
+          children: <Widget>[
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: scheme.secondaryContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                currentIcon ?? Icons.block,
+                size: 22,
+                color: scheme.onSecondaryContainer,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Text(
+                    'Symbol',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    currentIconKey == null
+                        ? 'Kein Symbol'
+                        : buttonFallbackLabel(currentIconKey),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+            FilledButton.tonal(
+              onPressed: () => _openIconPicker(key),
+              child: const Text('Ändern'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Farbe',
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: <Widget>[
+            _colorDot(
+              context,
+              scheme,
+              colorValue: null,
+              label: 'Keine Farbe',
+              selected: currentColorValue == null,
+              onTap: () {
+                unawaited(
+                  _saveAppearance(
+                    _keyById(_lastKeys, key.id) ?? key,
+                    label: _draftLabelOf(key),
+                    iconKey: _iconOf(key),
+                    colorValue: null,
+                    buttonShape: _shapeOf(key),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(width: 10),
+            Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                color: currentColorValue == null
+                    ? Colors.transparent
+                    : Color(currentColorValue),
+                shape: BoxShape.circle,
+                border: Border.all(color: scheme.outlineVariant),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                currentColorValue == null
+                    ? 'Keine Farbe'
+                    : '#${(currentColorValue & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}',
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: <Widget>[
+            for (final color in _kButtonColorPresets)
+              _colorDot(
+                context,
+                scheme,
+                colorValue: color.toARGB32(),
+                label: 'Farbe ${_hexLabel(color.toARGB32())}',
+                selected: currentColorValue == color.toARGB32(),
+                onTap: () {
+                  unawaited(
+                    _saveAppearance(
+                      _keyById(_lastKeys, key.id) ?? key,
+                      label: _draftLabelOf(key),
+                      iconKey: _iconOf(key),
+                      colorValue: color.toARGB32(),
+                      buttonShape: _shapeOf(key),
+                    ),
+                  );
+                },
+              ),
+            if (isCustomColor)
+              _colorDot(
+                context,
+                scheme,
+                colorValue: currentColorValue,
+                label: 'Eigene Farbe',
+                selected: true,
+                onTap: () => _openCustomColorPicker(key),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () => _openCustomColorPicker(key),
+          icon: const Icon(Icons.palette_outlined, size: 18),
+          label: const Text('Eigene Farbe'),
+        ),
+        const SizedBox(height: 18),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.tonalIcon(
+            onPressed: () => _openSignalEditor(existing: key),
+            icon: const Icon(Icons.sensors, size: 18),
+            label: const Text('Signal bearbeiten'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Form-Auswahl (acht Formen aus `IrButtonShape`, vier je Zeile).
+  /// Die Auswahl wird sofort per `updateKey` gespeichert; die
+  /// eigentliche Zeichen-Logik der Formen liegt in
+  /// `IrButtonTile` (`buttonShape`) und wird hier nur ausgewählt.
+  Widget _buildShapeSelector(
+    BuildContext context,
+    ColorScheme scheme,
+    IrKey key,
+    String currentShapeId,
+  ) {
+    final shapes = IrButtonShape.values;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        for (var start = 0; start < shapes.length; start += 4) ...<Widget>[
+          if (start > 0) const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              for (var i = start; i < math.min(start + 4, shapes.length); i++)
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(left: i == start ? 0 : 8),
+                    child: _buildShapeChoice(
+                      context,
+                      scheme,
+                      shape: shapes[i],
+                      selected: shapes[i].id == currentShapeId,
+                      onTap: () {
+                        final latest = _keyById(_lastKeys, key.id) ?? key;
+                        unawaited(
+                          _saveAppearance(
+                            latest,
+                            label: _draftLabelOf(latest),
+                            iconKey: _iconOf(latest),
+                            colorValue: _colorOf(latest),
+                            buttonShape: shapes[i].id,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildShapeChoice(
+    BuildContext context,
+    ColorScheme scheme, {
+    required IrButtonShape shape,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: 'Form: ${shape.label}',
+      child: Semantics(
+        label: 'Form ${shape.label}',
+        button: true,
+        selected: selected,
+        child: InkWell(
+          onTap: () {
+            Haptics.tap();
+            onTap();
+          },
+          borderRadius: BorderRadius.circular(12),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            height: 56,
+            decoration: BoxDecoration(
+              color: selected
+                  ? scheme.primaryContainer
+                  : scheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: selected ? scheme.primary : scheme.outlineVariant,
+                width: selected ? 2 : 1,
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(
+                  _iconForShape(shape),
+                  size: 22,
+                  color: selected
+                      ? scheme.onPrimaryContainer
+                      : scheme.onSurfaceVariant,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  shape.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: selected
+                        ? scheme.onPrimaryContainer
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
+
+  /// Symbol zur Tastenform – Material-Symbole, die der Silhouette
+  /// entsprechen; die Bezeichnung steht zusätzlich als Text darunter.
+  IconData _iconForShape(IrButtonShape shape) => switch (shape) {
+    IrButtonShape.rounded => Icons.rounded_corner,
+    IrButtonShape.rect => Icons.rectangle_outlined,
+    IrButtonShape.pill => Icons.stadium_outlined,
+    IrButtonShape.circle => Icons.circle_outlined,
+    IrButtonShape.semi => Icons.brightness_4_outlined,
+    IrButtonShape.triangle => Icons.change_history_outlined,
+    IrButtonShape.diamond => Icons.diamond_outlined,
+    IrButtonShape.wedge => Icons.pentagon_outlined,
+  };
 
   Widget _buildSizeStepper(
     BuildContext context,

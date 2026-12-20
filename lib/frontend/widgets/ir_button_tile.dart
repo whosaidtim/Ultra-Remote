@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../utils/icon_catalog.dart';
@@ -27,6 +29,12 @@ class IrButtonTile extends StatefulWidget {
   /// gesetzte Farbe schlägt die Akzentdarstellung.
   final int? colorValue;
 
+  /// Form der Taste als String-Schlüssel (Backend-API `buttonShape`):
+  /// `'rounded'` (Standard), `'rect'`, `'pill'`, `'circle'`, `'semi'`,
+  /// `'triangle'`, `'diamond'` oder `'wedge'`. Unbekannte Werte fallen auf
+  /// `'rounded'` zurück.
+  final String buttonShape;
+
   const IrButtonTile({
     super.key,
     required this.label,
@@ -37,6 +45,7 @@ class IrButtonTile extends StatefulWidget {
     this.compact = false,
     this.enabled = true,
     this.colorValue,
+    this.buttonShape = 'rounded',
   });
 
   @override
@@ -79,6 +88,33 @@ class _IrButtonTileState extends State<IrButtonTile> {
         : (widget.accent ? scheme.onErrorContainer : scheme.primary);
     final isShortLabel = widget.label.trim().length <= 2;
 
+    // Form der Taste: Standardformen als eingebaute ShapeBorders (Material +
+    // InkWell nutzen dieselbe Border für Hintergrund, Clip und Splash),
+    // Sonderformen (Halbkreis, Dreieck, Raute, Sektor) über eine eigene
+    // ShapeBorder mit Path-Silhouette – dadurch bleiben Splash, Tap-Ziele
+    // und die Press-Skalierung wie bisher erhalten.
+    final String shape = widget.buttonShape;
+    final ShapeBorder shapeBorder = switch (shape) {
+      'rect' => RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+      'pill' => const StadiumBorder(),
+      'circle' => const CircleBorder(),
+      'semi' ||
+      'triangle' ||
+      'diamond' ||
+      'wedge' => _IrButtonShapeBorder(shape),
+      _ => RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(widget.compact ? 18 : 22),
+      ),
+    };
+    // Vertikale Verschiebung des kompakten Symbols, damit es bei den spitzen
+    // Formen (Dreieck-Spitze oben, Sektor-Spitze in der Mitte) innerhalb der
+    // Silhouette bleibt.
+    final double compactDy = switch (shape) {
+      'wedge' => -12,
+      'triangle' => 6,
+      _ => 0,
+    };
+
     final tile = Semantics(
       button: true,
       enabled: widget.enabled,
@@ -93,9 +129,10 @@ class _IrButtonTileState extends State<IrButtonTile> {
               : customColor != null
               ? customColor.withValues(alpha: 0.45)
               : scheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(widget.compact ? 18 : 22),
+          shape: shapeBorder,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
+            customBorder: shapeBorder,
             onTapDown: widget.enabled ? (_) => _setPressed(true) : null,
             onTapUp: widget.enabled ? (_) => _setPressed(false) : null,
             onTapCancel: widget.enabled ? () => _setPressed(false) : null,
@@ -111,12 +148,15 @@ class _IrButtonTileState extends State<IrButtonTile> {
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
               child: Center(
                 child: widget.compact && icon != null
-                    ? Icon(
-                        icon,
-                        size: 26,
-                        color: widget.enabled
-                            ? iconColor
-                            : foreground.withValues(alpha: 0.35),
+                    ? Transform.translate(
+                        offset: Offset(0, compactDy),
+                        child: Icon(
+                          icon,
+                          size: 26,
+                          color: widget.enabled
+                              ? iconColor
+                              : foreground.withValues(alpha: 0.35),
+                        ),
                       )
                     : LayoutBuilder(
                         builder: (context, constraints) {
@@ -139,61 +179,101 @@ class _IrButtonTileState extends State<IrButtonTile> {
                           final labelColor = widget.enabled
                               ? foreground
                               : foreground.withValues(alpha: 0.4);
+                          final Widget content;
                           if (icon != null && onlyIcon) {
-                            return Icon(
+                            content = Icon(
                               icon,
                               size: iconSize,
                               color: widget.enabled
                                   ? iconColor
                                   : foreground.withValues(alpha: 0.35),
                             );
-                          }
-                          return Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              if (icon != null) ...<Widget>[
-                                Icon(
-                                  icon,
-                                  size: iconSize,
-                                  color: widget.enabled
-                                      ? iconColor
-                                      : foreground.withValues(alpha: 0.35),
-                                ),
-                                if (widget.label.trim().isNotEmpty) ...<Widget>[
-                                  SizedBox(
-                                    height: constraints.maxHeight < 56 ? 3 : 5,
+                          } else {
+                            content = Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                if (icon != null) ...<Widget>[
+                                  Icon(
+                                    icon,
+                                    size: iconSize,
+                                    color: widget.enabled
+                                        ? iconColor
+                                        : foreground.withValues(alpha: 0.35),
                                   ),
+                                  if (widget.label
+                                      .trim()
+                                      .isNotEmpty) ...<Widget>[
+                                    SizedBox(
+                                      height: constraints.maxHeight < 56
+                                          ? 3
+                                          : 5,
+                                    ),
+                                    Text(
+                                      widget.label,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.15,
+                                        color: labelColor,
+                                      ),
+                                    ),
+                                  ],
+                                ] else
                                   Text(
                                     widget.label,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
+                                      fontSize: isShortLabel
+                                          ? (constraints.maxHeight < 52
+                                                ? 18
+                                                : 24)
+                                          : (constraints.maxHeight < 52
+                                                ? 12
+                                                : 14),
+                                      fontWeight: FontWeight.w700,
                                       height: 1.15,
                                       color: labelColor,
                                     ),
                                   ),
-                                ],
-                              ] else
-                                Text(
-                                  widget.label,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: isShortLabel
-                                        ? (constraints.maxHeight < 52 ? 18 : 24)
-                                        : (constraints.maxHeight < 52
-                                              ? 12
-                                              : 14),
-                                    fontWeight: FontWeight.w700,
-                                    height: 1.15,
-                                    color: labelColor,
-                                  ),
-                                ),
-                            ],
+                              ],
+                            );
+                          }
+                          // Inhalt in den sicheren Innenbereich der Form
+                          // rücken: beim Dreieck nach unten zum Schwerpunkt,
+                          // beim Sektor nach oben zur Ring-/Sektorfläche
+                          // (die Mitte ist Spitze bzw. Loch), bei Raute,
+                          // Halbkreis und Kreis die Breite begrenzen, damit
+                          // nichts über die Silhouette hinausragt.
+                          final Widget shiftedContent = switch (shape) {
+                            'triangle' => Transform.translate(
+                              offset: Offset(0, constraints.maxHeight * 0.10),
+                              child: content,
+                            ),
+                            'wedge' => Transform.translate(
+                              offset: Offset(0, -constraints.maxHeight * 0.24),
+                              child: content,
+                            ),
+                            _ => content,
+                          };
+                          final double? widthFactor = switch (shape) {
+                            'triangle' || 'wedge' => 0.62,
+                            'diamond' => 0.60,
+                            'semi' => 0.84,
+                            'circle' => 0.72,
+                            _ => null,
+                          };
+                          if (widthFactor == null ||
+                              !constraints.maxWidth.isFinite) {
+                            return shiftedContent;
+                          }
+                          return SizedBox(
+                            width: constraints.maxWidth * widthFactor,
+                            child: shiftedContent,
                           );
                         },
                       ),
@@ -209,4 +289,148 @@ class _IrButtonTileState extends State<IrButtonTile> {
     // Einzelne Tasten beim Tippen/Scrollen isoliert neu zeichnen.
     return RepaintBoundary(child: result);
   }
+}
+
+/// ShapeBorder für die Sonderformen einer Taste (`semi`, `triangle`,
+/// `diamond`, `wedge`).
+///
+/// Die Border trägt keine Linienkontur (`BorderSide` gibt es hier nicht);
+/// sie liefert nur die Silhouette als [Path]. `Material` füllt diese Fläche
+/// mit der Hintergrundfarbe und clippt den Ink-Splash darauf, `InkWell`
+/// bekommt dieselbe Border als `customBorder` – so funktionieren Hintergrund,
+/// Splash und Tippen für alle Formen gleich. Die Pfade werden erst beim
+/// Zeichnen aus dem jeweiligen Rechteck erzeugt (kein Clipper im Baum).
+class _IrButtonShapeBorder extends ShapeBorder {
+  const _IrButtonShapeBorder(this.shape);
+
+  /// Form-Schlüssel: `'semi'`, `'triangle'`, `'diamond'` oder `'wedge'`.
+  final String shape;
+
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
+
+  @override
+  ShapeBorder scale(double t) => this;
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) {
+    return _irButtonShapePath(rect, shape);
+  }
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) {
+    // Ohne Borderstärke ist die Innenkante identisch zur Außenkante.
+    return _irButtonShapePath(rect, shape);
+  }
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    // Keine Kontur zeichnen – nur die Silhouette füllen (siehe oben).
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is _IrButtonShapeBorder && other.shape == shape;
+  }
+
+  @override
+  int get hashCode => shape.hashCode;
+}
+
+/// Silhouette einer Sonderform für das Rechteck [rect].
+///
+/// - `triangle`: Dreieck mit Spitze oben und Basis unten.
+/// - `diamond`: Raute (um 45° gedrehte quadratische Silhouette); der Inhalt
+///   bleibt aufrecht, nur der Hintergrund wird zur Raute geclippt.
+/// - `semi`: Halbkapsel/Halbkreis-Silhouette – die obere Hälfte ist eine
+///   halbe Ellipse (Bogen über die volle Breite), die Seiten laufen bis zur
+///   Grundlinie mit gerader Unterkante. So füllt die Taste ihre Zelle wie
+///   die übrigen Formen und der Inhalt kann mittig sitzen.
+/// - `wedge`: Tortensektor, siehe [_irButtonWedgePath].
+Path _irButtonShapePath(Rect rect, String shape) {
+  final center = rect.center;
+  switch (shape) {
+    case 'triangle':
+      return Path()
+        ..moveTo(center.dx, rect.top)
+        ..lineTo(rect.right, rect.bottom)
+        ..lineTo(rect.left, rect.bottom)
+        ..close();
+    case 'diamond':
+      return Path()
+        ..moveTo(center.dx, rect.top)
+        ..lineTo(rect.right, center.dy)
+        ..lineTo(center.dx, rect.bottom)
+        ..lineTo(rect.left, center.dy)
+        ..close();
+    case 'wedge':
+      return _irButtonWedgePath(rect);
+    case 'semi':
+    default:
+      // Halbe Ellipse oben (Bogen von π bis 2π über die Ellipse, die die
+      // ganze Zelle umschreibt), gerade Kante unten.
+      final ellipse = Rect.fromCenter(
+        center: center,
+        width: rect.width,
+        height: rect.height,
+      );
+      return Path()
+        ..moveTo(rect.left, rect.bottom)
+        ..lineTo(rect.left, center.dy)
+        ..arcTo(ellipse, math.pi, math.pi, false)
+        ..lineTo(rect.right, rect.bottom)
+        ..close();
+  }
+}
+
+/// Tortensektor für Ring-Steuerkreuze (z. B. eine Segment-Taste oben).
+///
+/// Gewählte Ausrichtung (feste Konvention, da die Form keinen
+/// Rotations-Parameter hat): Der Sektor zeigt nach oben. In Flutter-
+/// Winkelkoordinaten (0 = positive x-Achse, positiv im Uhrzeigersinn bei
+/// y nach unten) umfasst er −135° bis −45°, die Sektormitte liegt also bei
+/// −90° (senkrecht nach oben), die Öffnung beträgt 90°.
+///
+/// Ist die Zelle groß genug (`shortestSide >= 80`), wird ein Ringsegment mit
+/// Loch in der Mitte gezeichnet (Innenellipse mit 45 % der Außenmaße) – das
+/// passt zu kreisförmigen Ringen wie dem der Logitech Z906. Kleinere Zellen
+/// fallen auf den vollen Sektor bis zur Mitte zurück, damit die Taste in
+/// dichten Rastern lesbar bleibt.
+Path _irButtonWedgePath(Rect rect) {
+  final center = rect.center;
+  const double startAngle = -3 * math.pi / 4; // -135°
+  const double sweepAngle = math.pi / 2; // 90° bis -45°
+
+  Offset pointOn(Rect ellipse, double angle) {
+    return Offset(
+      center.dx + math.cos(angle) * ellipse.width / 2,
+      center.dy + math.sin(angle) * ellipse.height / 2,
+    );
+  }
+
+  final outerStart = pointOn(rect, startAngle);
+
+  if (rect.shortestSide < 80) {
+    // Voller Sektor: Spitze in der Zellenmitte.
+    return Path()
+      ..moveTo(center.dx, center.dy)
+      ..lineTo(outerStart.dx, outerStart.dy)
+      ..arcTo(rect, startAngle, sweepAngle, false)
+      ..lineTo(center.dx, center.dy)
+      ..close();
+  }
+
+  // Ringsegment: außen entlang der Ellipse, innen mit Loch in der Mitte.
+  final inner = Rect.fromCenter(
+    center: center,
+    width: rect.width * 0.45,
+    height: rect.height * 0.45,
+  );
+  final innerEnd = pointOn(inner, startAngle + sweepAngle);
+  return Path()
+    ..moveTo(outerStart.dx, outerStart.dy)
+    ..arcTo(rect, startAngle, sweepAngle, false)
+    ..lineTo(innerEnd.dx, innerEnd.dy)
+    ..arcTo(inner, startAngle + sweepAngle, -sweepAngle, false)
+    ..close();
 }

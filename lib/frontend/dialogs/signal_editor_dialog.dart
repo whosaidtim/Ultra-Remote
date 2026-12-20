@@ -11,9 +11,9 @@ import '../../backend/ir/raw_signal_codec.dart';
 import '../../backend/models/ir_code.dart';
 import '../../backend/util/button_naming.dart';
 import '../providers/app_providers.dart';
+import '../screens/shared/icon_picker_screen.dart';
 import '../utils/haptics.dart';
 import '../utils/icon_catalog.dart';
-import '../widgets/icon_picker.dart';
 
 /// Ergebnis des Signal-Editors.
 class SignalEditorResult {
@@ -77,7 +77,6 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
 
   String? _iconKey;
   bool _iconTouched = false;
-  bool _showIconPicker = false;
   late IrCodeFormat _format;
   late String _protocolId;
 
@@ -157,6 +156,22 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
         _testMessage = null;
       });
     }
+  }
+
+  /// Öffnet die Fullscreen-Symbolauswahl (mit „Kein Symbol“);
+  /// bei Abbruch bleibt die Auswahl – und damit auch die Vorschlags-Logik
+  /// aus [_onLabelChanged] – unverändert.
+  Future<void> _openIconPicker() async {
+    final result = await showIconPickerPage(
+      context,
+      selectedKey: _iconKey,
+      allowNone: true,
+    );
+    if (!mounted || result.cancelled) return;
+    setState(() {
+      _iconTouched = true;
+      _iconKey = result.key;
+    });
   }
 
   void _onLabelChanged(String value) {
@@ -325,36 +340,13 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
                       onChanged: _onLabelChanged,
                     ),
                     const SizedBox(height: 10),
-                    Row(
-                      children: <Widget>[
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            Haptics.tap();
-                            setState(() => _showIconPicker = !_showIconPicker);
-                          },
-                          icon: Icon(icon ?? Icons.block, size: 18),
-                          label: Text(
-                            _iconKey == null
-                                ? 'Kein Symbol'
-                                : (ButtonNaming.describe(_labelController.text).iconKey == _iconKey
-                                    ? 'Symbol: ${_iconLabel(_iconKey!)}'
-                                    : 'Symbol: ${_iconLabel(_iconKey!)}'),
-                          ),
-                        ),
-                      ],
+                    IconSelectionRow(
+                      icon: icon,
+                      label: _iconKey == null
+                          ? 'Kein Symbol'
+                          : _iconLabel(_iconKey!),
+                      onTap: _openIconPicker,
                     ),
-                    if (_showIconPicker) ...<Widget>[
-                      const SizedBox(height: 10),
-                      IconPickerGrid(
-                        options: IconCatalog.allIcons,
-                        selectedKey: _iconKey,
-                        allowNone: true,
-                        onChanged: (key) => setState(() {
-                          _iconTouched = true;
-                          _iconKey = key;
-                        }),
-                      ),
-                    ],
                     const SizedBox(height: 16),
                     SizedBox(
                       width: double.infinity,

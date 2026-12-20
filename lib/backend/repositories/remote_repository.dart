@@ -19,11 +19,14 @@ class RemoteRepository {
   // Abbildung Datenbankzeile ↔ Domänenmodell
   // ---------------------------------------------------------------------
 
-  /// Erlaubte Anzahl Raster-Spalten einer Fernbedienung (2–6).
+  /// Erlaubte Anzahl Raster-Spalten einer Fernbedienung (2–12).
+  ///
+  /// Die Obergrenze von 12 erlaubt ein feineres Raster für die freie
+  /// Platzierung einzelner Tasten (z. B. D-Pad-Segmente).
   static const int minGridColumns = 2;
-  static const int maxGridColumns = 6;
+  static const int maxGridColumns = 12;
 
-  /// Begrenzt eine Spaltenzahl auf den erlaubten Bereich (2–6).
+  /// Begrenzt eine Spaltenzahl auf den erlaubten Bereich (2–12).
   static int clampGridColumns(int value) =>
       value.clamp(minGridColumns, maxGridColumns);
 
@@ -52,6 +55,8 @@ class RemoteRepository {
         colSpan: row.colSpan < 1 ? 1 : row.colSpan,
         rowSpan: row.rowSpan < 1 ? 1 : row.rowSpan,
         colorValue: row.colorValue,
+        // Unbekannte Form-Kennungen fallen auf 'rounded' zurück.
+        buttonShape: IrButtonShape.normalize(row.buttonShape),
         code: IrCode.fromJson(
           Map<String, dynamic>.from(jsonDecode(row.codeJson) as Map),
         ),
@@ -259,7 +264,8 @@ class RemoteRepository {
   }
 
   /// Stellt die Anzahl der Raster-Spalten einer Fernbedienung ein
-  /// (wird auf 2–6 begrenzt). Bestehende Tastenlayouts bleiben unverändert.
+  /// (wird auf 2–12 begrenzt, siehe [maxGridColumns]). Bestehende
+  /// Tastenlayouts bleiben unverändert.
   Future<void> setRemoteGridColumns(String remoteId, int columns) async {
     final clamped = clampGridColumns(columns);
     await (_db.update(_db.remotes)..where((t) => t.id.equals(remoteId))).write(
@@ -343,6 +349,7 @@ class RemoteRepository {
         colSpan: Value(_sanitizeSpan(key.colSpan)),
         rowSpan: Value(_sanitizeSpan(key.rowSpan)),
         colorValue: Value(key.colorValue),
+        buttonShape: Value(IrButtonShape.normalize(key.buttonShape)),
         codeJson: jsonEncode(key.code.toJson()),
         createdAt: key.createdAt,
       );
@@ -354,7 +361,8 @@ class RemoteRepository {
   /// Zeile = größtes `gridRow + rowSpan` der vorhandenen Tasten); die
   /// fortlaufende `position` bleibt als Sortier-Fallback erhalten.
   /// Die optionalen Layout-Parameter erlauben das sofortige Anlegen mit
-  /// Position, Größe und Farbe.
+  /// Position, Größe, Farbe und Form ([buttonShape], Kennung aus
+  /// `IrButtonShape`, Standard `'rounded'`).
   Future<IrKey> addKey({
     required String remoteId,
     required String label,
@@ -365,6 +373,7 @@ class RemoteRepository {
     int? colSpan,
     int? rowSpan,
     int? colorValue,
+    String buttonShape = 'rounded',
   }) async {
     final trimmed = validateKeyLabel(label);
     return _db.transaction(() async {
@@ -388,6 +397,7 @@ class RemoteRepository {
         colSpan: _sanitizeSpan(colSpan ?? 1),
         rowSpan: _sanitizeSpan(rowSpan ?? 1),
         colorValue: colorValue,
+        buttonShape: IrButtonShape.normalize(buttonShape),
         code: code,
         createdAt: DateTime.now(),
       );
@@ -397,7 +407,7 @@ class RemoteRepository {
     });
   }
 
-  /// Speichert eine geänderte Taste inklusive Layout und Farbe.
+  /// Speichert eine geänderte Taste inklusive Layout, Farbe und Form.
   Future<void> updateKey(IrKey key) async {
     await _db.transaction(() async {
       await (_db.update(_db.irKeys)..where((t) => t.id.equals(key.id))).write(
@@ -410,6 +420,7 @@ class RemoteRepository {
           colSpan: Value(_sanitizeSpan(key.colSpan)),
           rowSpan: Value(_sanitizeSpan(key.rowSpan)),
           colorValue: Value(key.colorValue),
+          buttonShape: Value(IrButtonShape.normalize(key.buttonShape)),
           codeJson: Value(jsonEncode(key.code.toJson())),
         ),
       );
@@ -582,6 +593,8 @@ class RemoteRepository {
                 colSpan: Value(_sanitizeSpan(key.colSpan)),
                 rowSpan: Value(_sanitizeSpan(key.rowSpan)),
                 colorValue: Value(key.colorValue),
+                buttonShape:
+                    Value(IrButtonShape.normalize(key.buttonShape)),
                 codeJson: jsonEncode(key.code.toJson()),
                 createdAt: key.createdAt,
               ),

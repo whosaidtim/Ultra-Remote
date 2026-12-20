@@ -1198,6 +1198,18 @@ class $IrKeysTable extends IrKeys with TableInfo<$IrKeysTable, IrKeyRow> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _buttonShapeMeta = const VerificationMeta(
+    'buttonShape',
+  );
+  @override
+  late final GeneratedColumn<String> buttonShape = GeneratedColumn<String>(
+    'button_shape',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('rounded'),
+  );
   static const VerificationMeta _codeJsonMeta = const VerificationMeta(
     'codeJson',
   );
@@ -1232,6 +1244,7 @@ class $IrKeysTable extends IrKeys with TableInfo<$IrKeysTable, IrKeyRow> {
     colSpan,
     rowSpan,
     colorValue,
+    buttonShape,
     codeJson,
     createdAt,
   ];
@@ -1312,6 +1325,15 @@ class $IrKeysTable extends IrKeys with TableInfo<$IrKeysTable, IrKeyRow> {
         colorValue.isAcceptableOrUnknown(data['color_value']!, _colorValueMeta),
       );
     }
+    if (data.containsKey('button_shape')) {
+      context.handle(
+        _buttonShapeMeta,
+        buttonShape.isAcceptableOrUnknown(
+          data['button_shape']!,
+          _buttonShapeMeta,
+        ),
+      );
+    }
     if (data.containsKey('code_json')) {
       context.handle(
         _codeJsonMeta,
@@ -1377,6 +1399,10 @@ class $IrKeysTable extends IrKeys with TableInfo<$IrKeysTable, IrKeyRow> {
         DriftSqlType.int,
         data['${effectivePrefix}color_value'],
       ),
+      buttonShape: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}button_shape'],
+      )!,
       codeJson: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}code_json'],
@@ -1405,6 +1431,7 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
   final int colSpan;
   final int rowSpan;
   final int? colorValue;
+  final String buttonShape;
   final String codeJson;
   final DateTime createdAt;
   const IrKeyRow({
@@ -1418,6 +1445,7 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
     required this.colSpan,
     required this.rowSpan,
     this.colorValue,
+    required this.buttonShape,
     required this.codeJson,
     required this.createdAt,
   });
@@ -1438,6 +1466,7 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
     if (!nullToAbsent || colorValue != null) {
       map['color_value'] = Variable<int>(colorValue);
     }
+    map['button_shape'] = Variable<String>(buttonShape);
     map['code_json'] = Variable<String>(codeJson);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
@@ -1459,6 +1488,7 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
       colorValue: colorValue == null && nullToAbsent
           ? const Value.absent()
           : Value(colorValue),
+      buttonShape: Value(buttonShape),
       codeJson: Value(codeJson),
       createdAt: Value(createdAt),
     );
@@ -1480,6 +1510,7 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
       colSpan: serializer.fromJson<int>(json['colSpan']),
       rowSpan: serializer.fromJson<int>(json['rowSpan']),
       colorValue: serializer.fromJson<int?>(json['colorValue']),
+      buttonShape: serializer.fromJson<String>(json['buttonShape']),
       codeJson: serializer.fromJson<String>(json['codeJson']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -1498,6 +1529,7 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
       'colSpan': serializer.toJson<int>(colSpan),
       'rowSpan': serializer.toJson<int>(rowSpan),
       'colorValue': serializer.toJson<int?>(colorValue),
+      'buttonShape': serializer.toJson<String>(buttonShape),
       'codeJson': serializer.toJson<String>(codeJson),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -1514,6 +1546,7 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
     int? colSpan,
     int? rowSpan,
     Value<int?> colorValue = const Value.absent(),
+    String? buttonShape,
     String? codeJson,
     DateTime? createdAt,
   }) => IrKeyRow(
@@ -1527,6 +1560,7 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
     colSpan: colSpan ?? this.colSpan,
     rowSpan: rowSpan ?? this.rowSpan,
     colorValue: colorValue.present ? colorValue.value : this.colorValue,
+    buttonShape: buttonShape ?? this.buttonShape,
     codeJson: codeJson ?? this.codeJson,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -1546,6 +1580,9 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
       colorValue: data.colorValue.present
           ? data.colorValue.value
           : this.colorValue,
+      buttonShape: data.buttonShape.present
+          ? data.buttonShape.value
+          : this.buttonShape,
       codeJson: data.codeJson.present ? data.codeJson.value : this.codeJson,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
@@ -1564,6 +1601,7 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
           ..write('colSpan: $colSpan, ')
           ..write('rowSpan: $rowSpan, ')
           ..write('colorValue: $colorValue, ')
+          ..write('buttonShape: $buttonShape, ')
           ..write('codeJson: $codeJson, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -1582,6 +1620,7 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
     colSpan,
     rowSpan,
     colorValue,
+    buttonShape,
     codeJson,
     createdAt,
   );
@@ -1599,6 +1638,7 @@ class IrKeyRow extends DataClass implements Insertable<IrKeyRow> {
           other.colSpan == this.colSpan &&
           other.rowSpan == this.rowSpan &&
           other.colorValue == this.colorValue &&
+          other.buttonShape == this.buttonShape &&
           other.codeJson == this.codeJson &&
           other.createdAt == this.createdAt);
 }
@@ -1614,6 +1654,7 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
   final Value<int> colSpan;
   final Value<int> rowSpan;
   final Value<int?> colorValue;
+  final Value<String> buttonShape;
   final Value<String> codeJson;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
@@ -1628,6 +1669,7 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
     this.colSpan = const Value.absent(),
     this.rowSpan = const Value.absent(),
     this.colorValue = const Value.absent(),
+    this.buttonShape = const Value.absent(),
     this.codeJson = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1643,6 +1685,7 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
     this.colSpan = const Value.absent(),
     this.rowSpan = const Value.absent(),
     this.colorValue = const Value.absent(),
+    this.buttonShape = const Value.absent(),
     required String codeJson,
     required DateTime createdAt,
     this.rowid = const Value.absent(),
@@ -1663,6 +1706,7 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
     Expression<int>? colSpan,
     Expression<int>? rowSpan,
     Expression<int>? colorValue,
+    Expression<String>? buttonShape,
     Expression<String>? codeJson,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
@@ -1678,6 +1722,7 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
       if (colSpan != null) 'col_span': colSpan,
       if (rowSpan != null) 'row_span': rowSpan,
       if (colorValue != null) 'color_value': colorValue,
+      if (buttonShape != null) 'button_shape': buttonShape,
       if (codeJson != null) 'code_json': codeJson,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
@@ -1695,6 +1740,7 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
     Value<int>? colSpan,
     Value<int>? rowSpan,
     Value<int?>? colorValue,
+    Value<String>? buttonShape,
     Value<String>? codeJson,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
@@ -1710,6 +1756,7 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
       colSpan: colSpan ?? this.colSpan,
       rowSpan: rowSpan ?? this.rowSpan,
       colorValue: colorValue ?? this.colorValue,
+      buttonShape: buttonShape ?? this.buttonShape,
       codeJson: codeJson ?? this.codeJson,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
@@ -1749,6 +1796,9 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
     if (colorValue.present) {
       map['color_value'] = Variable<int>(colorValue.value);
     }
+    if (buttonShape.present) {
+      map['button_shape'] = Variable<String>(buttonShape.value);
+    }
     if (codeJson.present) {
       map['code_json'] = Variable<String>(codeJson.value);
     }
@@ -1774,6 +1824,7 @@ class IrKeysCompanion extends UpdateCompanion<IrKeyRow> {
           ..write('colSpan: $colSpan, ')
           ..write('rowSpan: $rowSpan, ')
           ..write('colorValue: $colorValue, ')
+          ..write('buttonShape: $buttonShape, ')
           ..write('codeJson: $codeJson, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
@@ -3779,6 +3830,7 @@ typedef $$IrKeysTableCreateCompanionBuilder = IrKeysCompanion Function({
   Value<int> colSpan,
   Value<int> rowSpan,
   Value<int?> colorValue,
+  Value<String> buttonShape,
   required String codeJson,
   required DateTime createdAt,
   Value<int> rowid,
@@ -3794,6 +3846,7 @@ typedef $$IrKeysTableUpdateCompanionBuilder = IrKeysCompanion Function({
   Value<int> colSpan,
   Value<int> rowSpan,
   Value<int?> colorValue,
+  Value<String> buttonShape,
   Value<String> codeJson,
   Value<DateTime> createdAt,
   Value<int> rowid,
@@ -3872,6 +3925,11 @@ class $$IrKeysTableFilterComposer
 
   ColumnFilters<int> get colorValue => $composableBuilder(
     column: $table.colorValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get buttonShape => $composableBuilder(
+    column: $table.buttonShape,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3963,6 +4021,11 @@ class $$IrKeysTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get buttonShape => $composableBuilder(
+    column: $table.buttonShape,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get codeJson => $composableBuilder(
     column: $table.codeJson,
     builder: (column) => ColumnOrderings(column),
@@ -4037,6 +4100,11 @@ class $$IrKeysTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get buttonShape => $composableBuilder(
+    column: $table.buttonShape,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get codeJson =>
       $composableBuilder(column: $table.codeJson, builder: (column) => column);
 
@@ -4105,6 +4173,7 @@ class $$IrKeysTableTableManager
                 Value<int> colSpan = const Value.absent(),
                 Value<int> rowSpan = const Value.absent(),
                 Value<int?> colorValue = const Value.absent(),
+                Value<String> buttonShape = const Value.absent(),
                 Value<String> codeJson = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -4119,6 +4188,7 @@ class $$IrKeysTableTableManager
                 colSpan: colSpan,
                 rowSpan: rowSpan,
                 colorValue: colorValue,
+                buttonShape: buttonShape,
                 codeJson: codeJson,
                 createdAt: createdAt,
                 rowid: rowid,
@@ -4135,6 +4205,7 @@ class $$IrKeysTableTableManager
                 Value<int> colSpan = const Value.absent(),
                 Value<int> rowSpan = const Value.absent(),
                 Value<int?> colorValue = const Value.absent(),
+                Value<String> buttonShape = const Value.absent(),
                 required String codeJson,
                 required DateTime createdAt,
                 Value<int> rowid = const Value.absent(),
@@ -4149,6 +4220,7 @@ class $$IrKeysTableTableManager
                 colSpan: colSpan,
                 rowSpan: rowSpan,
                 colorValue: colorValue,
+                buttonShape: buttonShape,
                 codeJson: codeJson,
                 createdAt: createdAt,
                 rowid: rowid,

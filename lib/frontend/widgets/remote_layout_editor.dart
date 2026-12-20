@@ -6,6 +6,27 @@ import '../../backend/models/ir_key.dart';
 import '../../backend/util/button_naming.dart';
 import '../utils/haptics.dart';
 import '../utils/icon_catalog.dart';
+import 'ir_button_tile.dart';
+
+/// Kleinste Spaltenzahl des Tastenrasters (siehe auch
+/// `RemoteRepository.clampGridColumns` im Backend, das denselben
+/// Bereich 2–12 erzwingt).
+const int kMinKeyGridColumns = 2;
+
+/// Größte Spaltenzahl des Tastenrasters.
+///
+/// Die Feinheit der Platzierung kommt ausschließlich über diese
+/// Spaltenzahl: Das Datenmodell speichert ganzzahlige
+/// `gridRow`/`gridColumn`/`colSpan`/`rowSpan` in Rasterzellen –
+/// Halbschritte innerhalb einer Zelle wären ein Umbau des
+/// Datenmodells und werden bewusst nicht eingeführt. Wer feiner
+/// platzieren will, erhöht die Spaltenzahl (bis 12); gezogen und
+/// per Pinch skaliert wird immer auf ganze Zellen eingerastet.
+const int kMaxKeyGridColumns = 12;
+
+/// Begrenzt eine Spaltenzahl auf den erlaubten Bereich (2–12).
+int clampKeyGridColumns(int gridColumns) =>
+    gridColumns.clamp(kMinKeyGridColumns, kMaxKeyGridColumns).toInt();
 
 /// Position und Größe einer Taste im Raster einer Fernbedienung.
 ///
@@ -79,7 +100,7 @@ KeyGridPlacement clampKeyGridPlacement(
   KeyGridPlacement placement,
   int gridColumns,
 ) {
-  final columns = gridColumns.clamp(2, 6).toInt();
+  final columns = clampKeyGridColumns(gridColumns);
   final colSpan = placement.colSpan.clamp(1, columns).toInt();
   final rowSpan = placement.rowSpan.clamp(1, 3).toInt();
   final column = placement.column.clamp(0, columns - colSpan).toInt();
@@ -154,7 +175,7 @@ KeyGridPlacement findFreeKeyPlacement({
   required int gridColumns,
   required Set<Offset> occupied,
 }) {
-  final columns = gridColumns.clamp(2, 6).toInt();
+  final columns = clampKeyGridColumns(gridColumns);
   final spanCols = math.min(colSpan.clamp(1, columns).toInt(), columns);
   final spanRows = rowSpan.clamp(1, 3).toInt();
   final firstColumn = startColumn.clamp(0, columns - spanCols).toInt();
@@ -211,7 +232,7 @@ Map<String, KeyGridPlacement> normalizeKeyPlacements(
   int gridColumns, [
   Map<String, KeyGridPlacement>? starting,
 ]) {
-  final columns = gridColumns.clamp(2, 6).toInt();
+  final columns = clampKeyGridColumns(gridColumns);
   final desired = <String, KeyGridPlacement>{
     for (final key in keys)
       key.id: clampKeyGridPlacement(
@@ -277,7 +298,7 @@ Map<String, KeyGridPlacement> resolveKeyLayout({
   required KeyGridPlacement target,
   required int gridColumns,
 }) {
-  final columns = gridColumns.clamp(2, 6).toInt();
+  final columns = clampKeyGridColumns(gridColumns);
   final base = normalizeKeyPlacements(keys, columns, placements);
   if (!base.containsKey(movedKeyId)) return base;
   final moved = clampKeyGridPlacement(target, columns);
@@ -328,18 +349,23 @@ Map<String, KeyGridPlacement> resolveKeyLayout({
   };
 }
 
-/// Laufzeit-Vorschau eines Erscheinungsbilds (Text/Symbol/Farbe) für eine
-/// Taste, z. B. während der Eingabe im Bearbeitungs-Panel. Sobald der
-/// gespeicherte Wert der Vorschau entspricht, wird sie verworfen.
+/// Laufzeit-Vorschau eines Erscheinungsbilds (Text/Symbol/Farbe/Form)
+/// für eine Taste, z. B. während der Eingabe im Bearbeitungs-Panel.
+/// Sobald der gespeicherte Wert der Vorschau entspricht, wird sie
+/// verworfen.
 class KeyAppearanceOverride {
   final String label;
   final String? iconKey;
   final int? colorValue;
 
+  /// Form-Kennung aus `IrButtonShape` (Standard `'rounded'`).
+  final String buttonShape;
+
   const KeyAppearanceOverride({
     required this.label,
     required this.iconKey,
     required this.colorValue,
+    this.buttonShape = 'rounded',
   });
 }
 
@@ -348,11 +374,16 @@ class KeyAppearanceOverride {
 /// Zeichnet jede Taste an ihrer Rasterzelle ([IrKey.gridRow]/
 /// [gridColumn]/[colSpan]/[rowSpan]) in einem Raster mit [gridColumns]
 /// Spalten; freie Zellen bleiben leer. Interaktion:
-/// - Tippen wählt eine Taste aus ([onSelected]).
+/// - Tippen wählt eine Taste aus ([onSelected]); Tippen auf eine freie
+///   Zelle hebt die Auswahl wieder auf.
 /// - Langdruck-Ziehen verschiebt eine Taste auf eine Zielzelle; andere
 ///   Tasten weichen nach der Home-Screen-Regel aus ([resolveKeyLayout]).
-/// - Die gewählte Taste zeigt Resize-Griffe rechts/unten und in der
-///   rechten unteren Ecke (live während des Ziehens der Griffe).
+///   Während des Ziehens zeigt eine Geister-Vorschau die exakte
+///   Zielposition aller verdrängten Tasten.
+/// - Die gewählte Taste zeigt große Resize-Griffe rechts/unten und in
+///   der rechten unteren Ecke (live während des Ziehens der Griffe) und
+///   lässt sich zusätzlich per Zwei-Finger-Pinch in der Geste skalieren
+///   (horizontal → Breite, vertikal → Höhe).
 ///
 /// Geänderte Platzierungen werden erst beim Loslassen über
 /// [onLayoutChanged] gemeldet (nur Tasten, deren Platzierung sich
@@ -405,7 +436,14 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
   double _cellWidth = 0;
   double _cellHeight = 0;
 
-  int get _columns => widget.gridColumns.clamp(2, 6).toInt();
+  /// `true` während eines aktiven Zwei-Finger-Pinch-Resizes (siehe
+  /// [_beginPinchResize]). Die Pinch-Geste läuft über dieselben
+  /// Felder wie das Ziehen der Resize-Griffe, damit beide Wege
+  /// dieselbe Live-Vorschau und dasselbe Speichern beim Loslassen
+  /// verwenden.
+  bool _pinchActive = false;
+
+  int get _columns => clampKeyGridColumns(widget.gridColumns);
 
   Map<String, KeyGridPlacement> _propPlacements() => <String, KeyGridPlacement>{
     for (final key in widget.keys) key.id: placementForKey(key, _columns),
@@ -447,6 +485,7 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
         !widget.keys.any((key) => key.id == _resizingId)) {
       _resizingId = null;
       _resizeBase = null;
+      _pinchActive = false;
     }
   }
 
@@ -500,6 +539,22 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
     _resizeAccumY = 0;
   }
 
+  /// Wendet ein Resize-Ziel [target] für Taste [id] live an: Die
+  /// Verdrängung läuft über dieselbe Home-Screen-Regel
+  /// ([resolveKeyLayout]) wie beim Ziehen; gespeichert wird erst
+  /// beim Loslassen in [_finishResize].
+  void _applyResizeTarget(String id, KeyGridPlacement target) {
+    final resolved = resolveKeyLayout(
+      keys: widget.keys,
+      placements: _effectivePlacements(),
+      movedKeyId: id,
+      target: target,
+      gridColumns: _columns,
+    );
+    final changes = _changedFromProps(resolved);
+    setState(() => _overrides = changes);
+  }
+
   void _updateResize({required bool allowX, required bool allowY}) {
     final id = _resizingId;
     final base = _resizeBase;
@@ -515,16 +570,7 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
       rowSpan = (base.rowSpan + steps).clamp(1, 3).toInt();
     }
     if (colSpan == base.colSpan && rowSpan == base.rowSpan) return;
-    final target = base.copyWith(colSpan: colSpan, rowSpan: rowSpan);
-    final resolved = resolveKeyLayout(
-      keys: widget.keys,
-      placements: _effectivePlacements(),
-      movedKeyId: id,
-      target: target,
-      gridColumns: _columns,
-    );
-    final changes = _changedFromProps(resolved);
-    setState(() => _overrides = changes);
+    _applyResizeTarget(id, base.copyWith(colSpan: colSpan, rowSpan: rowSpan));
   }
 
   void _finishResize() {
@@ -536,11 +582,74 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
       _resizeBase = null;
       _resizeAccumX = 0;
       _resizeAccumY = 0;
+      _pinchActive = false;
     });
     if (changes.isNotEmpty) {
       Haptics.press();
       widget.onLayoutChanged(changes);
     }
+  }
+
+  // -------------------------------------------------------------------
+  // Pinch-to-Resize (Zwei-Finger-Geste auf der gewählten Taste)
+  // -------------------------------------------------------------------
+
+  /// Startet ein Pinch-Resize für [keyId]. Gelöscht wird erst in
+  /// [_finishResize] (beim Ende der Geste), damit das Speichern in
+  /// beiden Resize-Wegen identisch ist.
+  void _beginPinchResize(String keyId) {
+    _beginResize(keyId);
+    if (_resizeBase == null) return;
+    _pinchActive = true;
+    Haptics.press();
+    if (widget.selectedKeyId != keyId) widget.onSelected(keyId);
+  }
+
+  /// Bildet die Skalierungsfaktoren der Pinch-Geste auf Zellen ab:
+  /// Die aktuelle Pixelbreite/-höhe der Taste wird mit
+  /// `horizontalScale`/`verticalScale` (`ScaleUpdateDetails`, in
+  /// dieser Flutter-Fassung verfügbar) multipliziert und auf die
+  /// nächstgelegene ganze Zellenzahl eingerastet. So entscheidet
+  /// dieselbe „halbe Zelle“-Schwelle wie beim Griff-Ziehen, und
+  /// seitliches Auseinanderziehen verbreitert, senkrechtes erhöht
+  /// die Höhe – unabhängig voneinander.
+  void _updatePinchResize(ScaleUpdateDetails details) {
+    final id = _resizingId;
+    final base = _resizeBase;
+    if (!_pinchActive || id == null || base == null) return;
+    if (details.pointerCount < 2) return;
+    var colSpan = base.colSpan;
+    var rowSpan = base.rowSpan;
+    final horizontalScale = details.horizontalScale;
+    if (horizontalScale.isFinite && horizontalScale > 0 && _cellWidth > 0) {
+      final baseWidth =
+          base.colSpan * _cellWidth + (base.colSpan - 1) * _spacing;
+      final targetWidth = baseWidth * horizontalScale;
+      colSpan = ((targetWidth + _spacing) / (_cellWidth + _spacing))
+          .round()
+          .clamp(1, _columns - base.column)
+          .toInt();
+    }
+    final verticalScale = details.verticalScale;
+    if (verticalScale.isFinite && verticalScale > 0 && _cellHeight > 0) {
+      final baseHeight =
+          base.rowSpan * _cellHeight + (base.rowSpan - 1) * _spacing;
+      final targetHeight = baseHeight * verticalScale;
+      rowSpan = ((targetHeight + _spacing) / (_cellHeight + _spacing))
+          .round()
+          .clamp(1, 3)
+          .toInt();
+    }
+    if (colSpan == base.colSpan && rowSpan == base.rowSpan) return;
+    _applyResizeTarget(id, base.copyWith(colSpan: colSpan, rowSpan: rowSpan));
+  }
+
+  /// Beendet das Pinch-Resize und speichert (wie [_finishResize]).
+  /// Der Scale-Recognizer meldet auch das Ende der vorausgehenden
+  /// Ein-Finger-Phase; ohne aktives Pinch ist das hier ein No-Op.
+  void _finishPinchResize() {
+    if (!_pinchActive) return;
+    _finishResize();
   }
 
   @override
@@ -552,7 +661,8 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
       label:
           'Raster-Vorschau der Fernbedienung, '
           '${widget.keys.length} Tasten, $_columns Spalten. '
-          'Lang drücken und ziehen zum Verschieben.',
+          'Lang drücken und ziehen zum Verschieben. '
+          'Zwei Finger auf einer gewählten Taste verändern ihre Größe.',
       container: true,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -580,6 +690,34 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
               colSpan * cellWidth + (colSpan - 1) * _spacing;
           double heightFor(int rowSpan) =>
               rowSpan * cellHeight + (rowSpan - 1) * _spacing;
+
+          // Exakte Drag-Vorschau: die nach der Verdrängungs-Regel
+          // aufgelöste Zielbelegung der aktuellen Drop-Zelle. Nur als
+          // Geister-Overlay gezeichnet (siehe unten) – die echten,
+          // interaktiven Tasten bleiben an ihren gespeicherten Zellen,
+          // damit sich die Drop-Erkennung nicht selbst beeinflusst.
+          Map<String, KeyGridPlacement>? dragPreview;
+          final draggingId = _draggingId;
+          final dropCell = _dropCell;
+          final dragSpan = _dragSpan;
+          if (draggingId != null && dropCell != null && dragSpan != null) {
+            final target = clampKeyGridPlacement(
+              KeyGridPlacement(
+                row: dropCell.dy.toInt(),
+                column: dropCell.dx.toInt(),
+                colSpan: dragSpan.colSpan,
+                rowSpan: dragSpan.rowSpan,
+              ),
+              columns,
+            );
+            dragPreview = resolveKeyLayout(
+              keys: widget.keys,
+              placements: placements,
+              movedKeyId: draggingId,
+              target: target,
+              gridColumns: columns,
+            );
+          }
 
           // Gewählte Taste zuletzt zeichnen, damit ihre Griffe obenauf liegen.
           final renderKeys = <IrKey>[
@@ -653,6 +791,37 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                         ),
                       ),
                     ),
+                // Geister-Vorschau der verdrängten Nachbarn: zeigt exakt,
+                // wohin jede weichende Taste beim Loslassen springt.
+                // Rein visuell (IgnorePointer) oberhalb der Tasten.
+                if (dragPreview != null)
+                  for (final key in widget.keys)
+                    if (key.id != draggingId &&
+                        dragPreview[key.id] != null &&
+                        dragPreview[key.id] != placements[key.id])
+                      Positioned(
+                        left: leftFor(dragPreview[key.id]!.column),
+                        top: topFor(dragPreview[key.id]!.row),
+                        width: widthFor(dragPreview[key.id]!.colSpan),
+                        height: heightFor(dragPreview[key.id]!.rowSpan),
+                        child: IgnorePointer(
+                          child: Opacity(
+                            opacity: 0.5,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: scheme.primaryContainer.withValues(
+                                  alpha: 0.5,
+                                ),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: scheme.primary,
+                                  width: 1.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
               ],
             ),
           );
@@ -674,17 +843,27 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
       },
       onAcceptWithDetails: (details) => _commitDrop(details.data, cell),
       builder: (context, candidateData, rejectedData) {
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: isCandidate
-                ? scheme.primaryContainer.withValues(alpha: 0.45)
-                : scheme.surfaceContainerLow.withValues(alpha: 0.55),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
+        // Tippen auf eine freie Zelle hebt die Auswahl auf (und damit
+        // das Bearbeitungs-Panel). Der Tap-Detektor stört weder das
+        // Scrollen (Bewegung bricht den Tap ab) noch das Ziehen
+        // (während eines Drags ist er deaktiviert).
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _draggingId == null && widget.selectedKeyId != null
+              ? () => widget.onSelected(null)
+              : null,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
               color: isCandidate
-                  ? scheme.primary
-                  : scheme.outlineVariant.withValues(alpha: 0.55),
-              width: isCandidate ? 2 : 1,
+                  ? scheme.primaryContainer.withValues(alpha: 0.45)
+                  : scheme.surfaceContainerLow.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: isCandidate
+                    ? scheme.primary
+                    : scheme.outlineVariant.withValues(alpha: 0.55),
+                width: isCandidate ? 2 : 1,
+              ),
             ),
           ),
         );
@@ -707,7 +886,7 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
     final tileHeight =
         placement.rowSpan * cellHeight + (placement.rowSpan - 1) * _spacing;
 
-    final visual = _tileVisual(key, placement, selected: selected);
+    final visual = _tileVisual(key, selected: selected);
 
     return DragTarget<String>(
       onMove: (details) {
@@ -766,35 +945,46 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
           feedback: SizedBox(
             width: tileWidth,
             height: tileHeight,
-            child: Material(
-              color: Colors.transparent,
-              elevation: 6,
-              shadowColor: scheme.shadow.withValues(alpha: 0.35),
-              borderRadius: BorderRadius.circular(18),
-              child: _tileVisual(key, placement, selected: true),
-            ),
+            child: _tileVisual(key, selected: true),
           ),
-          childWhenDragging: Opacity(
-            opacity: 0.35,
-            child: _tileVisual(key, placement, selected: selected),
+          childWhenDragging: AbsorbPointer(
+            child: Opacity(
+              opacity: 0.35,
+              child: _tileVisual(key, selected: selected),
+            ),
           ),
           child: Stack(
             clipBehavior: Clip.none,
             children: <Widget>[
               Positioned.fill(
-                child: InkWell(
-                  onTap: () {
-                    Haptics.tap();
-                    widget.onSelected(key.id);
-                  },
-                  borderRadius: BorderRadius.circular(18),
+                // Pinch-to-Resize nur auf der gewählten Taste: Der
+                // Scale-Detektor wird nur dann eingehängt, wenn die
+                // Taste gewählt ist – Tippen, Langdruck-Ziehen und
+                // Scrollen auf allen anderen Tasten bleiben dadurch
+                // unverändert. Während der Geste zählt nur die
+                // Zwei-Finger-Phase (siehe _updatePinchResize).
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onScaleStart: selected && !isDragging
+                      ? (details) {
+                          if (details.pointerCount >= 2) {
+                            _beginPinchResize(key.id);
+                          }
+                        }
+                      : null,
+                  onScaleUpdate: selected && !isDragging
+                      ? _updatePinchResize
+                      : null,
+                  onScaleEnd: selected && !isDragging
+                      ? (_) => _finishPinchResize()
+                      : null,
                   child: visual,
                 ),
               ),
               if (selected && !isDragging) ...<Widget>[
                 // Breiten-Griff (rechte Mitte).
                 Positioned(
-                  right: -11,
+                  right: -18,
                   top: 0,
                   bottom: 0,
                   child: Center(
@@ -813,7 +1003,7 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                 ),
                 // Höhen-Griff (untere Mitte).
                 Positioned(
-                  bottom: -11,
+                  bottom: -18,
                   left: 0,
                   right: 0,
                   child: Center(
@@ -832,8 +1022,8 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                 ),
                 // Ecken-Griff (beide Achsen).
                 Positioned(
-                  right: -11,
-                  bottom: -11,
+                  right: -16,
+                  bottom: -16,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onPanStart: (_) => _beginResize(key.id),
@@ -857,12 +1047,15 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
 
   Widget _resizeHandle(IconData icon, {bool small = false}) {
     final scheme = Theme.of(context).colorScheme;
-    final size = small ? 24.0 : 28.0;
+    // Sichtbare Scheibe 32 dp (Ecke 28 dp), Trefferbereich volle
+    // 44 dp – die Griffe sind Alternative zum Pinch und müssen
+    // auch mit dem Finger sicher zu treffen sein.
+    final size = small ? 28.0 : 32.0;
     return Tooltip(
       message: small ? 'Breite und Höhe anpassen' : 'Größe anpassen',
       child: Container(
-        width: size + 10,
-        height: size + 10,
+        width: 44,
+        height: 44,
         alignment: Alignment.center,
         child: Container(
           width: size,
@@ -885,12 +1078,12 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
     );
   }
 
-  /// Die reine Tasten-Darstellung (ohne Handles), wie in der Remote-Ansicht.
-  Widget _tileVisual(
-    IrKey key,
-    KeyGridPlacement placement, {
-    required bool selected,
-  }) {
+  /// Die reine Tasten-Darstellung (ohne Handles) – bewusst dieselbe
+  /// Komponente wie in der Remote-Ansicht (`IrButtonTile`), damit
+  /// Farbe, Symbol, Text und Form (`buttonShape`, Zeichen-Logik in
+  /// `ir_button_tile.dart`) im Editor exakt wie später in der Ansicht
+  /// aussehen. Die Auswahl wird als Rahmen darübergelegt.
+  Widget _tileVisual(IrKey key, {required bool selected}) {
     final scheme = Theme.of(context).colorScheme;
     final override = widget.appearanceOverrides[key.id];
     final hasOverride = override != null;
@@ -901,84 +1094,48 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
               : key.label);
     final iconKey = hasOverride ? override.iconKey : key.iconKey;
     final colorValue = hasOverride ? override.colorValue : key.colorValue;
-    final icon = IconCatalog.keyIcon(iconKey);
+    final shape = IrButtonShape.normalize(
+      hasOverride ? override.buttonShape : key.buttonShape,
+    );
 
-    final Color background;
-    final Color foreground;
-    final Color iconColor;
-    if (colorValue != null) {
-      final custom = Color(colorValue);
-      background = custom;
-      final onCustom = custom.computeLuminance() > 0.55
-          ? Colors.black
-          : Colors.white;
-      foreground = onCustom;
-      iconColor = onCustom;
-    } else if (iconKey == 'power' && !hasOverride) {
-      background = scheme.errorContainer;
-      foreground = scheme.onErrorContainer;
-      iconColor = scheme.onErrorContainer;
-    } else {
-      background = scheme.surfaceContainerHigh;
-      foreground = scheme.onSurface;
-      iconColor = scheme.primary;
-    }
+    final tile = IrButtonTile(
+      label: labelText,
+      iconKey: iconKey,
+      // Eine gesetzte Farbe schlägt in IrButtonTile die Akzentfarbe –
+      // wie bisher bekommt die Power-Taste ohne Override (und ohne
+      // eigene Farbe) ihre Hervorhebung.
+      accent: iconKey == 'power' && !hasOverride,
+      colorValue: colorValue,
+      buttonShape: shape,
+      onTap: () {
+        Haptics.tap();
+        widget.onSelected(key.id);
+      },
+    );
+    if (!selected) return tile;
 
-    final iconSize = (placement.colSpan >= 2 || placement.rowSpan >= 2)
-        ? 30.0
-        : 24.0;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: selected
-              ? scheme.primary
-              : scheme.outlineVariant.withValues(alpha: 0.4),
-          width: selected ? 2.5 : 1,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (icon != null) ...<Widget>[
-                Icon(icon, size: iconSize, color: iconColor),
-                if (labelText.trim().isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 5),
-                  Text(
-                    labelText,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      height: 1.15,
-                      color: foreground,
-                    ),
-                  ),
-                ],
-              ] else
-                Text(
-                  labelText,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: labelText.trim().length <= 2 ? 22 : 13,
-                    fontWeight: FontWeight.w700,
-                    height: 1.15,
-                    color: foreground,
-                  ),
-                ),
-            ],
+    // Auswahl-Rahmen über der Taste. Bei den Sonderformen (Dreieck,
+    // Raute, Sektor) ist der Rahmen eine abgerundete Annäherung – die
+    // gewählte Taste ist zusätzlich über Griffe und Panel eindeutig.
+    final frameRadius = switch (shape) {
+      'rect' => BorderRadius.circular(4),
+      'pill' || 'circle' => BorderRadius.circular(999),
+      _ => BorderRadius.circular(18),
+    };
+    return Stack(
+      children: <Widget>[
+        Positioned.fill(child: tile),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: frameRadius,
+                border: Border.all(color: scheme.primary, width: 2.5),
+              ),
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 }

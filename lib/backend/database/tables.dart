@@ -60,6 +60,12 @@ class IrKeys extends Table {
   IntColumn get rowSpan => integer().withDefault(const Constant(1))();
   IntColumn get colorValue => integer().nullable()();
 
+  // Form der Taste (Schema v3): Kennung aus `IrButtonShape`
+  // (z. B. 'rounded', 'rect', 'pill', 'circle', 'semi', 'triangle',
+  // 'diamond', 'wedge'); Standard ist 'rounded'.
+  TextColumn get buttonShape =>
+      text().withDefault(const Constant('rounded'))();
+
   TextColumn get codeJson => text()();
   DateTimeColumn get createdAt => dateTime()();
 

@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../backend/models/room.dart';
+import '../screens/shared/icon_picker_screen.dart';
 import '../utils/haptics.dart';
 import '../utils/icon_catalog.dart';
 import '../widgets/color_picker.dart';
-import '../widgets/icon_picker.dart';
 
 /// Ergebnis des Raum-Dialogs.
 class RoomDialogResult {
@@ -84,6 +84,14 @@ class _RoomDialogState extends State<_RoomDialog> {
     super.dispose();
   }
 
+  /// Öffnet die Fullscreen-Symbolauswahl; bei Abbruch bleibt [_iconKey]
+  /// unverändert.
+  Future<void> _openIconPicker() async {
+    final result = await showIconPickerPage(context, selectedKey: _iconKey);
+    if (!mounted || result.cancelled) return;
+    setState(() => _iconKey = result.key ?? 'other');
+  }
+
   /// Öffnet den Farb-Picker für eine eigene Farbe.
   ///
   /// Die gewählte Farbe wird als ARGB-Wert (`colorValue`) übernommen;
@@ -155,10 +163,10 @@ class _RoomDialogState extends State<_RoomDialog> {
               const SizedBox(height: 18),
               Text('Symbol', style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant)),
               const SizedBox(height: 10),
-              IconPickerGrid(
-                options: IconCatalog.allIcons,
-                selectedKey: _iconKey,
-                onChanged: (key) => setState(() => _iconKey = key ?? 'other'),
+              IconSelectionRow(
+                icon: IconCatalog.roomIcon(_iconKey),
+                label: IconCatalog.labelForKey(_iconKey) ?? _iconKey,
+                onTap: _openIconPicker,
               ),
               const SizedBox(height: 18),
               Text('Farbe (optional)', style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant)),

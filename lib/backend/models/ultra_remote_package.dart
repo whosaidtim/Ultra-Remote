@@ -26,7 +26,8 @@ class UltraRemotePackage {
   final List<RemoteWithKeys> remotes;
   final List<MacroWithSteps> macros;
 
-  /// Ob die Rasterlayouts (Position, Größe, Farbe) mit exportiert werden.
+  /// Ob die Rasterlayouts (Position, Größe, Farbe, Button-Form) mit
+  /// exportiert werden.
   ///
   /// `false` erzeugt eine layoutfreie, abwärtskompatible Sicherung:
   /// Der Codec schreibt dann keine Layoutfelder; die Tasten bleiben in

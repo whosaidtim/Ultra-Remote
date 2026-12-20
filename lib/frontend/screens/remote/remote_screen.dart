@@ -365,6 +365,7 @@ class RemoteScreen extends ConsumerWidget {
                           iconKey: key.iconKey,
                           accent: key.iconKey == 'power',
                           colorValue: key.colorValue,
+                          buttonShape: key.buttonShape,
                           onTap: () => _pressKey(context, ref, key),
                           onLongPress: () {
                             Haptics.press();

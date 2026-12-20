@@ -20,11 +20,11 @@ class UltraRemoteFormatException implements Exception {
 
 /// JSON-Codec für das `.ultraremote`-Dateiformat.
 ///
-/// Aufbau (Version 2, abwärtskompatibel zu Version 1):
+/// Aufbau (Version 3, abwärtskompatibel zu Versionen 1 und 2):
 /// ```json
 /// {
 ///   "format": "ultraremote",
-///   "version": 2,
+///   "version": 3,
 ///   "app": "Ultra Remote",
 ///   "exportedAt": "2026-12-19T12:00:00.000Z",
 ///   "scope": "full",
@@ -32,22 +32,29 @@ class UltraRemoteFormatException implements Exception {
 ///   "remotes": [ { ..., "gridColumns": 4,
 ///                  "keys": [ { ..., "gridRow": 0, "gridColumn": 0,
 ///                              "colSpan": 1, "rowSpan": 1,
-///                              "colorValue": 4278190080, "code": {...} } ] } ],
+///                              "colorValue": 4278190080,
+///                              "buttonShape": "rounded",
+///                              "code": {...} } ] } ],
 ///   "macros": [ { ..., "steps": [...] } ]
 /// }
 /// ```
 ///
 /// Beim Schreiben mit `includeLayout: false` im Paket entfallen alle
 /// Layoutfelder (`gridColumns`, `gridRow`, `gridColumn`, `colSpan`,
-/// `rowSpan`, `colorValue`); die Tasten bleiben in Listenreihenfolge.
-/// Beim Lesen werden Versionen 1 und 2 akzeptiert. Fehlen die
+/// `rowSpan`, `colorValue`, `buttonShape`); die Tasten bleiben in
+/// Listenreihenfolge und erhalten beim Empfänger die Standardform
+/// `'rounded'`.
+/// Beim Lesen werden Versionen 1, 2 und 3 akzeptiert. Fehlen die
 /// Layoutfelder (Version 1 oder layoutfreier Export), werden Zeile und
 /// Spalte aus der Position abgeleitet (Spalte = Position % Spaltenzahl,
 /// Zeile = Position ~/ Spaltenzahl; Spaltenzahl aus `gridColumns`,
 /// sonst 4) – die Anzeige muss dafür keinen Sonderfall mehr behandeln.
+/// Fehlt `buttonShape` (Versionen 1/2 oder layoutfreier Export), wird
+/// `'rounded'` angenommen; unbekannte Kennungen fallen ebenfalls auf
+/// `'rounded'` zurück.
 class UltraRemoteCodec {
   static const String formatId = 'ultraremote';
-  static const int currentVersion = 2;
+  static const int currentVersion = 3;
   static const String appName = 'Ultra Remote';
   static const String fileExtension = '.ultraremote';
   static const String mimeType = 'application/x-ultraremote';
@@ -200,6 +207,8 @@ class UltraRemoteCodec {
               'rowSpan': keys[i].rowSpan,
               if (keys[i].colorValue != null)
                 'colorValue': keys[i].colorValue,
+              'buttonShape':
+                  IrButtonShape.normalize(keys[i].buttonShape),
             },
             'code': keys[i].code.toJson(),
             'createdAt': keys[i].createdAt.toUtc().toIso8601String(),
@@ -301,8 +310,10 @@ class UltraRemoteCodec {
     // Spaltenzahl vor den Tasten lesen: Sie wird für die Ableitung des
     // Layouts bei Dateien ohne Layoutfelder (Version 1) benötigt.
     final rawGridColumns = json['gridColumns'];
+    // Bereich 2–12 wie im Repository (feineres Raster); ältere Dateien
+    // mit kleineren Werten bleiben unverändert gültig.
     final gridColumns = rawGridColumns is int
-        ? rawGridColumns.clamp(2, 6)
+        ? rawGridColumns.clamp(2, 12)
         : 4;
     final keys = <IrKey>[];
     final rawKeys = _readList(json['keys'], 'keys');
@@ -330,6 +341,13 @@ class UltraRemoteCodec {
       final rawRowSpan = keyJson['rowSpan'];
       final rowSpan = rawRowSpan is int && rawRowSpan >= 1 ? rawRowSpan : 1;
       final rawColor = keyJson['colorValue'];
+      // Button-Form (Version 3): Fehlt das Feld (Versionen 1/2 oder
+      // layoutfreier Export) oder ist die Kennung unbekannt, gilt
+      // 'rounded'.
+      final rawButtonShape = keyJson['buttonShape'];
+      final buttonShape = rawButtonShape is String
+          ? IrButtonShape.normalize(rawButtonShape)
+          : 'rounded';
       keys.add(
         IrKey(
           id: keyId,
@@ -342,6 +360,7 @@ class UltraRemoteCodec {
           colSpan: colSpan,
           rowSpan: rowSpan,
           colorValue: rawColor is int ? rawColor : null,
+          buttonShape: buttonShape,
           code: _readCode(keyJson['code'], keyContext),
           createdAt: _readDate(keyJson, 'createdAt', now),
         ),

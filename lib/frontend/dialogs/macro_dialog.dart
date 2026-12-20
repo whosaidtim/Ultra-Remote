@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../backend/models/macro.dart';
+import '../screens/shared/icon_picker_screen.dart';
 import '../utils/haptics.dart';
 import '../utils/icon_catalog.dart';
-import '../widgets/icon_picker.dart';
 
 /// Ergebnis des Makro-Dialogs.
 class MacroDialogResult {
@@ -61,6 +61,14 @@ class _MacroDialogState extends State<_MacroDialog> {
     _nameController.dispose();
     _descriptionController.dispose();
     super.dispose();
+  }
+
+  /// Öffnet die Fullscreen-Symbolauswahl; bei Abbruch bleibt [_iconKey]
+  /// unverändert.
+  Future<void> _openIconPicker() async {
+    final result = await showIconPickerPage(context, selectedKey: _iconKey);
+    if (!mounted || result.cancelled) return;
+    setState(() => _iconKey = result.key ?? 'movie');
   }
 
   void _submit() {
@@ -129,10 +137,10 @@ class _MacroDialogState extends State<_MacroDialog> {
                 style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 10),
-              IconPickerGrid(
-                options: IconCatalog.allIcons,
-                selectedKey: _iconKey,
-                onChanged: (key) => setState(() => _iconKey = key ?? 'movie'),
+              IconSelectionRow(
+                icon: IconCatalog.macroIcon(_iconKey),
+                label: IconCatalog.labelForKey(_iconKey) ?? _iconKey,
+                onTap: _openIconPicker,
               ),
             ],
           ),

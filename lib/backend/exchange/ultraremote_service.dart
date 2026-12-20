@@ -271,6 +271,7 @@ class UltraRemoteService {
             colSpan: remote.keys[i].colSpan,
             rowSpan: remote.keys[i].rowSpan,
             colorValue: remote.keys[i].colorValue,
+            buttonShape: remote.keys[i].buttonShape,
             code: remote.keys[i].code,
             createdAt: DateTime.now(),
           ),

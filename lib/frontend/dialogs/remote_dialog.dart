@@ -2,9 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../backend/models/remote_device.dart';
 import '../../backend/models/room.dart';
+import '../screens/shared/icon_picker_screen.dart';
 import '../utils/haptics.dart';
 import '../utils/icon_catalog.dart';
-import '../widgets/icon_picker.dart';
 
 /// Ergebnis des Dialogs „Fernbedienung anlegen/bearbeiten“.
 class RemoteDialogResult {
@@ -86,6 +86,18 @@ class _RemoteDialogState extends State<_RemoteDialog> {
     _brandController.dispose();
     _modelController.dispose();
     super.dispose();
+  }
+
+  /// Öffnet die Fullscreen-Symbolauswahl; bei Abbruch bleibt [_iconKey]
+  /// unverändert. Eine gewählte Auswahl gilt als „berührt“ ([_iconTouched]),
+  /// damit ein späterer Kategorie-Wechsel sie nicht überschreibt.
+  Future<void> _openIconPicker() async {
+    final result = await showIconPickerPage(context, selectedKey: _iconKey);
+    if (!mounted || result.cancelled) return;
+    setState(() {
+      _iconTouched = true;
+      _iconKey = result.key ?? _category.iconKey;
+    });
   }
 
   void _submit() {
@@ -239,13 +251,10 @@ class _RemoteDialogState extends State<_RemoteDialog> {
                 style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 10),
-              IconPickerGrid(
-                options: IconCatalog.allIcons,
-                selectedKey: _iconKey,
-                onChanged: (key) => setState(() {
-                  _iconTouched = true;
-                  _iconKey = key ?? _category.iconKey;
-                }),
+              IconSelectionRow(
+                icon: IconCatalog.deviceIcon(_iconKey),
+                label: IconCatalog.labelForKey(_iconKey) ?? _iconKey,
+                onTap: _openIconPicker,
               ),
             ],
           ),

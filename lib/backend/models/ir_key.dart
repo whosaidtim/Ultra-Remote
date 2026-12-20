@@ -1,5 +1,56 @@
 import 'ir_code.dart';
 
+/// Form (Umriss) einer Taste im Tastenraster.
+///
+/// Die kanonische Kennung ([id]) ist snake_case und wird in Datenbank,
+/// Codec und Oberfläche verwendet. Unbekannte oder fehlende Kennungen
+/// fallen auf [IrButtonShape.rounded] zurück.
+enum IrButtonShape {
+  /// Abgerundetes Rechteck (bisheriges Aussehen, Standard).
+  rounded('rounded', 'Abgerundet'),
+
+  /// Scharfkantiges Rechteck.
+  rect('rect', 'Rechteck'),
+
+  /// Stadium/Kapsel.
+  pill('pill', 'Kapsel'),
+
+  /// Kreis/Ellipse, an die Spannen der Taste angepasst.
+  circle('circle', 'Kreis'),
+
+  /// Horizontaler Halbkreis (oben oder unten).
+  semi('semi', 'Halbkreis'),
+
+  /// Dreieck.
+  triangle('triangle', 'Dreieck'),
+
+  /// Raute.
+  diamond('diamond', 'Raute'),
+
+  /// Torten-/Sektorform für D-Pad-Segmente.
+  wedge('wedge', 'Sektor');
+
+  /// In Datenbank und Codec gespeicherte Kennung.
+  final String id;
+
+  /// Deutsche Bezeichnung für die Oberfläche.
+  final String label;
+
+  const IrButtonShape(this.id, this.label);
+
+  /// Ermittelt die Form zur Kennung; unbekannt/fehlend → [rounded].
+  static IrButtonShape fromId(String? id) {
+    for (final shape in IrButtonShape.values) {
+      if (shape.id == id) return shape;
+    }
+    return IrButtonShape.rounded;
+  }
+
+  /// Normalisiert eine Kennung auf eine kanonische ID
+  /// (unbekannt/fehlend → `'rounded'`).
+  static String normalize(String? id) => fromId(id).id;
+}
+
 /// Eine einzelne Taste einer Fernbedienung mit ihrem IR-Signal.
 class IrKey {
   final String id;
@@ -27,9 +78,20 @@ class IrKey {
   /// Eigene Farbe der Taste als ARGB-Wert; `null` = Standardfarbe.
   final int? colorValue;
 
+  /// Form der Taste als Kennung aus [IrButtonShape] (z. B. `'rounded'`
+  /// für das abgerundete Rechteck, der Standard).
+  ///
+  /// Gespeichert wird bewusst die String-Kennung, damit Datenbank und
+  /// Codec stringbasiert bleiben; zur Auswertung [IrButtonShape.fromId]
+  /// auf diesen Wert anwenden.
+  final String buttonShape;
+
   /// Das gesendete IR-Signal.
   final IrCode code;
   final DateTime createdAt;
+
+  /// Form als Enum-Wert (äquivalent zu `IrButtonShape.fromId(buttonShape)`).
+  IrButtonShape get shape => IrButtonShape.fromId(buttonShape);
 
   const IrKey({
     required this.id,
@@ -44,6 +106,7 @@ class IrKey {
     this.colSpan = 1,
     this.rowSpan = 1,
     this.colorValue,
+    this.buttonShape = 'rounded',
   });
 
   IrKey copyWith({
@@ -57,6 +120,7 @@ class IrKey {
     int? rowSpan,
     int? colorValue,
     bool clearColor = false,
+    String? buttonShape,
     IrCode? code,
   }) {
     return IrKey(
@@ -70,6 +134,8 @@ class IrKey {
       colSpan: colSpan ?? this.colSpan,
       rowSpan: rowSpan ?? this.rowSpan,
       colorValue: clearColor ? null : (colorValue ?? this.colorValue),
+      buttonShape:
+          IrButtonShape.normalize(buttonShape ?? this.buttonShape),
       code: code ?? this.code,
       createdAt: createdAt,
     );

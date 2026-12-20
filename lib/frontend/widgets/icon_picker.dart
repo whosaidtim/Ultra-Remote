@@ -5,6 +5,27 @@ import 'package:material_ui/material_ui.dart';
 import '../utils/haptics.dart';
 import '../utils/icon_catalog.dart';
 
+/// Filtert [options] nach [query]: ohne Eingabe alle, sonst nur Treffer,
+/// deren Bezeichnung oder Schlüssel die Suche enthält (Groß-/Kleinschreibung
+/// egal). Eine Suche mit Leerzeichen wird zusätzlich als Schlüsselform
+/// mit '_' geprüft (z. B. „power settings“ findet 'power_settings_new').
+///
+/// Wird vom Inline-Raster ([IconPickerGrid]) und von der Fullscreen-Seite
+/// (`IconPickerScreen`) gemeinsam genutzt, damit die Filterlogik nur einmal
+/// existiert.
+List<IconOption> filterIconOptions(List<IconOption> options, String query) {
+  final normalized = query.trim().toLowerCase();
+  if (normalized.isEmpty) return options;
+  final keyQuery = normalized.replaceAll(' ', '_');
+  return options.where((option) {
+    final label = option.label.toLowerCase();
+    final key = option.key.toLowerCase();
+    return label.contains(normalized) ||
+        key.contains(normalized) ||
+        key.contains(keyQuery);
+  }).toList();
+}
+
 /// Auswahlraster für Symbole (Räume, Geräte, Tasten, Makros).
 ///
 /// Das Raster ist höhenbegrenzt und scrollt intern, damit es auch bei vielen
@@ -64,22 +85,9 @@ class _IconPickerGridState extends State<IconPickerGrid> {
     super.dispose();
   }
 
-  /// Optionen nach aktueller Suche: ohne Eingabe alle, sonst nur Treffer,
-  /// deren Bezeichnung oder Schlüssel die Suche enthält (Groß-/Kleinschreibung
-  /// egal). Eine Suche mit Leerzeichen wird zusätzlich als Schlüsselform
-  /// mit '_' geprüft (z. B. „power settings“ findet 'power_settings_new').
-  List<IconOption> get _filteredOptions {
-    final query = _query.trim().toLowerCase();
-    if (query.isEmpty) return widget.options;
-    final keyQuery = query.replaceAll(' ', '_');
-    return widget.options.where((option) {
-      final label = option.label.toLowerCase();
-      final key = option.key.toLowerCase();
-      return label.contains(query) ||
-          key.contains(query) ||
-          key.contains(keyQuery);
-    }).toList();
-  }
+  /// Optionen nach aktueller Suche (siehe [filterIconOptions]).
+  List<IconOption> get _filteredOptions =>
+      filterIconOptions(widget.options, _query);
 
   void _clearSearch() {
     _searchController.clear();
