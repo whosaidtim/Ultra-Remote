@@ -100,7 +100,7 @@ Das Flutter-Projekt liegt im Repository-Root. Die fachliche Trennung erfolgt üb
 │       │                         room_picker_dialog, signal_editor_dialog, macro_dialog, delay_dialog,
 │       │                         import_dialog, flipper_import_dialog
 │       ├── widgets/              ir_button_tile, remote_tile, room_card (+ RoomTile), ir_hardware_banner,
-│       │                         empty_state, section_header, sort_menu_button, icon_picker
+│       │                         empty_state, section_header, sort_menu_button, icon_picker, color_picker
 │       └── utils/                haptics, icon_catalog, feedback, export_files
 ├── tool/
 │   ├── build_catalog.dart        Erzeugt assets/catalog/flipper_irdb.db aus einer Flipper-IRDB-Kopie
@@ -185,7 +185,8 @@ JSON: `format: "ultraremote"`, `version: 1`, `app: "Ultra Remote"`, `exportedAt`
 - Datei-Kodierung: PowerShell 5.1 ist hier OEM-codiert; deutsche Texte in Dateien mit dem Write/Edit-Tool schreiben, nicht per Shell-Heredoc. `Get-Content` ohne `-Encoding UTF8` zeigt Umlaute falsch an, die Dateien sind aber UTF-8.
 - Haptik: `Haptics.tap()/press()/heavy()` (berücksichtigt die Einstellung `hapticsEnabled`).
 - Fehlermeldungen für Nutzer auf Deutsch und konkret; `IrValidationException`, `FlipperParseException`, `UltraRemoteFormatException`, `IrTransmissionException` tragen deutsche Meldungen.
-- Icons: Schlüssel → `IconData` in `frontend/utils/icon_catalog.dart` (Räume, Geräte, Tasten, Makros).
+- Icons: Schlüssel → `IconData` in `frontend/utils/icon_catalog.dart` (Räume 47, Geräte 42, Tasten 79, Makros 36; bestehende Keys sind stabil und dürfen nicht umbenannt werden). `IconPickerGrid` (`widgets/icon_picker.dart`) ist ein scrollbares Grid mit begrenzter Höhe (Parameter `maxHeight`, Default 240 dp; Zellen ~48 dp) statt `Wrap`. Startbildschirm-FABs: zwei gleich große Extended-Buttons („+ Ordner“ mit `Icons.create_new_folder_outlined`, „+ Fernbedienung“ mit `Icons.settings_remote`).
+- Eigene Farben: `showColorPickerDialog` (`widgets/color_picker.dart`) mit RGB-Slidern (0–255, 255 Teilungen), HEX-Eingabe mit deutscher Validierung und großer Farb-Vorschau; im Raum-Dialog als zusätzlicher Punkt neben den Presets (Ergebnis bleibt ARGB-int `colorValue`, eigene Farben werden vorbefüllt und bleiben auswählbar). Presets leben in `room_dialog.dart` (`kRoomColorChoices`).
 - Einstellungen/„Über“-UI: keine Lizenzhinweise und keine technischen Begriffe wie `ConsumerIrManager` in der Oberfläche. Datenquellen als Zeilen „Quelle • Anzahl“ (Flipper-IRDB, android-ir-blaster, tvkill) unter „Über“; Hardware-Status schlicht „IR-Blaster vorhanden/nicht vorhanden“ und „IR-Empfänger vorhanden/nicht vorhanden“, Sendefrequenzen als Chips (`formatCarrierRange` in `backend/util/formatting.dart`). Die Karte „Daten & Backup“ enthält nur „Import, Export & Teilen“ (keine Gerätedatenbank mehr).
 - `AppDatabase.defaults()` nutzt `driftDatabase(name: 'ultra_remote')`.
 

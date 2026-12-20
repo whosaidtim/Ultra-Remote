@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../backend/models/room.dart';
 import '../utils/haptics.dart';
 import '../utils/icon_catalog.dart';
+import '../widgets/color_picker.dart';
 import '../widgets/icon_picker.dart';
 
 /// Ergebnis des Raum-Dialogs.
@@ -55,6 +56,11 @@ class _RoomDialogState extends State<_RoomDialog> {
   late final TextEditingController _nameController;
   late String _iconKey;
   int? _colorValue;
+
+  /// Zuletzt gewählte eigene Farbe (nicht Teil des Ergebnisses, solange
+  /// sie nicht über [_colorValue] ausgewählt ist); wird im Picker als
+  /// Startwert und als eigener Farbpunkt wieder angezeigt.
+  int? _customColorValue;
   String? _error;
 
   @override
@@ -67,12 +73,39 @@ class _RoomDialogState extends State<_RoomDialog> {
       _iconKey = 'other';
     }
     _colorValue = existing?.colorValue;
+    if (_hasCustomColor) {
+      _customColorValue = _colorValue;
+    }
   }
 
   @override
   void dispose() {
     _nameController.dispose();
     super.dispose();
+  }
+
+  /// Öffnet den Farb-Picker für eine eigene Farbe.
+  ///
+  /// Die gewählte Farbe wird als ARGB-Wert (`colorValue`) übernommen;
+  /// bei Abbruch bleibt die bisherige Auswahl unverändert.
+  Future<void> _openCustomColorPicker() async {
+    final startValue = _customColorValue ?? _colorValue;
+    final picked = await showColorPickerDialog(
+      context,
+      initialColor: startValue == null ? null : Color(startValue),
+    );
+    if (!mounted || picked == null) return;
+    setState(() {
+      _customColorValue = picked.toARGB32();
+      _colorValue = _customColorValue;
+    });
+  }
+
+  /// Ob die aktuelle Farbe eine eigene (kein Preset) Farbe ist.
+  bool get _hasCustomColor {
+    final value = _colorValue;
+    if (value == null) return false;
+    return !kRoomColorChoices.any((color) => color.toARGB32() == value);
   }
 
   void _submit() {
@@ -146,6 +179,14 @@ class _RoomDialogState extends State<_RoomDialog> {
                       selected: _colorValue == color.toARGB32(),
                       onTap: () => setState(() => _colorValue = color.toARGB32()),
                     ),
+                  _CustomColorDot(
+                    customColor: _customColorValue == null
+                        ? null
+                        : Color(_customColorValue!),
+                    selected: _customColorValue != null &&
+                        _colorValue == _customColorValue,
+                    onTap: _openCustomColorPicker,
+                  ),
                 ],
               ),
             ],
@@ -200,6 +241,76 @@ class _ColorDot extends StatelessWidget {
               : selected
                   ? const Icon(Icons.check, size: 18, color: Colors.white)
                   : null,
+        ),
+      ),
+    );
+  }
+}
+
+/// Auswahlpunkt für eine eigene Farbe (öffnet den Farb-Picker).
+///
+/// Ohne eigene Farbe zeigt der Punkt einen Mischfarben-Verlauf mit
+/// Paletten-Symbol; mit eigener Farbe zeigt er diese (mit Auswahl-Rahmen
+/// und Häkchen, wenn sie gewählt ist) und öffnet den Picker erneut.
+class _CustomColorDot extends StatelessWidget {
+  final Color? customColor;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _CustomColorDot({
+    required this.customColor,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final label = customColor != null
+        ? 'Eigene Farbe ändern'
+        : 'Eigene Farbe wählen';
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        label: label,
+        button: true,
+        selected: selected,
+        child: InkWell(
+          onTap: () {
+            Haptics.tap();
+            onTap();
+          },
+          customBorder: const CircleBorder(),
+          child: Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: customColor,
+              gradient: customColor == null
+                  ? const SweepGradient(
+                      colors: <Color>[
+                        Color(0xFFE53935),
+                        Color(0xFFFDD835),
+                        Color(0xFF43A047),
+                        Color(0xFF00ACC1),
+                        Color(0xFF3949AB),
+                        Color(0xFFD81B60),
+                        Color(0xFFE53935),
+                      ],
+                    )
+                  : null,
+              border: Border.all(
+                color: selected ? scheme.onSurface : scheme.outlineVariant,
+                width: selected ? 3 : 1,
+              ),
+            ),
+            child: selected
+                ? const Icon(Icons.check, size: 18, color: Colors.white)
+                : customColor == null
+                    ? const Icon(Icons.palette, size: 18, color: Colors.white)
+                    : null,
+          ),
         ),
       ),
     );
