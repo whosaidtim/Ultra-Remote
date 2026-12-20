@@ -169,7 +169,9 @@ void main(List<String> args) {
     'catalog_version': CatalogSchema.catalogVersion,
     'source': 'Lucaslhm/Flipper-IRDB (CC0-1.0)',
     'source_commit': commit,
-    'built_at': DateTime.now().toUtc().toIso8601String(),
+    // Stand-Datum: Commit-Datum der Quelle (nicht der Bautag),
+    // damit die Anzeige das Upstream-Datum zeigt.
+    'built_at': _gitCommitDate(sourceDir),
     'device_count': '$deviceId',
     'signal_count': '$signalsImported',
     'brand_count': '${brandIds.length}',
@@ -226,4 +228,23 @@ String _gitHead(Directory repo) {
     // Kein Git verfügbar – kein Beinbruch.
   }
   return 'unbekannt';
+}
+
+/// ISO-Datum des letzten Commits im Quell-Repo (Fallback: jetzt).
+/// Wird als `built_at`-Stand in der Katalogdatenbank gespeichert,
+/// damit „Stand vom …“ das Upstream-Datum zeigt statt des Bautags.
+String _gitCommitDate(Directory repo) {
+  try {
+    final result = Process.runSync(
+      'git',
+      <String>['-C', repo.path, 'log', '-1', '--format=%cI'],
+    );
+    if (result.exitCode == 0) {
+      final parsed = DateTime.tryParse((result.stdout as String).trim());
+      if (parsed != null) return parsed.toUtc().toIso8601String();
+    }
+  } catch (_) {
+    // Kein Git verfügbar – Fallback unten.
+  }
+  return DateTime.now().toUtc().toIso8601String();
 }

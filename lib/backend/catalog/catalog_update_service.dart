@@ -120,6 +120,7 @@ class CatalogUpdateService {
   /// nicht einfriert (siehe [_buildInIsolateWithFallback]).
   Future<({String sha, File file})> downloadAndBuildUpstream({
     String? sha,
+    String? commitDateIso,
     void Function(String stage)? onProgress,
   }) async {
     final catalogDir = Directory(p.join(supportDirectory.path, 'catalog'));
@@ -128,12 +129,16 @@ class CatalogUpdateService {
     final tempDbFile = File(p.join(catalogDir.path, 'update_tmp.db'));
 
     try {
-      if (sha == null || sha.trim().isEmpty) {
+      String? resolvedDateIso = commitDateIso;
+      final String commitSha;
+      if (sha != null && sha.trim().isNotEmpty) {
+        commitSha = sha.trim();
+      } else {
         onProgress?.call('Verbinde mit GitHub …');
+        final info = await _fetchLatestCommitInfo();
+        commitSha = info.sha;
+        resolvedDateIso ??= info.dateIso;
       }
-      final commitSha = (sha != null && sha.trim().isNotEmpty)
-          ? sha.trim()
-          : await _fetchLatestCommitSha();
 
       // Quellcode-Archiv dieses Commits herunterladen (begrenzt).
       // Netzwerk-IO ist async und läuft im Haupt-Isolate.
@@ -148,6 +153,7 @@ class CatalogUpdateService {
         zipFile: tempZipFile,
         dbFile: tempDbFile,
         commitSha: commitSha,
+        commitDateIso: resolvedDateIso,
         onProgress: onProgress,
       );
 
@@ -191,6 +197,7 @@ class CatalogUpdateService {
     required File zipFile,
     required File dbFile,
     required String commitSha,
+    String? commitDateIso,
     void Function(String stage)? onProgress,
   }) async {
     ReceivePort? progressPort;
@@ -213,6 +220,7 @@ class CatalogUpdateService {
       'zipPath': zipFile.path,
       'outDbPath': dbFile.path,
       'commitSha': commitSha,
+      'commitDateIso': commitDateIso,
       if (progressPort != null) 'progressPort': progressPort.sendPort,
     };
 
@@ -253,6 +261,7 @@ class CatalogUpdateService {
         zipFile: zipFile,
         dbFile: dbFile,
         commitSha: commitSha,
+        commitDateIso: commitDateIso,
         onProgress: onProgress,
       );
     } catch (error) {
@@ -283,6 +292,7 @@ class CatalogUpdateService {
     required File zipFile,
     required File dbFile,
     required String commitSha,
+    String? commitDateIso,
     void Function(String stage)? onProgress,
   }) async {
     onProgress?.call('Wird entpackt …');
@@ -291,6 +301,7 @@ class CatalogUpdateService {
       tempDbFile: dbFile,
       archive: archive,
       commitSha: commitSha,
+      builtAtOverride: commitDateIso,
       onProgress: onProgress,
     );
   }
@@ -429,7 +440,8 @@ class CatalogUpdateService {
     CatalogRepository repository,
   ) async {
     // 1) Aktuellen Upstream-Commit über die GitHub-API lesen.
-    final commitSha = await _fetchLatestCommitSha();
+    final commitInfo = await _fetchLatestCommitInfo();
+    final commitSha = commitInfo.sha;
 
     // 2) Ist die aktive Datenbank bereits auf diesem Stand, gibt es
     //    nichts zu tun – und es wird kein Archiv heruntergeladen.
@@ -443,7 +455,10 @@ class CatalogUpdateService {
 
     // 3) Datenbank neu bauen, installieren und das Repository auf die
     //    neue Datei umschalten.
-    final built = await downloadAndBuildUpstream(sha: commitSha);
+    final built = await downloadAndBuildUpstream(
+      sha: commitSha,
+      commitDateIso: commitInfo.dateIso,
+    );
     try {
       final targetFile = CatalogLoader.databaseFileIn(supportDirectory);
       final installed = await installBuiltDatabase(built.file);
@@ -466,10 +481,13 @@ class CatalogUpdateService {
     }
   }
 
-  /// Liest den aktuellen Commit-SHA des Upstream-Repositories über die
-  /// GitHub-API. Fehler werden als [CatalogUpdateException] mit
-  /// deutscher Meldung gemeldet.
-  Future<String> _fetchLatestCommitSha() async {
+  /// Liest den aktuellen Commit (SHA + Commit-Datum) des
+  /// Upstream-Repositories über die GitHub-API. Das Datum landet
+  /// als `built_at` in der neuen Datenbank, damit die Anzeige
+  /// „Stand vom …“ das Datum des letzten Commits zeigt (nicht
+  /// den Tag des lokalen Neuaufbaus). Fehler werden als
+  /// [CatalogUpdateException] mit deutscher Meldung gemeldet.
+  Future<({String sha, String? dateIso})> _fetchLatestCommitInfo() async {
     final client = HttpClient();
     try {
       client.connectionTimeout = const Duration(seconds: 15);
@@ -512,7 +530,23 @@ class CatalogUpdateService {
           '${decoded.keys.take(8).join(', ')}).',
         );
       }
-      return sha.trim();
+      // Commit-Datum (Committer bevorzugt, sonst Autor) für die
+      // Stand-Anzeige; fehlend bleibt null → Aufbau nutzt `now`.
+      String? dateIso;
+      final commit = decoded['commit'];
+      if (commit is Map<String, dynamic>) {
+        for (final role in <String>['committer', 'author']) {
+          final who = commit[role];
+          if (who is Map<String, dynamic>) {
+            final date = who['date'];
+            if (date is String && DateTime.tryParse(date) != null) {
+              dateIso = date;
+              break;
+            }
+          }
+        }
+      }
+      return (sha: sha.trim(), dateIso: dateIso);
     } on CatalogUpdateException {
       rethrow;
     } on SocketException {
@@ -684,6 +718,7 @@ class CatalogUpdateService {
     required File tempDbFile,
     required Archive archive,
     required String commitSha,
+    String? builtAtOverride,
     void Function(String stage)? onProgress,
   }) async {
     // .ir-Einträge sammeln: Endung `.ir` (Groß-/Kleinschreibung egal),
@@ -741,7 +776,13 @@ class CatalogUpdateService {
       var deviceId = 0;
       var signalId = 0;
       var signalsImported = 0;
-      final builtAt = DateTime.now().toUtc().toIso8601String();
+      // Stand-Datum: Commit-Datum des Upstreams (builtAtOverride),
+      // sonst der Aufbau-Zeitpunkt.
+      final builtAt =
+          (builtAtOverride != null &&
+              DateTime.tryParse(builtAtOverride) != null)
+          ? DateTime.parse(builtAtOverride).toUtc().toIso8601String()
+          : DateTime.now().toUtc().toIso8601String();
 
       try {
         db.execute('BEGIN');
@@ -939,6 +980,7 @@ Future<Map<String, Object?>> _buildCatalogIsolateEntry(
   final zipPath = args['zipPath'] as String;
   final outDbPath = args['outDbPath'] as String;
   final commitSha = args['commitSha'] as String;
+  final commitDateIso = args['commitDateIso'] as String?;
   final progressPort = args['progressPort'];
 
   void progress(String stage) {
@@ -952,6 +994,7 @@ Future<Map<String, Object?>> _buildCatalogIsolateEntry(
       tempDbFile: File(outDbPath),
       archive: archive,
       commitSha: commitSha,
+      builtAtOverride: commitDateIso,
       onProgress: progress,
     );
     return const <String, Object?>{'ok': true};
