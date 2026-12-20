@@ -148,7 +148,7 @@ NEC, NEC2, NECext (16-Bit-Adresse), NEC42, NECx1, NECx2, Samsung32, Samsung36, R
 ### TV-Killer
 
 - `tv_kill_data.dart` wird aus `BrandContainer.kt` (42sk/tvkill) generiert: 16 Marken, 17 Power-Muster in Mikrosekunden (Umrechnung `Wert * 1e6 / Frequenz` wie in `Pattern.java`).
-- `TvKillerCatalog.build(catalogPowerCodes: ...)` kombiniert kuratierte tvkill-Marken (zuerst) mit den Power-Codes des Katalogs (danach alphabetisch).
+- `CatalogRepository.getTvPowerCodes()` liefert alle Power-Signale der TV-Marken (plus kuratierte Marken) aus **allen** Geräte-Kategorien, inklusive Namensvarianten ohne kanonische Funktion (`poweron`, `poweroff`, `on`, `off`, `standby`); mehrere Codes je Marke sind gewollt. `TvKillerCatalog.build(...)` kombiniert kuratierte tvkill-Muster (zuerst) mit allen Katalog-Codes der Marke und dedupliziert nach dem kompilierten Signal (Frequenz + Pattern, Fallback normalisiertes JSON) – die Anzeige-Zahl ist `brand.codes.length` nach der Deduplizierung.
 - `TvKillerRunner` sendet Codes mit Intervall/Wiederholung, überspringt fehlerhafte Codes; `TvKillerController` hält den Lauf unabhängig vom Bildschirm am Laufen.
 - Marken-Modus: Oben stehen die 12 „Beliebten Marken“ (Hisense, Kendo, LG, NEC, Panasonic, Philips, Samsung, Sharp, Sony, TCL, Toshiba, Xiaomi) in einer zweispaltigen Liste, alphabetisch, mit Power-Code-Anzahl als Subtitle (Provider `popularTvBrandsProvider`); darunter alle übrigen Marken. Marken ohne vorhandenen Katalog-Code (z. B. Xiaomi, Zähler 0) werden deaktiviert angezeigt. Keine FilterChips
 

@@ -4,6 +4,7 @@ import 'package:sqlite3/common.dart' show Row;
 
 import '../models/catalog_models.dart';
 import '../models/ir_code.dart';
+import '../tv_killer/tv_kill_data.dart';
 import '../util/button_naming.dart';
 import 'catalog_database.dart';
 
@@ -288,23 +289,57 @@ class CatalogRepository {
     return frozen;
   }
 
-  /// Ein Power-Signal je TV-Marke (aus der Kategorie Fernseher).
+  /// Alle Power-Signale der TV-Marken aus allen Geräte-Kategorien.
+  ///
+  /// Zusammengeführt werden: Marken mit mindestens einem Gerät in der
+  /// Kategorie `TVs` sowie die kuratierten tvkill-Marken. Für diese Marken
+  /// kommen Power-Signale aus sämtlichen Kategorien in Frage (z. B. auch
+  /// Soundbars oder Streaming-Geräte), nicht nur aus `TVs`. Neben
+  /// `canonical = 'power'` werden auch Namensvarianten ohne kanonische
+  /// Funktion erfasst (siehe [_isPowerSignalName]). Mehrere Einträge je
+  /// Marke sind gewollt; die konkrete Deduplizierung gleicher Signale
+  /// übernimmt der TV-Killer-Katalog.
   List<CatalogPowerCode> getTvPowerCodes() {
     final cached = _tvPowerCodesCache;
     if (cached != null) return cached;
+    final curatedNames = <String>{
+      for (final brand in tvKillBrands) brand.name.trim().toLowerCase(),
+    };
+    // Zunächst alle Marken ermitteln, die als TV-Marke gelten.
+    final tvRows = _catalog.db.select('''
+      SELECT DISTINCT b.id AS id, b.name AS name
+      FROM brands b
+      JOIN devices d ON d.brand_id = b.id
+      WHERE d.category = 'TVs' OR lower(b.name) IN (${curatedNames.map((_) => '?').join(', ')})
+    ''', curatedNames.toList());
+    final tvBrandIds = <int>{
+      for (final row in tvRows) row['id'] as int,
+    };
+    if (tvBrandIds.isEmpty) {
+      return _tvPowerCodesCache = const <CatalogPowerCode>[];
+    }
+    final placeholders = tvBrandIds.map((_) => '?').join(', ');
     final rows = _catalog.db.select('''
-      SELECT b.name AS brand, d.name AS device, s.code_json AS code_json, s.id AS signal_id
+      SELECT b.name AS brand, d.name AS device, d.category AS category,
+             s.name AS signal_name, s.canonical AS canonical,
+             s.code_json AS code_json
       FROM devices d
       JOIN brands b ON b.id = d.brand_id
       JOIN signals s ON s.device_id = d.id
-      WHERE d.category = 'TVs' AND s.canonical = 'power'
-      ORDER BY b.sort_name COLLATE NOCASE ASC, d.name COLLATE NOCASE ASC, s.position ASC
-    ''');
-    final seenBrands = <String>{};
+      WHERE d.brand_id IN ($placeholders)
+        AND (s.canonical = 'power' OR s.canonical IS NULL)
+      ORDER BY b.sort_name COLLATE NOCASE ASC,
+               d.category COLLATE NOCASE ASC,
+               d.name COLLATE NOCASE ASC,
+               s.position ASC
+    ''', tvBrandIds.toList());
     final result = <CatalogPowerCode>[];
     for (final row in rows) {
-      final brand = row['brand'] as String;
-      if (!seenBrands.add(brand.toLowerCase())) continue;
+      final canonical = row['canonical'] as String?;
+      final signalName = row['signal_name'] as String;
+      // Kanonische Power-Signale immer übernehmen; Namensvarianten nur,
+      // wenn keine kanonische Funktion gesetzt ist.
+      if (canonical != 'power' && !_isPowerSignalName(signalName)) continue;
       try {
         final code = IrCode.fromJson(
           Map<String, dynamic>.from(
@@ -313,7 +348,7 @@ class CatalogRepository {
         );
         result.add(
           CatalogPowerCode(
-            brand: brand,
+            brand: row['brand'] as String,
             deviceName: row['device'] as String,
             code: code,
           ),
@@ -324,6 +359,32 @@ class CatalogRepository {
     }
     return _tvPowerCodesCache =
         List<CatalogPowerCode>.unmodifiable(result);
+  }
+
+  /// Ob ein Signalname ohne kanonische Funktion ein Power-Signal ist.
+  ///
+  /// Erfasst werden Namen, in denen `power` oder `pwr` als eigenes Wort
+  /// vorkommt (z. B. `power`, `tv_power`, `power_on`, `Power Off`), die
+  /// zusammengeschriebenen Formen `poweron`/`poweroff` sowie die exakten
+  /// Namen `on`, `off`, `pwr` und `standby` (auch mit Unterstrich getrennt,
+  /// z. B. `on_off`). Dadurch werden Fehlgriffe wie `powerful`
+  /// ausgeschlossen, weil dort `power` kein eigenes Wort ist.
+  static bool _isPowerSignalName(String name) {
+    final normalized = name.trim().toLowerCase();
+    if (normalized.isEmpty) return false;
+    final words = normalized
+        .split(RegExp(r'[^a-z0-9]+'))
+        .where((word) => word.isNotEmpty)
+        .toList();
+    if (words.contains('power') || words.contains('pwr')) return true;
+    const exact = <String>{'on', 'off', 'pwr', 'standby'};
+    if (exact.contains(normalized)) return true;
+    // Zusammengeschriebene Varianten wie `poweron`/`poweroff`/`onoff`.
+    final compact = words.join();
+    if (compact == 'poweron' || compact == 'poweroff' || compact == 'onoff') {
+      return true;
+    }
+    return words.length > 1 && words.every((word) => exact.contains(word));
   }
 
   /// Kennzahlen aus der `meta`-Tabelle.

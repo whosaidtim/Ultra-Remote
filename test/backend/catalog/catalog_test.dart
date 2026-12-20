@@ -100,12 +100,18 @@ void main() {
     expect(checked, rows.length);
   });
 
-  test('TV-Power-Codes je Marke sind vorhanden und kodierbar', () {
+  test('Alle TV-Power-Codes je Marke sind vorhanden und kodierbar', () {
     final codes = catalog.getTvPowerCodes();
-    expect(codes.length, greaterThan(80));
-    final brands = codes.map((c) => c.brand.toLowerCase()).toList();
-    expect(brands.toSet().length, brands.length, reason: 'Eine Zeile je Marke');
+    expect(codes.length, greaterThan(500));
+    final brands = codes.map((c) => c.brand.toLowerCase()).toSet();
+    expect(brands.length, greaterThan(80));
     expect(codes.map((c) => c.brand), containsAll(<String>['Samsung', 'Sony', 'LG']));
+    final countsByBrand = <String, int>{};
+    for (final code in codes) {
+      countsByBrand[code.brand] = (countsByBrand[code.brand] ?? 0) + 1;
+    }
+    expect(countsByBrand['Samsung'], greaterThan(50));
+    expect(countsByBrand['Xiaomi'], greaterThan(0));
     for (final entry in codes) {
       final signal = IrEncoderRegistry.instance.compile(entry.code, preview: true);
       expect(signal.pattern.length.isEven, isTrue, reason: entry.brand);

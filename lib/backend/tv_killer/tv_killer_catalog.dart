@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import '../ir/ir_encoder_registry.dart';
 import '../models/catalog_models.dart';
 import '../models/ir_code.dart';
 import 'tv_kill_data.dart';
@@ -73,10 +76,11 @@ class TvKillerCatalog {
     required List<CatalogPowerCode> catalogPowerCodes,
     List<TvKillBrandData> curatedBrands = tvKillBrands,
   }) {
-    final catalogByBrand = <String, CatalogPowerCode>{};
+    // Alle Katalog-Codes je Marke gruppieren (Reihenfolge bleibt erhalten).
+    final catalogByBrand = <String, List<CatalogPowerCode>>{};
     for (final entry in catalogPowerCodes) {
-      // Erster Eintrag je Marke (bereits nach Marke/Gerät sortiert).
-      catalogByBrand.putIfAbsent(entry.brand.trim().toLowerCase(), () => entry);
+      final key = entry.brand.trim().toLowerCase();
+      (catalogByBrand[key] ??= <CatalogPowerCode>[]).add(entry);
     }
 
     final result = <TvKillerBrand>[];
@@ -85,8 +89,16 @@ class TvKillerCatalog {
     for (final curated in curatedBrands) {
       final brandId = curated.id.toLowerCase();
       final codes = <TvKillerCode>[];
+      // Deduplizierung je Marke: kuratierte Muster zuerst, danach alle
+      // Katalog-Codes dieser Marke, die nicht dasselbe Signal ergeben.
+      final seen = <String>{};
       for (var i = 0; i < curated.powerPatterns.length; i++) {
         final pattern = curated.powerPatterns[i];
+        final code = IrCode.raw(
+          frequencyHz: pattern.frequencyHz,
+          pattern: pattern.pattern,
+        );
+        if (!seen.add(_signalKey(code))) continue;
         codes.add(
           TvKillerCode(
             brandId: brandId,
@@ -95,60 +107,98 @@ class TvKillerCatalog {
                 ? 'Power-Muster'
                 : 'Power-Muster ${i + 1}',
             source: TvKillerCodeSource.tvkill,
-            code: IrCode.raw(
-              frequencyHz: pattern.frequencyHz,
-              pattern: pattern.pattern,
-            ),
+            code: code,
           ),
         );
       }
-      final catalogEntry = catalogByBrand[brandId];
-      if (catalogEntry != null) {
+      final catalogEntries = catalogByBrand[brandId];
+      if (catalogEntries != null) {
         usedCatalogBrands.add(brandId);
-        codes.add(
-          TvKillerCode(
-            brandId: brandId,
-            brandName: curated.name,
-            label: 'Power (Datenbank: ${catalogEntry.deviceName})',
-            source: TvKillerCodeSource.catalog,
-            code: catalogEntry.code,
-          ),
-        );
+        for (final entry in catalogEntries) {
+          if (!seen.add(_signalKey(entry.code))) continue;
+          codes.add(
+            TvKillerCode(
+              brandId: brandId,
+              brandName: curated.name,
+              label: 'Power (Datenbank: ${entry.deviceName})',
+              source: TvKillerCodeSource.catalog,
+              code: entry.code,
+            ),
+          );
+        }
       }
       result.add(
         TvKillerBrand(
           id: brandId,
           name: curated.name,
           curated: true,
-          codes: codes,
+          codes: List<TvKillerCode>.unmodifiable(codes),
         ),
       );
     }
 
-    final remaining = catalogPowerCodes
-        .where((entry) => !usedCatalogBrands.contains(entry.brand.trim().toLowerCase()))
+    // Übrige Katalog-Marken alphabetisch, alle Codes je Marke dedupliziert.
+    final remainingKeys = catalogByBrand.keys
+        .where((key) => !usedCatalogBrands.contains(key))
         .toList()
-      ..sort((a, b) => a.brand.toLowerCase().compareTo(b.brand.toLowerCase()));
-    for (final entry in remaining) {
-      final brandId = entry.brand.trim().toLowerCase();
-      result.add(
-        TvKillerBrand(
-          id: brandId,
-          name: entry.brand.trim(),
-          curated: false,
-          codes: <TvKillerCode>[
+      ..sort();
+    for (final brandId in remainingKeys) {
+      final entries = catalogByBrand[brandId]!;
+      final brandName = entries.first.brand.trim();
+      final seen = <String>{};
+      final codes = <TvKillerCode>[
+        for (final entry in entries)
+          if (seen.add(_signalKey(entry.code)))
             TvKillerCode(
               brandId: brandId,
-              brandName: entry.brand.trim(),
+              brandName: brandName,
               label: 'Power (Datenbank: ${entry.deviceName})',
               source: TvKillerCodeSource.catalog,
               code: entry.code,
             ),
-          ],
+      ];
+      if (codes.isEmpty) continue;
+      result.add(
+        TvKillerBrand(
+          id: brandId,
+          name: brandName,
+          curated: false,
+          codes: List<TvKillerCode>.unmodifiable(codes),
         ),
       );
     }
 
-    return TvKillerCatalog(result);
+    return TvKillerCatalog(List<TvKillerBrand>.unmodifiable(result));
+  }
+
+  /// Deduplizierungs-Schlüssel für ein Signal: das tatsächlich gesendete
+  /// Signal (Frequenz + kompiliertes Muster, ohne Toggle-Wechsel), damit
+  /// kuratierte Raw-Muster und Katalog-Codes mit gleichem Signal nur einmal
+  /// gezählt werden. Schlägt die Kompilierung fehl, dient das normalisierte
+  /// JSON des Codes als Schlüssel.
+  static String _signalKey(IrCode code) {
+    try {
+      final signal = IrEncoderRegistry.instance.compile(code, preview: true);
+      return 'signal:${signal.frequencyHz}:${signal.pattern.join(',')}';
+    } catch (_) {
+      return 'json:${_normalizeJson(code.toJson())}';
+    }
+  }
+
+  /// Normalisiert einen JSON-Wert zu einem stabilen String (Schlüssel von
+  /// Objekten sortiert), damit gleiche Codes trotz anderer Schreibreihenfolge
+  /// denselben Schlüssel erhalten.
+  static String _normalizeJson(Object? value) {
+    if (value is Map) {
+      final keys = value.keys.map((key) => '$key').toList()..sort();
+      final parts = <String>[
+        for (final key in keys) '${jsonEncode(key)}:${_normalizeJson(value[key])}',
+      ];
+      return '{${parts.join(',')}}';
+    }
+    if (value is List) {
+      return '[${value.map(_normalizeJson).join(',')}]';
+    }
+    return jsonEncode(value);
   }
 }
