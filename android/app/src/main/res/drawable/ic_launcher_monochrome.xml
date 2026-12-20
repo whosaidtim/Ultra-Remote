@@ -19,6 +19,13 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
+    <!-- Skalierung: Motiv auf 74 % zentriert (Safe-Zone), damit oben/unten derselbe Abstand wie links/rechts bleibt und nichts angeschnitten wird. -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.74"
+        android:scaleY="0.74">
+
     <!-- IR-Wellen über der Fernbedienung: drei Bogen-Striche, Mittelpunkt (54, 24) -->
     <path
         android:pathData="M47,24 A7,7 0 0 1 61,24"
@@ -60,4 +67,5 @@
     <path
         android:pathData="M49.5,58 A4.5,4.5 0 1,1 58.5,58 A4.5,4.5 0 1,1 49.5,58 Z"
         android:fillColor="#000000" />
+    </group>
 </vector>
