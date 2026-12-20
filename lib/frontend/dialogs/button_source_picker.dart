@@ -49,6 +49,15 @@ enum _PickerTab {
   database,
 }
 
+/// Stöber-Modus im Datenbank-Bereich.
+enum _DbBrowseMode {
+  /// Nach Marke stöbern (Standard): Marken → Geräte → Signale.
+  brand,
+
+  /// Nach Kategorie stöbern: Kategorien → Geräte → Signale.
+  category,
+}
+
 /// Eigene Fernbedienungen samt Räumen – die Räume werden für die
 /// Gruppierung nach Räumen und für die Suche nach dem Raumnamen
 /// gebraucht.
@@ -105,9 +114,7 @@ List<_RemoteGroup> _groupOwnRemotes(
 ) {
   final roomsById = <String, Room>{for (final room in rooms) room.id: room};
   final sortedRooms = <Room>[...rooms]
-    ..sort(
-      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-    );
+    ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   final withoutRoom = <RemoteWithKeys>[];
   final byRoom = <String, List<RemoteWithKeys>>{};
   for (final remote in remotes) {
@@ -125,11 +132,7 @@ List<_RemoteGroup> _groupOwnRemotes(
   final groups = <_RemoteGroup>[];
   if (withoutRoom.isNotEmpty) {
     groups.add(
-      _RemoteGroup(
-        room: null,
-        title: 'Fernbedienungen',
-        remotes: withoutRoom,
-      ),
+      _RemoteGroup(room: null, title: 'Fernbedienungen', remotes: withoutRoom),
     );
   }
   for (final room in sortedRooms) {
@@ -182,9 +185,9 @@ Future<PickedButtonSource?> showButtonSourcePicker(
 
 /// Dialog mit zwei Bereichen: „Eigene Fernbedienungen“ zeigt alle
 /// gespeicherten Fernbedienungen samt Tasten; „Datenbank“ führt in
-/// einem Dialog über Marken und Geräte zu den Signalen der
-/// Gerätekatalogs. Antippen einer Taste schließt den Dialog mit der
-/// übernommenen Quelle.
+/// einem Dialog über Marken oder Kategorien und Geräte zu den
+/// Signalen des Gerätekatalogs. Antippen einer Taste schließt den
+/// Dialog mit der übernommenen Quelle.
 class _ButtonSourcePickerDialog extends StatefulWidget {
   final RemoteRepository remoteRepository;
 
@@ -230,16 +233,26 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
   late final Future<_OwnRemotesData> _ownRemotesFuture;
 
   // --- Gerätedatenbank ---------------------------------------------------
-  final TextEditingController _brandSearchController =
-      TextEditingController();
+  final TextEditingController _brandSearchController = TextEditingController();
   Timer? _brandSearchDebounce;
 
-  // Angewandter Suchbegriff (erst nach dem Debounce gesetzt).
+  // Angewandter Suchbegriff (erst nach dem Debounce gesetzt). Das
+  // Suchfeld wird je nach Schritt für die Marken-, die Kategorie-
+  // oder (im Kategorie-Modus) die Geräte-Suche verwendet.
   String _brandQuery = '';
 
   List<CatalogBrand>? _brands;
   bool _brandsLoading = false;
   String? _brandsError;
+
+  /// Aktueller Stöber-Modus im Datenbank-Bereich (Standard: Marke).
+  _DbBrowseMode _dbBrowseMode = _DbBrowseMode.brand;
+
+  List<CatalogCategory>? _categories;
+  bool _categoriesLoading = false;
+  String? _categoriesError;
+
+  CatalogCategory? _selectedCategory;
 
   CatalogBrand? _selectedBrand;
   List<CatalogDevice>? _devices;
@@ -259,6 +272,8 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
     if (widget.catalogRepository != null) {
       _brandsLoading = true;
       unawaited(_loadBrands());
+      _categoriesLoading = true;
+      unawaited(_loadCategories());
     }
   }
 
@@ -277,9 +292,8 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
   /// Schließt den Dialog mit der übernommenen Taste.
   void _pick(String label, String? iconKey, IrCode code) {
     Haptics.tap();
-    Navigator.of(context).pop(
-      PickedButtonSource(label: label, iconKey: iconKey, code: code),
-    );
+    Navigator.of(context)
+        .pop(PickedButtonSource(label: label, iconKey: iconKey, code: code));
   }
 
   /// Sendet ein Signal nur zum Testen (ohne die Auswahl zu verändern):
@@ -364,12 +378,37 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
     }
   }
 
+  /// Lädt alle Kategorien einmalig (wie die Marken); die Suche
+  /// filtert danach lokal auf dieser Liste.
+  Future<void> _loadCategories() async {
+    final catalog = widget.catalogRepository;
+    if (catalog == null) return;
+    try {
+      final categories = await Future<List<CatalogCategory>>.microtask(
+        () => catalog.getCategories(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _categories = categories;
+        _categoriesLoading = false;
+        _categoriesError = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _categoriesLoading = false;
+        _categoriesError = 'Die Kategorien konnten nicht geladen werden.';
+      });
+    }
+  }
+
   /// Lädt die Geräte der gewählten Marke.
   Future<void> _loadDevices(CatalogBrand brand) async {
     final catalog = widget.catalogRepository;
     if (catalog == null) return;
     setState(() {
       _selectedBrand = brand;
+      _selectedCategory = null;
       _selectedDevice = null;
       _signals = null;
       _signalsError = null;
@@ -394,6 +433,50 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
     } catch (_) {
       if (!mounted) return;
       if (_selectedBrand?.id != brand.id) return;
+      setState(() {
+        _devicesLoading = false;
+        _devicesError = 'Die Geräte konnten nicht geladen werden.';
+      });
+    }
+  }
+
+  /// Lädt die Geräte der gewählten Kategorie (alle Marken). Die
+  /// Suche der Kategorie-Ebene gilt nicht für die Geräte-Ebene,
+  /// deshalb wird sie beim Wechsel hierher verworfen.
+  Future<void> _loadCategoryDevices(CatalogCategory category) async {
+    final catalog = widget.catalogRepository;
+    if (catalog == null) return;
+    _brandSearchDebounce?.cancel();
+    _brandSearchController.clear();
+    setState(() {
+      _brandQuery = '';
+      _selectedCategory = category;
+      _selectedBrand = null;
+      _selectedDevice = null;
+      _signals = null;
+      _signalsError = null;
+      _signalsLoading = false;
+      _devices = null;
+      _devicesLoading = true;
+      _devicesError = null;
+    });
+    try {
+      final devices = await Future<List<CatalogDevice>>.microtask(
+        () => catalog.getDevicesInCategory(category.slug),
+      );
+      if (!mounted) return;
+      // Der Nutzer hat die Kategorie inzwischen gewechselt, ist
+      // zurück zu den Kategorien gegangen oder hat den Modus
+      // gewechselt – dann das Ergebnis verwerfen.
+      if (_selectedCategory?.slug != category.slug) return;
+      setState(() {
+        _devices = devices;
+        _devicesLoading = false;
+        _devicesError = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      if (_selectedCategory?.slug != category.slug) return;
       setState(() {
         _devicesLoading = false;
         _devicesError = 'Die Geräte konnten nicht geladen werden.';
@@ -432,11 +515,20 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
     }
   }
 
-  /// Zurück zur Markenliste (wirft Geräte- und Signalauswahl weg).
-  void _backToBrands() {
+  /// Wechselt den Stöber-Modus im Datenbank-Bereich. Dabei werden
+  /// die Auswahl (Marke/Kategorie, Gerät, Signale) und die Suche
+  /// verworfen – es geht zurück auf die oberste Ebene des neuen
+  /// Modus (Marken- bzw. Kategorie-Liste).
+  void _setDbBrowseMode(_DbBrowseMode mode) {
+    if (mode == _dbBrowseMode) return;
     Haptics.tap();
+    _brandSearchDebounce?.cancel();
+    _brandSearchController.clear();
     setState(() {
+      _dbBrowseMode = mode;
+      _brandQuery = '';
       _selectedBrand = null;
+      _selectedCategory = null;
       _devices = null;
       _devicesLoading = false;
       _devicesError = null;
@@ -447,7 +539,42 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
     });
   }
 
-  /// Zurück zur Geräteliste der gewählten Marke.
+  /// Zurück zur Markenliste (wirft Geräte- und Signalauswahl weg).
+  void _backToBrands() {
+    Haptics.tap();
+    setState(() {
+      _selectedBrand = null;
+      _selectedCategory = null;
+      _devices = null;
+      _devicesLoading = false;
+      _devicesError = null;
+      _selectedDevice = null;
+      _signals = null;
+      _signalsLoading = false;
+      _signalsError = null;
+    });
+  }
+
+  /// Zurück zur Kategorie-Liste (wirft Geräte- und Signalauswahl
+  /// sowie die Geräte-Suche weg).
+  void _backToCategories() {
+    Haptics.tap();
+    _brandSearchDebounce?.cancel();
+    _brandSearchController.clear();
+    setState(() {
+      _brandQuery = '';
+      _selectedCategory = null;
+      _devices = null;
+      _devicesLoading = false;
+      _devicesError = null;
+      _selectedDevice = null;
+      _signals = null;
+      _signalsLoading = false;
+      _signalsError = null;
+    });
+  }
+
+  /// Zurück zur Geräteliste der gewählten Marke bzw. Kategorie.
   void _backToDevices() {
     Haptics.tap();
     setState(() {
@@ -490,6 +617,39 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
     ];
   }
 
+  List<CatalogCategory> get _filteredCategories {
+    final categories = _categories ?? const <CatalogCategory>[];
+    final query = _brandQuery.trim().toLowerCase();
+    if (query.isEmpty) return categories;
+    return <CatalogCategory>[
+      for (final category in categories)
+        if (category.label.toLowerCase().contains(query)) category,
+    ];
+  }
+
+  /// Anzeigename der Marke eines Geräts aus der Kategorie-Ansicht:
+  /// der kanonische Markenname, bei unbekannter Marke das
+  /// Kategorie-Label als Ersatz.
+  String _brandLabelForDevice(CatalogDevice device, CatalogCategory category) =>
+      widget.catalogRepository?.brandNameForId(device.brandId) ??
+      category.label;
+
+  /// Geräte der Kategorie-Ansicht, gefiltert nach Name und Marke.
+  List<CatalogDevice> _filteredCategoryDevices(CatalogCategory category) {
+    final devices = _devices ?? const <CatalogDevice>[];
+    final query = _brandQuery.trim().toLowerCase();
+    if (query.isEmpty) return devices;
+    return <CatalogDevice>[
+      for (final device in devices)
+        if (device.name.toLowerCase().contains(query) ||
+            _brandLabelForDevice(
+              device,
+              category,
+            ).toLowerCase().contains(query))
+          device,
+    ];
+  }
+
   // ---------------------------------------------------------------------
   // Aufbau
   // ---------------------------------------------------------------------
@@ -518,36 +678,36 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             if (widget.showSourceSwitch) ...<Widget>[
-            SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<_PickerTab>(
-                showSelectedIcon: false,
-                segments: <ButtonSegment<_PickerTab>>[
-                  ButtonSegment<_PickerTab>(
-                    value: _PickerTab.ownRemotes,
-                    label: Text(
-                      'Eigene Fernbedienungen',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<_PickerTab>(
+                  showSelectedIcon: false,
+                  segments: <ButtonSegment<_PickerTab>>[
+                    ButtonSegment<_PickerTab>(
+                      value: _PickerTab.ownRemotes,
+                      label: Text(
+                        'Eigene Fernbedienungen',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                  const ButtonSegment<_PickerTab>(
-                    value: _PickerTab.database,
-                    label: Text(
-                      'Datenbank',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    const ButtonSegment<_PickerTab>(
+                      value: _PickerTab.database,
+                      label: Text(
+                        'Datenbank',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                ],
-                selected: <_PickerTab>{_tab},
-                onSelectionChanged: (selection) {
-                  Haptics.tap();
-                  setState(() => _tab = selection.first);
-                },
+                  ],
+                  selected: <_PickerTab>{_tab},
+                  onSelectionChanged: (selection) {
+                    Haptics.tap();
+                    setState(() => _tab = selection.first);
+                  },
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
+              const SizedBox(height: 12),
             ],
             if (_tab == _PickerTab.ownRemotes)
               _buildOwnTab(scheme, listHeight)
@@ -594,10 +754,7 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 8),
-        SizedBox(
-          height: listHeight,
-          child: _buildOwnRemotesList(scheme),
-        ),
+        SizedBox(height: listHeight, child: _buildOwnRemotesList(scheme)),
       ],
     );
   }
@@ -624,7 +781,8 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
           return _buildPlaceholder(
             scheme,
             icon: Icons.settings_remote,
-            text: 'Noch keine Fernbedienungen vorhanden. Lege zuerst '
+            text:
+                'Noch keine Fernbedienungen vorhanden. Lege zuerst '
                 'eine Fernbedienung an, um ihre Tasten zu übernehmen.',
           );
         }
@@ -798,15 +956,62 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
         ),
       );
     }
+    final Widget step;
     final device = _selectedDevice;
     if (device != null) {
-      return _buildSignalsStep(scheme, listHeight, device);
+      step = _buildSignalsStep(scheme, listHeight, device);
+    } else if (_dbBrowseMode == _DbBrowseMode.category) {
+      final category = _selectedCategory;
+      step = category != null
+          ? _buildCategoryDevicesStep(scheme, listHeight, category)
+          : _buildCategoriesStep(scheme, listHeight);
+    } else {
+      final brand = _selectedBrand;
+      step = brand != null
+          ? _buildDevicesStep(scheme, listHeight, brand)
+          : _buildBrandsStep(scheme, listHeight);
     }
-    final brand = _selectedBrand;
-    if (brand != null) {
-      return _buildDevicesStep(scheme, listHeight, brand);
-    }
-    return _buildBrandsStep(scheme, listHeight);
+    // Der Modus-Umschalter sitzt oben im Datenbank-Bereich, direkt
+    // über der jeweiligen Schritt-Ansicht (inkl. Suchfeld und
+    // Liste), und ist in allen Datenbank-Schritten erreichbar.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _buildDbBrowseSwitch(),
+        const SizedBox(height: 12),
+        step,
+      ],
+    );
+  }
+
+  /// Umschalter zwischen Marken- und Kategorie-Ansicht im
+  /// Datenbank-Bereich.
+  Widget _buildDbBrowseSwitch() {
+    return SizedBox(
+      width: double.infinity,
+      child: SegmentedButton<_DbBrowseMode>(
+        showSelectedIcon: false,
+        segments: const <ButtonSegment<_DbBrowseMode>>[
+          ButtonSegment<_DbBrowseMode>(
+            value: _DbBrowseMode.brand,
+            icon: Icon(Icons.business_outlined),
+            label: Text('Marke', maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+          ButtonSegment<_DbBrowseMode>(
+            value: _DbBrowseMode.category,
+            icon: Icon(Icons.category_outlined),
+            label: Text(
+              'Kategorie',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+        selected: <_DbBrowseMode>{_dbBrowseMode},
+        onSelectionChanged: (selection) => _setDbBrowseMode(selection.first),
+      ),
+    );
   }
 
   /// Schritt 1: Markensuche und Markenliste.
@@ -835,10 +1040,7 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
           onChanged: _onBrandSearchChanged,
         ),
         const SizedBox(height: 8),
-        SizedBox(
-          height: listHeight,
-          child: _buildBrandList(scheme),
-        ),
+        SizedBox(height: listHeight, child: _buildBrandList(scheme)),
       ],
     );
   }
@@ -888,9 +1090,7 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           subtitle: Text(
-            brand.deviceCount == 1
-                ? '1 Gerät'
-                : '${brand.deviceCount} Geräte',
+            brand.deviceCount == 1 ? '1 Gerät' : '${brand.deviceCount} Geräte',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
@@ -903,6 +1103,103 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
           onTap: () {
             Haptics.tap();
             unawaited(_loadDevices(brand));
+          },
+        );
+      },
+    );
+  }
+
+  /// Kategorie-Modus, Schritt 1: Kategorisuche und Kategorie-Liste.
+  Widget _buildCategoriesStep(ColorScheme scheme, double listHeight) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        TextField(
+          controller: _brandSearchController,
+          // Bewusst KEIN Auto-Fokus: Die Tastatur soll sich erst öffnen,
+          // wenn der Nutzer das Suchfeld selbst antippt.
+          autofocus: false,
+          decoration: InputDecoration(
+            labelText: 'Kategorie suchen',
+            hintText: 'z. B. Fernseher, Soundbars',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _brandSearchController.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Suche löschen',
+                    icon: const Icon(Icons.clear),
+                    onPressed: _clearBrandSearch,
+                  ),
+          ),
+          onChanged: _onBrandSearchChanged,
+        ),
+        const SizedBox(height: 8),
+        SizedBox(height: listHeight, child: _buildCategoryList(scheme)),
+      ],
+    );
+  }
+
+  Widget _buildCategoryList(ColorScheme scheme) {
+    if (_categoriesLoading && _categories == null) {
+      return _buildLoadingHint();
+    }
+    if (_categoriesError != null && _categories == null) {
+      return _buildPlaceholder(
+        scheme,
+        icon: Icons.error_outline,
+        text: _categoriesError!,
+        action: TextButton(
+          onPressed: () {
+            Haptics.tap();
+            setState(() {
+              _categoriesLoading = true;
+              _categoriesError = null;
+            });
+            unawaited(_loadCategories());
+          },
+          child: const Text('Erneut versuchen'),
+        ),
+      );
+    }
+    final categories = _filteredCategories;
+    if (categories.isEmpty) {
+      return _buildPlaceholder(
+        scheme,
+        icon: Icons.search_off,
+        text: _brandQuery.trim().isEmpty
+            ? 'Keine Kategorien in der Datenbank gefunden.'
+            : 'Keine Kategorie mit diesem Namen gefunden.',
+      );
+    }
+    return ListView.builder(
+      itemCount: categories.length,
+      itemBuilder: (context, index) {
+        final category = categories[index];
+        return ListTile(
+          leading: _buildIconPreview(scheme, Icons.category_outlined),
+          title: Text(
+            category.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            category.deviceCount == 1
+                ? '1 Gerät'
+                : '${category.deviceCount} Geräte',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+          ),
+          trailing: Icon(
+            Icons.chevron_right,
+            size: 20,
+            color: scheme.onSurfaceVariant,
+          ),
+          onTap: () {
+            Haptics.tap();
+            unawaited(_loadCategoryDevices(category));
           },
         );
       },
@@ -926,10 +1223,7 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
           onBack: _backToBrands,
         ),
         const SizedBox(height: 8),
-        SizedBox(
-          height: listHeight,
-          child: _buildDeviceList(scheme, brand),
-        ),
+        SizedBox(height: listHeight, child: _buildDeviceList(scheme, brand)),
       ],
     );
   }
@@ -992,6 +1286,121 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
     );
   }
 
+  /// Kategorie-Modus, Schritt 2: Geräte der gewählten Kategorie.
+  /// Das Suchfeld filtert hier nach Geräte-Name und Marke.
+  Widget _buildCategoryDevicesStep(
+    ColorScheme scheme,
+    double listHeight,
+    CatalogCategory category,
+  ) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _buildStepHeader(
+          scheme,
+          title: category.label,
+          subtitle: 'Gerät auswählen',
+          onBack: _backToCategories,
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _brandSearchController,
+          // Bewusst KEIN Auto-Fokus: Die Tastatur soll sich erst öffnen,
+          // wenn der Nutzer das Suchfeld selbst antippt.
+          autofocus: false,
+          decoration: InputDecoration(
+            labelText: 'Gerät suchen',
+            hintText: 'Name oder Marke',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _brandSearchController.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Suche löschen',
+                    icon: const Icon(Icons.clear),
+                    onPressed: _clearBrandSearch,
+                  ),
+          ),
+          onChanged: _onBrandSearchChanged,
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: listHeight,
+          child: _buildCategoryDeviceList(scheme, category),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCategoryDeviceList(
+    ColorScheme scheme,
+    CatalogCategory category,
+  ) {
+    if (_devicesLoading && _devices == null) {
+      return _buildLoadingHint();
+    }
+    if (_devicesError != null && _devices == null) {
+      return _buildPlaceholder(
+        scheme,
+        icon: Icons.error_outline,
+        text: _devicesError!,
+        action: TextButton(
+          onPressed: () {
+            Haptics.tap();
+            unawaited(_loadCategoryDevices(category));
+          },
+          child: const Text('Erneut versuchen'),
+        ),
+      );
+    }
+    final devices = _devices ?? const <CatalogDevice>[];
+    if (devices.isEmpty) {
+      return _buildPlaceholder(
+        scheme,
+        icon: Icons.search_off,
+        text: 'Für diese Kategorie gibt es keine Geräte in der Datenbank.',
+      );
+    }
+    final filtered = _filteredCategoryDevices(category);
+    if (filtered.isEmpty) {
+      return _buildPlaceholder(
+        scheme,
+        icon: Icons.search_off,
+        text: 'Kein Gerät mit diesem Namen gefunden.',
+      );
+    }
+    return ListView.builder(
+      itemCount: filtered.length,
+      itemBuilder: (context, index) {
+        final device = filtered[index];
+        return ListTile(
+          leading: _buildIconPreview(scheme, Icons.settings_remote),
+          title: Text(
+            device.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            _brandLabelForDevice(device, category),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+          ),
+          trailing: Icon(
+            Icons.chevron_right,
+            size: 20,
+            color: scheme.onSurfaceVariant,
+          ),
+          onTap: () {
+            Haptics.tap();
+            unawaited(_loadSignals(device));
+          },
+        );
+      },
+    );
+  }
+
   /// Schritt 3: Signale des gewählten Geräts.
   Widget _buildSignalsStep(
     ColorScheme scheme,
@@ -1009,10 +1418,7 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
           onBack: _backToDevices,
         ),
         const SizedBox(height: 8),
-        SizedBox(
-          height: listHeight,
-          child: _buildSignalList(scheme, device),
-        ),
+        SizedBox(height: listHeight, child: _buildSignalList(scheme, device)),
       ],
     );
   }
@@ -1190,10 +1596,7 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
                 color: scheme.onSurfaceVariant,
               ),
             ),
-            if (action != null) ...<Widget>[
-              const SizedBox(height: 8),
-              action,
-            ],
+            if (action != null) ...<Widget>[const SizedBox(height: 8), action],
           ],
         ),
       ),

@@ -394,6 +394,52 @@ class CatalogRepository {
     return result;
   }
 
+  /// Geräte einer Kategorie (alle Marken). [category] ist der
+  /// Slug aus `getCategories()` / der `devices.category`-Spalte.
+  /// Reihenfolge wie bei [getDevices] (Name, dann ID).
+  List<CatalogDevice> getDevicesInCategory(String category) {
+    final cacheKey = 'category:$category';
+    final cached = _devicesCache[cacheKey];
+    if (cached != null) return cached;
+    final rows = _catalog.db.select(
+      '''
+      SELECT id, brand_id, name, category
+      FROM devices
+      WHERE category = ?1
+      ORDER BY name COLLATE NOCASE ASC, id ASC
+      ''',
+      <Object?>[category],
+    );
+    final result = List<CatalogDevice>.unmodifiable(<CatalogDevice>[
+      for (final row in rows)
+        CatalogDevice(
+          id: row['id'] as int,
+          brandId: row['brand_id'] as int,
+          name: row['name'] as String,
+          category: row['category'] as String,
+        ),
+    ]);
+    _devicesCache[cacheKey] = result;
+    for (final device in result) {
+      _deviceByIdCache[device.id] = device;
+    }
+    return result;
+  }
+
+  /// Kanonischer Anzeigename der Marke zu einer Geräte-Marken-ID
+  /// (Alias-Zusammenlegung wie in [getBrands]); `null` bei
+  /// unbekannter ID. Für Gerätezeilen im Kategorie-Modus.
+  String? brandNameForId(int brandId) {
+    _ensureBrandAliases();
+    final rows = _catalog.db.select(
+      'SELECT name FROM brands WHERE id = ?1',
+      <Object?>[brandId],
+    );
+    if (rows.isEmpty) return null;
+    final dbName = rows.first['name'] as String;
+    return _canonicalBrandNameByDbNameCache?[dbName] ?? dbName;
+  }
+
   /// Einzelnes Gerät per ID; funktioniert auch für Geräte von
   /// Alias-Marken, da die Abfrage direkt über die Geräte-ID läuft.
   CatalogDevice? getDevice(int id) {

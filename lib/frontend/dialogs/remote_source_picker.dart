@@ -610,21 +610,33 @@ class _OwnRemoteSelectionDialogState extends State<_OwnRemoteSelectionDialog> {
 // 3b: Aus der Gerätedatenbank übernehmen
 // -------------------------------------------------------------------------
 
-/// Gewähltes Datenbank-Gerät samt seiner Marke (die Marke steht nicht am
+/// Gewähltes Datenbank-Gerät samt Markenname (die Marke steht nicht am
 /// Katalog-Gerät selbst, wird aber für die Metadaten der neuen
-/// Fernbedienung gebraucht).
+/// Fernbedienung gebraucht). Im Marken-Modus kommt der Name von der
+/// gewählten Marke, im Kategorie-Modus von
+/// `CatalogRepository.brandNameForId` (leer, wenn unbekannt).
 class _DatabaseDeviceChoice {
-  final CatalogBrand brand;
+  final String brandName;
   final CatalogDevice device;
 
-  const _DatabaseDeviceChoice({required this.brand, required this.device});
+  const _DatabaseDeviceChoice({required this.brandName, required this.device});
 }
 
-/// Ablauf „Aus Datenbank“: Marke wählen, Gerät wählen, danach alle
-/// Signale des Geräts im Tasten-Auswahl-Dialog bestätigen (inklusive
-/// Test-Senden je Signal) und die Fernbedienung mit den Metadaten des
-/// Katalog-Geräts anlegen. Der Raum kommt aus [roomId] (`null` =
-/// Startbildschirm).
+/// Stöber-Modus im Datenbank-Flow: über die Marke oder über die
+/// Kategorie zum Gerät gelangen.
+enum _DbBrowseMode {
+  /// Markenliste → Geräte der Marke → Signale.
+  brand,
+
+  /// Kategorienliste → Geräte der Kategorie → Signale.
+  category,
+}
+
+/// Ablauf „Aus Datenbank“: Marke oder Kategorie wählen, Gerät wählen,
+/// danach alle Signale des Geräts im Tasten-Auswahl-Dialog bestätigen
+/// (inklusive Test-Senden je Signal) und die Fernbedienung mit den
+/// Metadaten des Katalog-Geräts anlegen. Der Raum kommt aus [roomId]
+/// (`null` = Startbildschirm).
 Future<void> _showDatabaseRemoteFlow(
   BuildContext context,
   WidgetRef ref, {
@@ -677,7 +689,7 @@ Future<void> _showDatabaseRemoteFlow(
   final selected = await showKeySelectionDialog(
     context,
     ref,
-    title: _catalogRemoteName(choice.brand.name, choice.device),
+    title: _catalogRemoteName(choice.brandName, choice.device),
     keys: <SelectableKeySource>[
       for (final signal in signals) _keySourceFromSignal(signal),
     ],
@@ -687,10 +699,10 @@ Future<void> _showDatabaseRemoteFlow(
   final repository = ref.read(remoteRepositoryProvider);
   final device = choice.device;
   final category = _categoryForCatalogDevice(device);
-  final brandName = choice.brand.name.trim();
+  final brandName = choice.brandName.trim();
   try {
     final created = await repository.createRemote(
-      name: _catalogRemoteName(choice.brand.name, device),
+      name: _catalogRemoteName(choice.brandName, device),
       category: category,
       brand: brandName.isEmpty ? null : brandName,
       model: device.name,
@@ -779,7 +791,10 @@ DeviceCategory _categoryForCatalogDevice(CatalogDevice device) {
 /// Datenbank-Bereich im Tasten-Quellenauswahl-Dialog (Marken einmalig
 /// laden, lokale Suche mit ~300-ms-Debounce, Marke → Geräte), endet aber
 /// auf der Geräte-Ebene – die Signale werden erst danach im
-/// Tasten-Auswahl-Dialog bestätigt.
+/// Tasten-Auswahl-Dialog bestätigt. Über den Umschalter oben ist
+/// alternativ der Weg Kategorie → Geräte möglich (Kategorien einmalig
+/// laden, Geräte der Kategorie mit Markennamen darunter); danach gilt
+/// derselbe Geräte-Ausgang.
 class _DatabaseDeviceSelectionDialog extends StatefulWidget {
   final CatalogRepository catalogRepository;
 
@@ -792,20 +807,35 @@ class _DatabaseDeviceSelectionDialog extends StatefulWidget {
 
 class _DatabaseDeviceSelectionDialogState
     extends State<_DatabaseDeviceSelectionDialog> {
-  final TextEditingController _brandSearchController = TextEditingController();
-  Timer? _brandSearchDebounce;
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
 
-  // Angewandter Suchbegriff (erst nach dem Debounce gesetzt).
-  String _brandQuery = '';
+  // Angewandter Suchbegriff (erst nach dem Debounce gesetzt). Gilt je
+  // Ebene für Marken, Kategorien bzw. (nur im Kategorie-Modus) Geräte.
+  String _query = '';
+
+  // Aktueller Stöber-Modus; der Umschalter oben setzt beim Wechsel
+  // immer auf die oberste Ebene des neuen Modus zurück.
+  _DbBrowseMode _mode = _DbBrowseMode.brand;
 
   List<CatalogBrand>? _brands;
   bool _brandsLoading = false;
   String? _brandsError;
 
+  List<CatalogCategory>? _categories;
+  bool _categoriesLoading = false;
+  String? _categoriesError;
+
   CatalogBrand? _selectedBrand;
+  CatalogCategory? _selectedCategory;
   List<CatalogDevice>? _devices;
   bool _devicesLoading = false;
   String? _devicesError;
+
+  // Aufgelöste Markennamen je Geräte-Marken-ID (nur Kategorie-Modus,
+  // beim Laden der Geräte über `brandNameForId` einmalig je ID ermittelt;
+  // `null` bei unbekannter Marke).
+  final Map<int, String?> _brandNameById = <int, String?>{};
 
   @override
   void initState() {
@@ -816,8 +846,8 @@ class _DatabaseDeviceSelectionDialogState
 
   @override
   void dispose() {
-    _brandSearchDebounce?.cancel();
-    _brandSearchController.dispose();
+    _searchDebounce?.cancel();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -842,6 +872,58 @@ class _DatabaseDeviceSelectionDialogState
         _brandsError = 'Die Marken konnten nicht geladen werden.';
       });
     }
+  }
+
+  /// Lädt alle Kategorien einmalig (beim ersten Wechsel in den
+  /// Kategorie-Modus); die Suche filtert danach lokal auf dieser Liste.
+  void _ensureCategoriesLoaded() {
+    if (_categories != null || _categoriesLoading) return;
+    unawaited(_loadCategories());
+  }
+
+  Future<void> _loadCategories() async {
+    final catalog = widget.catalogRepository;
+    if (!mounted) return;
+    setState(() {
+      _categoriesLoading = true;
+      _categoriesError = null;
+    });
+    try {
+      final categories = await Future<List<CatalogCategory>>.microtask(
+        catalog.getCategories,
+      );
+      if (!mounted) return;
+      setState(() {
+        _categories = categories;
+        _categoriesLoading = false;
+        _categoriesError = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _categoriesLoading = false;
+        _categoriesError = 'Die Kategorien konnten nicht geladen werden.';
+      });
+    }
+  }
+
+  /// Wechselt den Stöber-Modus und setzt auf die oberste Ebene des
+  /// neuen Modus zurück (Auswahl und Suche werden verworfen).
+  void _switchMode(_DbBrowseMode mode) {
+    if (mode == _mode) return;
+    Haptics.tap();
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() {
+      _mode = mode;
+      _query = '';
+      _selectedBrand = null;
+      _selectedCategory = null;
+      _devices = null;
+      _devicesLoading = false;
+      _devicesError = null;
+    });
+    if (mode == _DbBrowseMode.category) _ensureCategoriesLoaded();
   }
 
   /// Lädt die Geräte der gewählten Marke.
@@ -876,6 +958,57 @@ class _DatabaseDeviceSelectionDialogState
     }
   }
 
+  /// Lädt die Geräte der gewählten Kategorie und löst je Marken-ID den
+  /// Markennamen auf (für Untertitel, Suche und Metadaten). Die Suche
+  /// startet dabei leer, damit die Geräte ungefiltert beginnen.
+  Future<void> _loadCategoryDevices(CatalogCategory category) async {
+    final catalog = widget.catalogRepository;
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() {
+      _selectedCategory = category;
+      _query = '';
+      _devices = null;
+      _devicesLoading = true;
+      _devicesError = null;
+    });
+    try {
+      final devices = await Future<List<CatalogDevice>>.microtask(
+        () => catalog.getDevicesInCategory(category.slug),
+      );
+      if (!mounted) return;
+      // Der Nutzer ist inzwischen zurück zu den Kategorien gegangen
+      // oder hat den Modus gewechselt – dann das Ergebnis verwerfen.
+      if (_mode != _DbBrowseMode.category ||
+          _selectedCategory?.slug != category.slug) {
+        return;
+      }
+      final brandNames = <int, String?>{};
+      for (final device in devices) {
+        if (!_brandNameById.containsKey(device.brandId) &&
+            !brandNames.containsKey(device.brandId)) {
+          brandNames[device.brandId] = catalog.brandNameForId(device.brandId);
+        }
+      }
+      setState(() {
+        _brandNameById.addAll(brandNames);
+        _devices = devices;
+        _devicesLoading = false;
+        _devicesError = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      if (_mode != _DbBrowseMode.category ||
+          _selectedCategory?.slug != category.slug) {
+        return;
+      }
+      setState(() {
+        _devicesLoading = false;
+        _devicesError = 'Die Geräte konnten nicht geladen werden.';
+      });
+    }
+  }
+
   /// Zurück zur Markenliste (wirft die Geräteauswahl weg).
   void _backToBrands() {
     Haptics.tap();
@@ -887,27 +1020,42 @@ class _DatabaseDeviceSelectionDialogState
     });
   }
 
-  void _onBrandSearchChanged(String value) {
-    // Sofortiger Rebuild, damit das Löschen-Symbol (X) erscheint;
-    // gefiltert wird erst nach dem Debounce.
-    setState(() {});
-    _brandSearchDebounce?.cancel();
-    _brandSearchDebounce = Timer(const Duration(milliseconds: 300), () {
-      if (!mounted) return;
-      setState(() => _brandQuery = value);
+  /// Zurück zur Kategorienliste (wirft die Geräteauswahl und die
+  /// Geräte-Suche weg).
+  void _backToCategories() {
+    Haptics.tap();
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() {
+      _selectedCategory = null;
+      _query = '';
+      _devices = null;
+      _devicesLoading = false;
+      _devicesError = null;
     });
   }
 
-  void _clearBrandSearch() {
+  void _onSearchChanged(String value) {
+    // Sofortiger Rebuild, damit das Löschen-Symbol (X) erscheint;
+    // gefiltert wird erst nach dem Debounce.
+    setState(() {});
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      setState(() => _query = value);
+    });
+  }
+
+  void _clearSearch() {
     Haptics.tap();
-    _brandSearchDebounce?.cancel();
-    _brandSearchController.clear();
-    setState(() => _brandQuery = '');
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() => _query = '');
   }
 
   List<CatalogBrand> get _filteredBrands {
     final brands = _brands ?? const <CatalogBrand>[];
-    final query = _brandQuery.trim().toLowerCase();
+    final query = _query.trim().toLowerCase();
     if (query.isEmpty) return brands;
     return <CatalogBrand>[
       for (final brand in brands)
@@ -915,10 +1063,36 @@ class _DatabaseDeviceSelectionDialogState
     ];
   }
 
-  void _pickDevice(CatalogBrand brand, CatalogDevice device) {
+  List<CatalogCategory> get _filteredCategories {
+    final categories = _categories ?? const <CatalogCategory>[];
+    final query = _query.trim().toLowerCase();
+    if (query.isEmpty) return categories;
+    return <CatalogCategory>[
+      for (final category in categories)
+        if (category.label.toLowerCase().contains(query)) category,
+    ];
+  }
+
+  /// Geräte der gewählten Kategorie, gefiltert nach Name und Marke.
+  List<CatalogDevice> get _filteredCategoryDevices {
+    final devices = _devices ?? const <CatalogDevice>[];
+    final query = _query.trim().toLowerCase();
+    if (query.isEmpty) return devices;
+    return <CatalogDevice>[
+      for (final device in devices)
+        if (device.name.toLowerCase().contains(query) ||
+            (_brandNameById[device.brandId] ?? '')
+                .toLowerCase()
+                .contains(query))
+          device,
+    ];
+  }
+
+  void _pickDevice(String brandName, CatalogDevice device) {
     Haptics.tap();
-    Navigator.of(context)
-        .pop(_DatabaseDeviceChoice(brand: brand, device: device));
+    Navigator.of(
+      context,
+    ).pop(_DatabaseDeviceChoice(brandName: brandName, device: device));
   }
 
   @override
@@ -926,10 +1100,12 @@ class _DatabaseDeviceSelectionDialogState
     // Feste Listenhöhe als Klemmung der Bildschirmhöhe (wie im
     // Tasten-Quellenauswahl-Dialog): KEIN Flexible/shrinkWrap in der
     // Dialogspalte – `scrollable: true` fängt Reste als Scrollen ab.
-    final listHeight = (MediaQuery.sizeOf(context).height - 460)
+    // Der Abzug berücksichtigt zusätzlich den Modus-Umschalter oben.
+    final listHeight = (MediaQuery.sizeOf(context).height - 520)
         .clamp(160.0, 360.0)
         .toDouble();
     final brand = _selectedBrand;
+    final category = _selectedCategory;
 
     return AlertDialog(
       scrollable: true,
@@ -941,10 +1117,16 @@ class _DatabaseDeviceSelectionDialogState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            if (brand == null)
-              _buildBrandsStep(listHeight)
+            _buildModeSwitch(),
+            const SizedBox(height: 12),
+            if (_mode == _DbBrowseMode.brand)
+              brand == null
+                  ? _buildBrandsStep(listHeight)
+                  : _buildDevicesStep(listHeight, brand)
+            else if (category == null)
+              _buildCategoriesStep(listHeight)
             else
-              _buildDevicesStep(listHeight, brand),
+              _buildCategoryDevicesStep(listHeight, category),
           ],
         ),
       ),
@@ -957,30 +1139,67 @@ class _DatabaseDeviceSelectionDialogState
     );
   }
 
-  /// Schritt 1: Markensuche und Markenliste.
+  /// Umschalter zwischen Marken- und Kategorie-Modus (nur in diesem
+  /// Datenbank-Dialog oben über der jeweiligen Ebene sichtbar).
+  Widget _buildModeSwitch() {
+    return SizedBox(
+      width: double.infinity,
+      child: SegmentedButton<_DbBrowseMode>(
+        showSelectedIcon: false,
+        segments: const <ButtonSegment<_DbBrowseMode>>[
+          ButtonSegment<_DbBrowseMode>(
+            value: _DbBrowseMode.brand,
+            icon: Icon(Icons.business_outlined),
+            label: Text('Marke'),
+          ),
+          ButtonSegment<_DbBrowseMode>(
+            value: _DbBrowseMode.category,
+            icon: Icon(Icons.category_outlined),
+            label: Text('Kategorie'),
+          ),
+        ],
+        selected: <_DbBrowseMode>{_mode},
+        onSelectionChanged: (selection) => _switchMode(selection.first),
+      ),
+    );
+  }
+
+  /// Gemeinsames Suchfeld (ohne Auto-Fokus) für Marken-, Kategorie-
+  /// und – im Kategorie-Modus – Geräte-Ebene.
+  Widget _buildSearchField({
+    required String labelText,
+    required String hintText,
+  }) {
+    return TextField(
+      controller: _searchController,
+      // Bewusst KEIN Auto-Fokus: Die Tastatur soll sich erst öffnen,
+      // wenn der Nutzer das Suchfeld selbst antippt.
+      autofocus: false,
+      decoration: InputDecoration(
+        labelText: labelText,
+        hintText: hintText,
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: _searchController.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Suche löschen',
+                icon: const Icon(Icons.clear),
+                onPressed: _clearSearch,
+              ),
+      ),
+      onChanged: _onSearchChanged,
+    );
+  }
+
+  /// Schritt 1 (Modus Marke): Markensuche und Markenliste.
   Widget _buildBrandsStep(double listHeight) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        TextField(
-          controller: _brandSearchController,
-          // Bewusst KEIN Auto-Fokus: Die Tastatur soll sich erst öffnen,
-          // wenn der Nutzer das Suchfeld selbst antippt.
-          autofocus: false,
-          decoration: InputDecoration(
-            labelText: 'Marke suchen',
-            hintText: 'z. B. Samsung, LG, Sony',
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: _brandSearchController.text.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: 'Suche löschen',
-                    icon: const Icon(Icons.clear),
-                    onPressed: _clearBrandSearch,
-                  ),
-          ),
-          onChanged: _onBrandSearchChanged,
+        _buildSearchField(
+          labelText: 'Marke suchen',
+          hintText: 'z. B. Samsung, LG, Sony',
         ),
         const SizedBox(height: 8),
         SizedBox(height: listHeight, child: _buildBrandList()),
@@ -1013,7 +1232,7 @@ class _DatabaseDeviceSelectionDialogState
     if (brands.isEmpty) {
       return _Placeholder(
         icon: Icons.search_off,
-        text: _brandQuery.trim().isEmpty
+        text: _query.trim().isEmpty
             ? 'Keine Marken in der Datenbank gefunden.'
             : 'Keine Marke mit diesem Namen gefunden.',
       );
@@ -1140,7 +1359,204 @@ class _DatabaseDeviceSelectionDialogState
             size: 20,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
-          onTap: () => _pickDevice(brand, device),
+          onTap: () => _pickDevice(brand.name, device),
+        );
+      },
+    );
+  }
+
+  /// Schritt 1 (Modus Kategorie): Kategoriesuche und Kategorienliste.
+  Widget _buildCategoriesStep(double listHeight) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _buildSearchField(
+          labelText: 'Kategorie suchen',
+          hintText: 'z. B. Fernseher, Soundbars',
+        ),
+        const SizedBox(height: 8),
+        SizedBox(height: listHeight, child: _buildCategoryList()),
+      ],
+    );
+  }
+
+  Widget _buildCategoryList() {
+    if (_categoriesLoading && _categories == null) {
+      return const _LoadingHint();
+    }
+    if (_categoriesError != null && _categories == null) {
+      return _Placeholder(
+        icon: Icons.error_outline,
+        text: _categoriesError!,
+        action: TextButton(
+          onPressed: () {
+            Haptics.tap();
+            unawaited(_loadCategories());
+          },
+          child: const Text('Erneut versuchen'),
+        ),
+      );
+    }
+    final categories = _filteredCategories;
+    if (categories.isEmpty) {
+      return _Placeholder(
+        icon: Icons.search_off,
+        text: _query.trim().isEmpty
+            ? 'Keine Kategorien in der Datenbank gefunden.'
+            : 'Keine Kategorie mit diesem Namen gefunden.',
+      );
+    }
+    return ListView.builder(
+      itemCount: categories.length,
+      itemBuilder: (context, index) {
+        final category = categories[index];
+        return ListTile(
+          leading: const _IconPreviewBox(icon: Icons.category_outlined),
+          title: Text(
+            category.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            category.deviceCount == 1
+                ? '1 Gerät'
+                : '${category.deviceCount} Geräte',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: Icon(
+            Icons.chevron_right,
+            size: 20,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+          onTap: () {
+            Haptics.tap();
+            unawaited(_loadCategoryDevices(category));
+          },
+        );
+      },
+    );
+  }
+
+  /// Schritt 2 (Modus Kategorie): Gerätesuche und Geräte der Kategorie.
+  Widget _buildCategoryDevicesStep(
+    double listHeight,
+    CatalogCategory category,
+  ) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            IconButton(
+              tooltip: 'Zurück',
+              onPressed: _backToCategories,
+              icon: const Icon(Icons.arrow_back),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    category.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    'Gerät auswählen',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        _buildSearchField(
+          labelText: 'Gerät suchen',
+          hintText: 'Name oder Marke',
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: listHeight,
+          child: _buildCategoryDeviceList(category),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCategoryDeviceList(CatalogCategory category) {
+    if (_devicesLoading && _devices == null) {
+      return const _LoadingHint();
+    }
+    if (_devicesError != null && _devices == null) {
+      return _Placeholder(
+        icon: Icons.error_outline,
+        text: _devicesError!,
+        action: TextButton(
+          onPressed: () {
+            Haptics.tap();
+            unawaited(_loadCategoryDevices(category));
+          },
+          child: const Text('Erneut versuchen'),
+        ),
+      );
+    }
+    final allDevices = _devices ?? const <CatalogDevice>[];
+    if (allDevices.isEmpty) {
+      return const _Placeholder(
+        icon: Icons.search_off,
+        text: 'Für diese Kategorie gibt es keine Geräte in der Datenbank.',
+      );
+    }
+    final devices = _filteredCategoryDevices;
+    if (devices.isEmpty) {
+      return const _Placeholder(
+        icon: Icons.search_off,
+        text: 'Kein Gerät mit diesem Namen oder dieser Marke gefunden.',
+      );
+    }
+    return ListView.builder(
+      itemCount: devices.length,
+      itemBuilder: (context, index) {
+        final device = devices[index];
+        final brandName = _brandNameById[device.brandId];
+        final subtitle =
+            (brandName != null && brandName.trim().isNotEmpty)
+            ? brandName
+            : category.label;
+        return ListTile(
+          leading: const _IconPreviewBox(icon: Icons.settings_remote),
+          title: Text(
+            device.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: Icon(
+            Icons.chevron_right,
+            size: 20,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+          // Metadaten: Markenname aus `brandNameForId` (leer = unbekannt,
+          // die Kategorie selbst wird nicht als Marke übernommen).
+          onTap: () => _pickDevice(brandName ?? '', device),
         );
       },
     );
