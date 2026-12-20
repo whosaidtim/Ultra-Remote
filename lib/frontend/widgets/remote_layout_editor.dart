@@ -1456,10 +1456,13 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
 /// Zeichnet das feine zweistufige Hintergrundraster des Editors
 /// (nur Canvas, nicht die Remote-Ansicht).
 ///
-/// Minor-Linien: alle Viertelzellen (4 Unterteilungen je Zelle) in
-/// dezenter `onSurfaceVariant`-Färbung mit niedriger Alpha.
-/// Major-Linien: je ganze Zelle (an den Zellrändern) etwas stärker
-/// in der Primary-Farbe des ColorSchemes – modernes Material You
+/// Minor-Linien: an allen Punkte-Positionen (Viertel des Pitch =
+/// Zelle + Abstand, 4 Unterteilungen je Schritt) in dezenter
+/// `onSurfaceVariant`-Färbung mit niedriger Alpha – Frei-Positionen
+/// in halben Schritten rasten dadurch exakt auf Linien ein.
+/// Major-Linien: an beiden Zellrändern (links und rechts bzw.
+/// oben und unten) jeder Zelle, etwas stärker in der
+/// Primary-Farbe des ColorSchemes – modernes Material You
 /// statt hartcodiertem «Blueprint»-Blau. Die Linien folgen den
 /// tatsächlichen Zellpositionen inklusive Abstand (`spacing`) und
 /// Außenrand (`margin` = derselbe Abstand an allen vier Seiten),
@@ -1517,43 +1520,49 @@ class _EditorGridPainter extends CustomPainter {
     final bottomEdge = margin + rows * cellHeight + (rows - 1) * spacing;
     canvas.clipRect(Rect.fromLTRB(margin, margin, rightEdge, bottomEdge));
 
-    // Vertikale Linien: je Spalte Viertel-Schritte innerhalb der
-    // Zelle, die Zellkante als Major-Linie. Dazu die rechte Kante
-    // der letzten Spalte, damit das Raster geschlossen wirkt.
+    // Vertikale Linien: Minor-Linien an den PUNKTE-Positionen
+    // (Viertel des Pitch = Zelle + Abstand), damit Frei-
+    // Positionen (z. B. x = 1,5) exakt auf Linien einrasten.
+    // Major-Linien an BEIDEN Zellkanten (links und rechts) jeder
+    // Spalte, damit das Linienraster deckungsgleich mit den
+    // Zellumrissen ist (vorher fehlten die rechten Kanten
+    // interner Zellen – Versatz-Eindruck rechts/unten).
+    final pitchX = cellWidth + spacing;
+    final pitchY = cellHeight + spacing;
     for (var column = 0; column < columns; column++) {
-      final left = margin + column * (cellWidth + spacing);
+      final left = margin + column * pitchX;
       for (var step = 0; step < _subdivisions; step++) {
-        final x = left + step * cellWidth / _subdivisions;
+        final x = left + step * pitchX / _subdivisions;
         canvas.drawLine(
           Offset(x, 0),
           Offset(x, size.height),
           step == 0 ? majorPaint : minorPaint,
         );
       }
+      canvas.drawLine(
+        Offset(left + cellWidth, 0),
+        Offset(left + cellWidth, size.height),
+        majorPaint,
+      );
     }
-    canvas.drawLine(
-      Offset(rightEdge, 0),
-      Offset(rightEdge, size.height),
-      majorPaint,
-    );
 
-    // Horizontale Linien analog (Zeilen × Viertel-Schritte).
+    // Horizontale Linien analog (Punkte-Pitch + beide Kanten).
     for (var row = 0; row < rows; row++) {
-      final top = margin + row * (cellHeight + spacing);
+      final top = margin + row * pitchY;
       for (var step = 0; step < _subdivisions; step++) {
-        final y = top + step * cellHeight / _subdivisions;
+        final y = top + step * pitchY / _subdivisions;
         canvas.drawLine(
           Offset(0, y),
           Offset(size.width, y),
           step == 0 ? majorPaint : minorPaint,
         );
       }
+      canvas.drawLine(
+        Offset(0, top + cellHeight),
+        Offset(size.width, top + cellHeight),
+        majorPaint,
+      );
     }
-    canvas.drawLine(
-      Offset(0, bottomEdge),
-      Offset(size.width, bottomEdge),
-      majorPaint,
-    );
   }
 
   @override
