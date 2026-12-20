@@ -284,10 +284,12 @@ class _IrButtonTileState extends State<IrButtonTile> {
                           // (tri_up/'triangle' nach unten, tri_down nach
                           // oben, tri_left nach rechts, tri_right nach
                           // links – jeweils zum Schwerpunkt der Fläche),
-                          // beim Sektor in die Segmentfläche (wedge_up
-                          // nach oben, wedge_down nach unten, wedge_left
-                          // nach links, wedge_right nach rechts; die Mitte
-                          // ist Spitze bzw. Loch). Bei Raute,
+                          // beim Sektor leicht zur Segmentseite hin
+                          // (wedge_up nach oben, wedge_down nach unten,
+                          // wedge_left nach links, wedge_right nach
+                          // rechts; die volle Sektorform füllt die Zelle,
+                          // nur die Ringvariante hat in der Mitte ein Loch).
+                          // Bei Raute,
                           // Halbkreis und Kreis nur die Breite begrenzen,
                           // damit nichts über die Silhouette hinausragt.
                           final Widget shiftedContent = switch (shape) {
@@ -308,19 +310,19 @@ class _IrButtonTileState extends State<IrButtonTile> {
                               child: content,
                             ),
                             'wedge' || 'wedge_up' => Transform.translate(
-                              offset: Offset(0, -constraints.maxHeight * 0.24),
+                              offset: Offset(0, -constraints.maxHeight * 0.10),
                               child: content,
                             ),
                             'wedge_down' => Transform.translate(
-                              offset: Offset(0, constraints.maxHeight * 0.24),
+                              offset: Offset(0, constraints.maxHeight * 0.10),
                               child: content,
                             ),
                             'wedge_right' => Transform.translate(
-                              offset: Offset(constraints.maxWidth * 0.24, 0),
+                              offset: Offset(constraints.maxWidth * 0.10, 0),
                               child: content,
                             ),
                             'wedge_left' => Transform.translate(
-                              offset: Offset(-constraints.maxWidth * 0.24, 0),
+                              offset: Offset(-constraints.maxWidth * 0.10, 0),
                               child: content,
                             ),
                             _ => content,
@@ -473,13 +475,13 @@ Path _irButtonShapePath(Rect rect, String shape) {
         ..close();
     case 'wedge':
     case 'wedge_up':
-      return _irButtonWedgePath(rect, midAngle: -math.pi / 2);
-    case 'wedge_down':
-      return _irButtonWedgePath(rect, midAngle: math.pi / 2);
+      return _irButtonWedgePath(rect, quarterTurns: 0);
     case 'wedge_right':
-      return _irButtonWedgePath(rect, midAngle: 0);
+      return _irButtonWedgePath(rect, quarterTurns: 1);
+    case 'wedge_down':
+      return _irButtonWedgePath(rect, quarterTurns: 2);
     case 'wedge_left':
-      return _irButtonWedgePath(rect, midAngle: math.pi);
+      return _irButtonWedgePath(rect, quarterTurns: 3);
     case 'semi':
     default:
       // Halbe Ellipse oben (Bogen von π bis 2π über die Ellipse, die die
@@ -498,59 +500,123 @@ Path _irButtonShapePath(Rect rect, String shape) {
   }
 }
 
-/// Tortensektor für Ring-Steuerkreuze. Die Öffnung beträgt immer 90° und
-/// wird über den Winkelbereich der Sektormitte ([midAngle]) parametrisiert:
+/// Voll-Sektor (Fächer) für Ring-Steuerkreuze, der die ganze Zelle ausnutzt
+/// und zentriert liegt – keine halbe Ellipse mehr.
 ///
-/// - `wedge_up` (Alias `wedge`): Segment oben, Mitte −90° (−135° bis −45°)
-/// - `wedge_down`: Segment unten, Mitte +90° (+45° bis +135°)
-/// - `wedge_right`: Segment rechts, Mitte 0° (−45° bis +45°)
-/// - `wedge_left`: Segment links, Mitte 180° (+135° bis +225°)
+/// Lokale Geometrie für `wedge_up` (Segmentfläche oben, im kanonischen
+/// Koordinatensystem mit Breite `across` und Höhe `along`):
+/// - Spitze A in der Mitte der der Segmentrichtung gegenüberliegenden Kante
+///   (unten): A = (across/2, along)
+/// - obere Ecken TL = (0, 0) und TR = (across, 0) an der Segmentkante
+/// - Seiten als quadratische Kurven A→TL und TR→A mit Kontrollpunkten an den
+///   Seitenkanten auf 72 % der Höhe (`along − 0,28·along`): Die Seiten wölben
+///   nach außen zu den unteren Ecken, die Bounding-Box ist die ganze Zelle.
+/// - oberer Bogen TL→TR als quadratische Kurve mit Kontrolle bei
+///   (across/2, 0,18·along), leicht nach innen gewölbt.
 ///
-/// Winkelkonvention wie in Flutter: 0 = positive x-Achse (rechts), positiv
-/// im Uhrzeigersinn bei y nach unten. So entsteht je Orientierung derselbe
-/// Sektor, nur rotiert – keine vierfache Pfadlogik.
+/// Pfad: A → Kurve → TL → Kurve → TR → Kurve → A → close.
 ///
-/// Ist die Zelle groß genug (`shortestSide >= 80`), wird ein Ringsegment mit
-/// Loch in der Mitte gezeichnet (Innenellipse mit 45 % der Außenmaße) – das
+/// Orientierungen entstehen durch Rotation dieser lokalen Geometrie um die
+/// Rect-Mitte, parametrisiert über [quarterTurns] (¼-Umdrehungen im
+/// Uhrzeigersinn bei y nach unten): `wedge_up` 0, `wedge_right` 1 (+90°),
+/// `wedge_down` 2 (180°), `wedge_left` 3 (−90°). Die Achsenmaße werden
+/// dabei mitrotiert (`across`/`along` tauschen bei ±90°), sodass die
+/// Bounding-Box auch an nicht-quadratischen Zellen exakt das Rect bleibt.
+///
+/// Ist die Zelle groß genug (`shortestSide >= 80`), wird statt des Voll-
+/// Sektors ein Ringsegment gezeichnet: ein Band zwischen der Außenform und
+/// einer um Faktor 0,45 von der Spitze A aus skalierten Innenform – das
 /// passt zu kreisförmigen Ringen wie dem der Logitech Z906. Kleinere Zellen
-/// fallen auf den vollen Sektor bis zur Mitte zurück, damit die Taste in
-/// dichten Rastern lesbar bleibt.
-Path _irButtonWedgePath(Rect rect, {required double midAngle}) {
+/// nutzen den vollen Sektor, damit die Taste in dichten Rastern lesbar
+/// bleibt.
+Path _irButtonWedgePath(Rect rect, {required int quarterTurns}) {
   final center = rect.center;
-  // Sektor beginnt 45° vor seiner Mitte und spannt sich 90° im Uhrzeigersinn.
-  final double startAngle = midAngle - math.pi / 4;
-  const double sweepAngle = math.pi / 2;
+  // Achsenmaße im kanonischen System: Quer- und Längsrichtung tauschen bei
+  // den ±90°-Orientierungen, damit die Form die Zelle exakt ausfüllt.
+  final bool sideways = quarterTurns == 1 || quarterTurns == 3;
+  final double across = sideways ? rect.height : rect.width;
+  final double along = sideways ? rect.width : rect.height;
 
-  Offset pointOn(Rect ellipse, double angle) {
-    return Offset(
-      center.dx + math.cos(angle) * ellipse.width / 2,
-      center.dy + math.sin(angle) * ellipse.height / 2,
-    );
+  // Punkt aus dem kanonischen System (Ursprung an der linken Segment-Ecke,
+  // Spitze unten-mittig) in Rect-Koordinaten überführen: Relativposition zur
+  // kanonischen Mitte um [quarterTurns] × 90° um die Rect-Mitte drehen.
+  Offset mapPoint(Offset point) {
+    final relX = point.dx - across / 2;
+    final relY = point.dy - along / 2;
+    final (rotX, rotY) = switch (quarterTurns) {
+      1 => (-relY, relX), // +90° (Uhrzeigersinn, y nach unten)
+      2 => (-relX, -relY), // 180°
+      3 => (relY, -relX), // -90°
+      _ => (relX, relY), // 0°
+    };
+    return Offset(center.dx + rotX, center.dy + rotY);
   }
 
-  final outerStart = pointOn(rect, startAngle);
+  // Kanonische Punkte der wedge_up-Geometrie.
+  final apex = Offset(across / 2, along);
+  final topLeft = Offset.zero;
+  final topRight = Offset(across, 0);
+  final sideControlLeft = Offset(0, along - 0.28 * along);
+  final sideControlRight = Offset(across, along - 0.28 * along);
+  final topControl = Offset(across / 2, 0.18 * along);
+
+  final apexRect = mapPoint(apex);
+  final topLeftRect = mapPoint(topLeft);
+  final topRightRect = mapPoint(topRight);
+  final topControlRect = mapPoint(topControl);
 
   if (rect.shortestSide < 80) {
-    // Voller Sektor: Spitze in der Zellenmitte.
+    // Voller Sektor: Spitze an der Gegenkante, gebogene Seiten zu den
+    // Segment-Ecken, leicht eingewölbter oberer Bogen.
     return Path()
-      ..moveTo(center.dx, center.dy)
-      ..lineTo(outerStart.dx, outerStart.dy)
-      ..arcTo(rect, startAngle, sweepAngle, false)
-      ..lineTo(center.dx, center.dy)
+      ..moveTo(apexRect.dx, apexRect.dy)
+      ..quadraticBezierTo(
+        mapPoint(sideControlLeft).dx,
+        mapPoint(sideControlLeft).dy,
+        topLeftRect.dx,
+        topLeftRect.dy,
+      )
+      ..quadraticBezierTo(
+        topControlRect.dx,
+        topControlRect.dy,
+        topRightRect.dx,
+        topRightRect.dy,
+      )
+      ..quadraticBezierTo(
+        mapPoint(sideControlRight).dx,
+        mapPoint(sideControlRight).dy,
+        apexRect.dx,
+        apexRect.dy,
+      )
       ..close();
   }
 
-  // Ringsegment: außen entlang der Ellipse, innen mit Loch in der Mitte.
-  final inner = Rect.fromCenter(
-    center: center,
-    width: rect.width * 0.45,
-    height: rect.height * 0.45,
-  );
-  final innerEnd = pointOn(inner, startAngle + sweepAngle);
+  // Ringsegment: Innenform um Faktor 0,45 von der Spitze A aus skaliert.
+  Offset scaleFromApex(Offset point) {
+    return Offset(
+      apex.dx + 0.45 * (point.dx - apex.dx),
+      apex.dy + 0.45 * (point.dy - apex.dy),
+    );
+  }
+
+  final topLeftInner = mapPoint(scaleFromApex(topLeft));
+  final topRightInner = mapPoint(scaleFromApex(topRight));
+  final topControlInner = mapPoint(scaleFromApex(topControl));
+
   return Path()
-    ..moveTo(outerStart.dx, outerStart.dy)
-    ..arcTo(rect, startAngle, sweepAngle, false)
-    ..lineTo(innerEnd.dx, innerEnd.dy)
-    ..arcTo(inner, startAngle + sweepAngle, -sweepAngle, false)
+    ..moveTo(topLeftRect.dx, topLeftRect.dy)
+    ..quadraticBezierTo(
+      topControlRect.dx,
+      topControlRect.dy,
+      topRightRect.dx,
+      topRightRect.dy,
+    )
+    ..lineTo(topRightInner.dx, topRightInner.dy)
+    ..quadraticBezierTo(
+      topControlInner.dx,
+      topControlInner.dy,
+      topLeftInner.dx,
+      topLeftInner.dy,
+    )
     ..close();
 }
