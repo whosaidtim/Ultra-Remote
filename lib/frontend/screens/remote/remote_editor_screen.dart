@@ -1128,7 +1128,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
         color: scheme.surfaceContainerLow,
         border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
       ),
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -1222,20 +1222,9 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
                   )
                 : const SizedBox.shrink(),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-            child: Text(
-              'Lang drücken und ziehen: Taste frei verschieben · zwei '
-              'Finger irgendwo im Raster: Größe der gewählten Taste '
-              'ändern · Stift auf der gewählten Taste: bearbeiten. '
-              'Mehr Spalten = feineres Raster.',
-              style: TextStyle(
-                fontSize: 12.5,
-                color: scheme.onSurfaceVariant,
-                height: 1.35,
-              ),
-            ),
-          ),
+          // Kein Hinweistext in der Leiste: Die kurze Bedien-Hilfe
+          // steht nur unten (_buildHintBar), wenn das Panel nicht
+          // per Stift geöffnet ist – keine Dopplung.
         ],
       ),
     );
@@ -1271,17 +1260,11 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
           Expanded(
             child: Text(
               selectedKey != null
-                  ? 'Taste ausgewählt: Tippe auf das Stift-Symbol auf '
-                        'der Taste, um Text, Symbol, Farbe, Form und '
-                        'Signal zu bearbeiten. Zwei Finger irgendwo '
-                        'im Raster ändern die Größe der gewählten '
-                        'Taste. Tippe auf eine freie Fläche, um die '
-                        'Auswahl aufzuheben.'
+                  ? 'Stift: bearbeiten · 2 Finger im Raster: Größe '
+                        'ändern · freie Fläche: Auswahl aufheben'
                   : hasKeys
-                  ? 'Tippe eine Taste an, um sie auszuwählen. Tippe '
-                        'dann auf das Stift-Symbol darauf, um Text, '
-                        'Symbol, Farbe, Form und Signal zu bearbeiten.'
-                  : 'Füge oben eine Taste hinzu, um zu beginnen.',
+                  ? 'Taste antippen, dann Stift: bearbeiten'
+                  : 'Tippe oben auf +, um eine Taste hinzuzufügen.',
               style: TextStyle(color: scheme.onSurfaceVariant, height: 1.35),
             ),
           ),
