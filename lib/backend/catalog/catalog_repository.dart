@@ -34,6 +34,13 @@ class CatalogRepository {
       <int, List<CatalogSignal>>{};
   final Map<int, Map<String, CatalogSignal>> _finderButtonsCache =
       <int, Map<String, CatalogSignal>>{};
+  // Aufgelöste Marken-Aliase (siehe [_brandAliasGroups]): Jede DB-Marken-ID
+  // einer Gruppe zeigt auf die kanonische ID (kleinste ID der Gruppe) und
+  // auf die vollständige Liste aller Alias-IDs. Wird lazy aus der DB
+  // aufgebaut und in `clearCaches`/`dispose` mit zurückgesetzt.
+  Map<int, List<int>>? _aliasBrandIdsByBrandIdCache;
+  Map<int, int>? _canonicalBrandIdByBrandIdCache;
+  Map<String, String>? _canonicalBrandNameByDbNameCache;
 
   /// Fügt einen Eintrag ein und wirft bei Bedarf den ältesten Eintrag heraus.
   void _putBounded<K, V>(Map<K, V> cache, K key, V value, int maxEntries) {
@@ -50,43 +57,110 @@ class CatalogRepository {
     return value;
   }
 
-  /// Reihenfolge und deutsche Bezeichnungen der bekannten Kategorien.
+  /// Deutsche Bezeichnungen aller Kategorie-Slugs der Katalogdatenbank.
+  ///
+  /// Die Map ist vollständig: Sie deckt alle 44 Kategorie-Slugs ab, die in
+  /// `devices.category` der gebündelten DB vorkommen (Stand: 843 Marken,
+  /// 2.043 Geräte). `labelForCategory` fällt daher für keinen DB-Slug auf
+  /// den englischen Ersatztext (`slug.replaceAll('_', ' ')`) zurück; dieser
+  /// Fallback greift nur noch für künftige, noch unbekannte Slugs.
+  /// Fachbegriffe (`DVB-T`, `KVM`) bleiben unverändert.
   static const Map<String, String> categoryLabels = <String, String>{
+    // Favoriten zuerst (Reihenfolge wie in [_categoryOrder]).
     'TVs': 'Fernseher',
     'SoundBars': 'Soundbars',
-    'Audio_and_Video_Receivers': 'AV-Receiver',
-    'Projectors': 'Projektoren',
-    'ACs': 'Klimaanlagen',
-    'Streaming_Devices': 'Streaming-Geräte',
-    'LED_Lighting': 'Beleuchtung',
-    'Fans': 'Ventilatoren',
     'Speakers': 'Lautsprecher',
+    'Projectors': 'Projektoren',
     'Blu-Ray': 'Blu-ray-Player',
+    'Streaming_Devices': 'Streaming-Geräte',
+    'Audio_and_Video_Receivers': 'AV-Receiver',
     'DVD_Players': 'DVD-Player',
+    'Monitors': 'Monitore',
+    'ACs': 'Klimaanlagen',
+    'Fans': 'Ventilatoren',
+    'LED_Lighting': 'Beleuchtung',
+    'CD_Players': 'CD-Player',
     'TV_Tuner': 'TV-Receiver',
     'Universal_TV_Remotes': 'Universal-Fernbedienungen',
+    'Cable_Boxes': 'Kabelreceiver',
+    // Übrige DB-Kategorien.
     'Air_Purifiers': 'Luftreiniger',
+    'Bidet': 'Bidets',
+    'CCTV': 'Überwachungskameras',
+    'Cameras': 'Kameras',
+    'Car_Multimedia': 'Auto-Multimedia',
+    'Clocks': 'Uhren',
+    'Computers': 'Computer',
+    'Consoles': 'Spielkonsolen',
+    'Converters': 'Konverter',
+    'DVB-T': 'DVB-T',
+    'Digital_Signs': 'Digitale Anzeigetafeln',
+    'Dust_Collectors': 'Staubabscheider',
+    'Fireplaces': 'Kamine/Elektrokamine',
+    'Head_Units': 'Autoradios',
     'Heaters': 'Heizgeräte',
     'Humidifiers': 'Luftbefeuchter',
-    'Monitors': 'Monitore',
-    'Cameras': 'Kameras',
-    'Consoles': 'Spielkonsolen',
+    'KVM': 'KVM',
+    'Laserdisc': 'Laserdisc-Player',
+    'Miscellaneous': 'Sonstiges',
+    'Multimedia': 'Multimedia-Geräte',
+    'Picture_Frames': 'Digitale Bilderrahmen',
+    'Toys': 'Spielzeug',
+    'Touchscreen_Displays': 'Touchscreen-Displays',
+    'VCR': 'Videorekorder',
     'Vacuum_Cleaners': 'Staubsauger',
+    'Videoconferencing': 'Videokonferenzsysteme',
+    'Whiteboards': 'Whiteboards',
+    'Window_cleaners': 'Fensterputzgeräte',
   };
 
+  /// Favoriten-Kategorien in Anzeige-Reihenfolge (nützlichste zuerst).
+  ///
+  /// Alle übrigen Kategorien folgen alphabetisch nach deutschem Label;
+  /// `Miscellaneous` (`Sonstiges`) steht dabei immer zuletzt.
   static const List<String> _categoryOrder = <String>[
     'TVs',
     'SoundBars',
-    'Audio_and_Video_Receivers',
-    'Projectors',
-    'ACs',
-    'Streaming_Devices',
-    'LED_Lighting',
-    'Fans',
     'Speakers',
+    'Projectors',
+    'Blu-Ray',
+    'Streaming_Devices',
+    'Audio_and_Video_Receivers',
+    'DVD_Players',
+    'Monitors',
+    'ACs',
+    'Fans',
+    'LED_Lighting',
+    'CD_Players',
     'TV_Tuner',
     'Universal_TV_Remotes',
+    'Cable_Boxes',
   ];
+
+  /// Feste Marken-Zusammenlegungen: kanonischer Anzeigename → DB-Namen.
+  ///
+  /// `AmazonBasics` ist die Eigenmarke von Amazon und wird direkt unter
+  /// `Amazon` mitgezählt; `COTech`/`Co Tech` und `Silver Crest`/
+  /// `SilverCrest` sind jeweils dieselbe Marke in zwei Schreibweisen.
+  /// Alle vier Unknown-Schreibweisen (`Brand Unknown`, `BrandUnknown`,
+  /// `Unknown Brand`, `Unknown-brand`) bedeuten dasselbe – „Marke
+  /// unbekannt“ – und werden deshalb zu einer Marke `Unbekannte Marke`
+  /// zusammengefasst, statt vier fast gleichlautende Einträge zu zeigen.
+  /// Die IDs werden zur Laufzeit aus der DB aufgelöst (kanonisch ist die
+  /// kleinste `brand_id` der Gruppe), damit ein Neuaufbau des Katalogs
+  /// die Zuordnung nicht bricht.
+  static const Map<String, List<String>> _brandAliasGroups =
+      <String, List<String>>{
+        'Amazon': <String>['Amazon', 'AmazonBasics'],
+        'Unbekannte Marke': <String>[
+          'Brand Unknown',
+          'BrandUnknown',
+          'Unknown Brand',
+          'Unknown-brand',
+        ],
+        'COTech': <String>['COTech', 'Co Tech'],
+        'SilverCrest': <String>['Silver Crest', 'SilverCrest'],
+      };
 
   /// Deutsche Bezeichnung einer Kategorie.
   static String labelForCategory(String slug) =>
@@ -101,6 +175,9 @@ class CatalogRepository {
     _deviceByIdCache.clear();
     _signalsCache.clear();
     _finderButtonsCache.clear();
+    _aliasBrandIdsByBrandIdCache = null;
+    _canonicalBrandIdByBrandIdCache = null;
+    _canonicalBrandNameByDbNameCache = null;
     _catalog.dispose();
   }
 
@@ -114,6 +191,9 @@ class CatalogRepository {
     _deviceByIdCache.clear();
     _signalsCache.clear();
     _finderButtonsCache.clear();
+    _aliasBrandIdsByBrandIdCache = null;
+    _canonicalBrandIdByBrandIdCache = null;
+    _canonicalBrandNameByDbNameCache = null;
   }
 
   // ---------------------------------------------------------------------
@@ -134,65 +214,169 @@ class CatalogRepository {
           deviceCount: row['anzahl'] as int,
         ),
     ];
-    int rank(String slug) {
-      final index = _categoryOrder.indexOf(slug);
-      if (index >= 0) return index;
-      return _categoryOrder.length;
-    }
-
+    // Favoriten in [_categoryOrder]-Reihenfolge voran, danach übrige
+    // Kategorien alphabetisch nach deutschem Label, `Miscellaneous`
+    // („Sonstiges“) immer zuletzt.
     categories.sort((a, b) {
-      final byRank = rank(a.slug).compareTo(rank(b.slug));
-      if (byRank != 0) return byRank;
+      final rankA = _categoryOrder.indexOf(a.slug);
+      final rankB = _categoryOrder.indexOf(b.slug);
+      if (rankA >= 0 && rankB >= 0) return rankA.compareTo(rankB);
+      if (rankA >= 0) return -1;
+      if (rankB >= 0) return 1;
       if (a.slug == 'Miscellaneous') return 1;
       if (b.slug == 'Miscellaneous') return -1;
-      return a.label.toLowerCase().compareTo(b.label.toLowerCase());
+      final byLabel = a.label.toLowerCase().compareTo(b.label.toLowerCase());
+      if (byLabel != 0) return byLabel;
+      return a.slug.compareTo(b.slug);
     });
     return _categoriesCache = List<CatalogCategory>.unmodifiable(categories);
   }
 
+  /// Löst die festen Marken-Aliase ([_brandAliasGroups]) gegen die DB auf
+  /// und cached das Ergebnis: kanonische ID (kleinste `brand_id` der
+  /// Gruppe), alle Alias-IDs je Mitglieds-ID und kanonischer Anzeigename
+  /// je DB-Name. Wird beim ersten Zugriff aufgebaut; `clearCaches` und
+  /// `dispose` setzen die Caches zurück.
+  void _ensureBrandAliases() {
+    if (_aliasBrandIdsByBrandIdCache != null) return;
+    final aliasIdsByBrandId = <int, List<int>>{};
+    final canonicalByBrandId = <int, int>{};
+    final canonicalNameByDbName = <String, String>{};
+    for (final entry in _brandAliasGroups.entries) {
+      final placeholders = entry.value.map((_) => '?').join(', ');
+      final rows = _catalog.db.select(
+        'SELECT id, name FROM brands WHERE name IN ($placeholders)',
+        entry.value,
+      );
+      if (rows.isEmpty) continue;
+      final ids = <int>[for (final row in rows) row['id'] as int]..sort();
+      final frozenIds = List<int>.unmodifiable(ids);
+      final canonicalId = ids.first;
+      for (final row in rows) {
+        final id = row['id'] as int;
+        aliasIdsByBrandId[id] = frozenIds;
+        canonicalByBrandId[id] = canonicalId;
+        canonicalNameByDbName[row['name'] as String] = entry.key;
+      }
+    }
+    _aliasBrandIdsByBrandIdCache = aliasIdsByBrandId;
+    _canonicalBrandIdByBrandIdCache = canonicalByBrandId;
+    _canonicalBrandNameByDbNameCache = canonicalNameByDbName;
+  }
+
+  /// Alle DB-Marken-IDs zu einer (kanonischen oder Alias-)Marke.
+  ///
+  /// Für Marken ohne Alias ist das nur die übergebene ID selbst.
+  List<int> _resolveBrandIds(int brandId) {
+    _ensureBrandAliases();
+    return _aliasBrandIdsByBrandIdCache?[brandId] ?? <int>[brandId];
+  }
+
   /// Liefert Marken, optional gefiltert nach Kategorie und Suchbegriff.
+  ///
+  /// Marken mit Alias-Zusammenlegung ([_brandAliasGroups]) werden als
+  /// eine Marke mit kanonischem Namen, kanonischer ID (kleinste
+  /// `brand_id` der Gruppe) und summierter Gerätezahl geliefert; die
+  /// Gerätezahl zählt nur Geräte der gefilterten Kategorie. Die Suche
+  /// trifft den kanonischen Namen ebenso wie jeden Alias-Namen (z. B.
+  /// findet `AmazonBasics` die Marke `Amazon`, `Co Tech` die Marke
+  /// `COTech`). Sortiert wird nach dem kanonischen `sort_name`
+  /// (Kleinbuchstaben des Anzeigenamens bzw. der DB-`sort_name`).
   List<CatalogBrand> getBrands({String? category, String? search}) {
     final like = (search ?? '').trim().toLowerCase();
     final cacheKey = '$category\u0000$like';
     final cached = _brandsCache[cacheKey];
     if (cached != null) return cached;
+    _ensureBrandAliases();
+    // Suche wird nach dem Zusammenlegen in Dart angewendet, damit ein
+    // Treffer auf irgendeinen Alias-Namen die zusammengeführte Marke
+    // findet; die Kategorie filtert weiterhin in SQL (`?1 IS NULL`
+    // liefert bei `category == null` alle Marken).
     final rows = _catalog.db.select(
       '''
-      SELECT b.id AS id, b.name AS name, COUNT(d.id) AS anzahl
+      SELECT b.id AS id, b.name AS name, b.sort_name AS sort_name,
+             COUNT(d.id) AS anzahl
       FROM brands b
       JOIN devices d ON d.brand_id = b.id
       WHERE (?1 IS NULL OR d.category = ?1)
-        AND (?2 = '' OR b.sort_name LIKE ?3)
       GROUP BY b.id, b.name, b.sort_name
-      ORDER BY b.sort_name COLLATE NOCASE ASC
       ''',
-      <Object?>[category, like, '%$like%'],
+      <Object?>[category],
     );
-    final result = List<CatalogBrand>.unmodifiable(<CatalogBrand>[
-      for (final row in rows)
-        CatalogBrand(
-          id: row['id'] as int,
-          name: row['name'] as String,
-          deviceCount: row['anzahl'] as int,
+    final merged = <int, CatalogBrand>{};
+    final sortNameById = <int, String>{};
+    final searchNamesById = <int, Set<String>>{};
+    for (final row in rows) {
+      final dbId = row['id'] as int;
+      final dbName = row['name'] as String;
+      final canonicalName = _canonicalBrandNameByDbNameCache?[dbName];
+      final canonicalId = canonicalName == null
+          ? dbId
+          : (_canonicalBrandIdByBrandIdCache?[dbId] ?? dbId);
+      final displayName = canonicalName ?? dbName;
+      final count = row['anzahl'] as int;
+      final existing = merged[canonicalId];
+      merged[canonicalId] = CatalogBrand(
+        id: canonicalId,
+        name: displayName,
+        deviceCount: (existing?.deviceCount ?? 0) + count,
+      );
+      sortNameById[canonicalId] = canonicalName != null
+          ? canonicalName.toLowerCase()
+          : (row['sort_name'] as String).toLowerCase();
+      final searchNames =
+          searchNamesById.putIfAbsent(canonicalId, () => <String>{})
+            ..add(dbName.toLowerCase())
+            ..add((row['sort_name'] as String).toLowerCase())
+            ..add(displayName.toLowerCase());
+      if (canonicalName != null) {
+        for (final aliasName in _brandAliasGroups[canonicalName] ?? const []) {
+          searchNames.add(aliasName.toLowerCase());
+        }
+      }
+    }
+    if (like.isNotEmpty) {
+      merged.removeWhere(
+        (id, _) => !(searchNamesById[id] ?? const <String>{}).any(
+          (name) => name.contains(like),
         ),
-    ]);
+      );
+    }
+    final brands = merged.values.toList()
+      ..sort((a, b) {
+        final bySortName = (sortNameById[a.id] ?? a.name.toLowerCase())
+            .compareTo(sortNameById[b.id] ?? b.name.toLowerCase());
+        if (bySortName != 0) return bySortName;
+        return a.id.compareTo(b.id);
+      });
+    final result = List<CatalogBrand>.unmodifiable(brands);
     _brandsCache[cacheKey] = result;
     return result;
   }
 
   /// Geräte einer Marke, optional auf eine Kategorie eingeschränkt.
+  ///
+  /// Bei Marken mit Alias-Zusammenlegung liefert die kanonische ID (und
+  /// ebenso jede einzelne Alias-ID) die Geräte aller Marken der Gruppe;
+  /// die `brandId` der zurückgegebenen Geräte bleibt dabei die originale
+  /// DB-`brand_id` des jeweiligen Geräts. `category == null` bedeutet
+  /// alle Kategorien.
   List<CatalogDevice> getDevices({required int brandId, String? category}) {
-    final cacheKey = '$brandId\u0000$category';
+    final brandIds = _resolveBrandIds(brandId);
+    final cacheKey = '${brandIds.join(',')}\u0000$category';
     final cached = _devicesCache[cacheKey];
     if (cached != null) return cached;
+    final placeholders = brandIds.map((_) => '?').join(', ');
+    final categoryIndex = brandIds.length + 1;
     final rows = _catalog.db.select(
       '''
       SELECT id, brand_id, name, category
       FROM devices
-      WHERE brand_id = ?1 AND (?2 IS NULL OR category = ?2)
+      WHERE brand_id IN ($placeholders)
+        AND (?$categoryIndex IS NULL OR category = ?$categoryIndex)
       ORDER BY name COLLATE NOCASE ASC, id ASC
       ''',
-      <Object?>[brandId, category],
+      <Object?>[...brandIds, category],
     );
     final result = List<CatalogDevice>.unmodifiable(<CatalogDevice>[
       for (final row in rows)
@@ -210,6 +394,8 @@ class CatalogRepository {
     return result;
   }
 
+  /// Einzelnes Gerät per ID; funktioniert auch für Geräte von
+  /// Alias-Marken, da die Abfrage direkt über die Geräte-ID läuft.
   CatalogDevice? getDevice(int id) {
     final cachedDevice = _deviceByIdCache[id];
     if (cachedDevice != null) return cachedDevice;

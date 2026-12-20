@@ -144,7 +144,8 @@ NEC, NEC2, NECext (16-Bit-Adresse), NEC42, NECx1, NECx2, Samsung32, Samsung36, R
 
 - `assets/catalog/flipper_irdb.db` (Schema in `catalog_schema.dart`): `meta`, `brands`, `devices`, `signals(id, device_id, name, canonical, format, code_json, position)`. Aktuell 843 Marken, 2.043 Geräte, 37.638 Signale; alle Signale lassen sich kodieren (per Test abgesichert).
 - `CatalogLoader.open()` kopiert das Asset in `<AppSupport>/catalog/` und prüft dafür `catalogVersion`; nach Neuaufbau des Katalogs `CatalogSchema.catalogVersion` erhöhen.
-- `CatalogRepository` (synchron, sqlite3): `getCategories`, `getBrands(category, search)`, `getDevices`, `getSignals`, `getFinderButtons` (Pflicht-Tasten), `getTvPowerCodes` (ein Power-Code je TV-Marke), `getStats`.
+- `CatalogRepository` (synchron, sqlite3, mit Caches): `getCategories` (alle 44 Kategorien deutsch übersetzt; Favoriten-Reihenfolge Fernseher, Soundbars, Lautsprecher, Projektoren, Blu-ray-Player, Streaming-Geräte, AV-Receiver, DVD-Player, Monitore, Klimaanlagen, Ventilatoren, Beleuchtung, CD-Player, TV-Receiver, Universal-Fernbedienungen, Kabelreceiver, danach alphabetisch, „Sonstiges“ zuletzt), `getBrands(category, search)` mit Marken-Alias-Zusammenlegung (Amazon+AmazonBasics→Amazon, alle Unknown-Schreibweisen→„Unbekannte Marke“, COTech/Co Tech, Silver Crest/SilverCrest; kanonische ID = kleinste brand_id, Gerätezählung summiert, Suche findet Alias-Schreibweisen), `getDevices` (liefert per IN-Liste alle Geräte einer Alias-Gruppe), `getSignals`, `getFinderButtons` (Pflicht-Tasten), `getTvPowerCodes` (alle Power-Codes je TV-Marke, s. TV-Killer), `getStats`.
+- Signal-Finder: `SignalFinderState.category` startet mit `null` („Alle Kategorien“). Geräteart-Auswahl ist ein kompaktes 44-dp-Feld (OutlinedButton + MenuAnchor, „Geräteart: Label (Anzahl)“) statt eines großen Dropdowns. Markenlisten-Zeilen sind kompakt (44 dp, 28-dp-Icon, Gerätezahl inline). Sortierung der Markenliste lokal im Screen (`PopularBrandSortMode` aus `tv_killer_providers.dart`, Tier-Quelle `popularTvBrandManufacturerTiers`; Standard Herstellergröße: Tier ↑, Anzahl ↓, Name ↑; dazu A–Z/Z–A/Anzahl auf/ab).
 
 ### TV-Killer
 
@@ -223,7 +224,7 @@ $env:JAVA_HOME = "C:\Users\whosaidtim\jdk21"
 - [x] Startbildschirm, Räume, Favoriten, Sortierung (A–Z, Z–A, Drag & Drop, persistent)
 - [x] Fernbedienungs-Ansicht & Editor, Signal-Editor mit Validierung und „Signal testen“
 - [x] Makros (Übersicht, Editor, Ausführung mit Fortschritt/Stopp)
-- [x] Signal-Finder mit Pflicht-Testtasten und Übernahme als Fernbedienung
+- [x] Signal-Finder mit Pflicht-Testtasten, Übernahme als Fernbedienung, kompaktem Geräteart-Feld (Default: Alle Kategorien, Favoriten oben), übersetzten Kategorien, zusammengeführten Marken (u. a. Amazon/AmazonBasics) und Sortierung nach Herstellergröße/A–Z/Z–A/Anzahl
 - [x] Import/Export/Teilen (`.ultraremote`) und Flipper-`.ir`-Import (UI)
 - [x] TV-Killer-Modus (Universal/Marken, Intervall, Wiederholung, Fortschritt, Stopp)
 - [x] Einstellungen: Darstellung (Theme, Dynamic Colors, Akzentfarben, Haptik), Daten & Backup (nur Import/Export/Teilen) und Über (Version 1.0.0, Datenquellen mit Anzahl je Zeile, IR-Hardware mit IR-Blaster/IR-Empfänger-Status und Sendefrequenz-Chips); Cards kompakt mit symmetrischen, gleichmäßigen Abständen (Padding 16/12, Listen mit minTileHeight 52/minVerticalPadding 4, Divider gleichmäßig mit 12 dp)

@@ -13,6 +13,7 @@ import '../../../backend/catalog/catalog_repository.dart';
 import '../../../backend/util/button_naming.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/finder_providers.dart';
+import '../../providers/tv_killer_providers.dart';
 import '../../utils/feedback.dart';
 import '../../utils/haptics.dart';
 import '../../widgets/ir_hardware_banner.dart';
@@ -216,6 +217,74 @@ class _BrandSelectionViewState extends ConsumerState<_BrandSelectionView> {
   // Zuletzt an den Finder-Controller gemeldeter Suchbegriff (fürs Löschen).
   String _appliedSearch = '';
 
+  // Aktueller Sortiermodus der Markenliste (nur lokaler Screen-State, wie
+  // im TV-Killer): Die Suche und der Kategorie-Wechsel ändern ihn nicht,
+  // ein neuer Modus sortiert nur die bereits gelieferte Markenliste um.
+  PopularBrandSortMode _sortMode = PopularBrandSortMode.manufacturer;
+
+  /// Hersteller-Tier einer Marke aus
+  /// [popularTvBrandManufacturerTiers]: Die Map ist über den
+  /// kleingeschriebenen Markennamen indiziert (so auch die Marken-IDs im
+  /// TV-Killer-Katalog), deshalb wird hier der Katalogname kleingeschrieben.
+  /// Unbekannte Marken erhalten Tier 99 und landen ans Listenende.
+  int _tierFor(CatalogBrand brand) =>
+      popularTvBrandManufacturerTiers[brand.name.trim().toLowerCase()] ?? 99;
+
+  /// Sortiert die Markenliste lokal nach [_sortMode] (analog TV-Killer,
+  /// dort [sortPopularTvBrands] mit der Power-Code-Anzahl):
+  ///
+  /// - `manufacturer` (Herstellergröße): Tier aufsteigend, dann Gerätezahl
+  ///   absteigend, dann Name A–Z.
+  /// - `nameAsc`/`nameDesc`: nach Name auf- bzw. absteigend.
+  /// - `countAsc` (Anzahl aufsteigend): nach Gerätezahl aufsteigend,
+  ///   Tie-Break bei gleicher Anzahl nach Name A–Z.
+  /// - `countDesc` (Anzahl absteigend): nach Gerätezahl absteigend,
+  ///   Tie-Break bei gleicher Anzahl nach Tier aufsteigend, dann Name A–Z.
+  ///
+  /// Die Eingangsliste bleibt unverändert (Kopie).
+  List<CatalogBrand> _sortFinderBrands(List<CatalogBrand> brands) {
+    int byNameAsc(CatalogBrand a, CatalogBrand b) {
+      final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      if (byName != 0) return byName;
+      return a.id.compareTo(b.id);
+    }
+
+    int byNameDesc(CatalogBrand a, CatalogBrand b) {
+      final byName = b.name.toLowerCase().compareTo(a.name.toLowerCase());
+      if (byName != 0) return byName;
+      return a.id.compareTo(b.id);
+    }
+
+    final result = List<CatalogBrand>.of(brands);
+    result.sort((a, b) {
+      if (_sortMode == PopularBrandSortMode.manufacturer) {
+        final byTier = _tierFor(a).compareTo(_tierFor(b));
+        if (byTier != 0) return byTier;
+        final byCount = b.deviceCount.compareTo(a.deviceCount);
+        if (byCount != 0) return byCount;
+        return byNameAsc(a, b);
+      }
+      if (_sortMode == PopularBrandSortMode.nameAsc) {
+        return byNameAsc(a, b);
+      }
+      if (_sortMode == PopularBrandSortMode.nameDesc) {
+        return byNameDesc(a, b);
+      }
+      if (_sortMode == PopularBrandSortMode.countAsc) {
+        final byCount = a.deviceCount.compareTo(b.deviceCount);
+        if (byCount != 0) return byCount;
+        return byNameAsc(a, b);
+      }
+      // countDesc
+      final byCount = b.deviceCount.compareTo(a.deviceCount);
+      if (byCount != 0) return byCount;
+      final byTier = _tierFor(a).compareTo(_tierFor(b));
+      if (byTier != 0) return byTier;
+      return byNameAsc(a, b);
+    });
+    return result;
+  }
+
   @override
   void dispose() {
     _debounce?.cancel();
@@ -248,9 +317,233 @@ class _BrandSelectionViewState extends ConsumerState<_BrandSelectionView> {
     final state = ref.watch(signalFinderProvider);
     final controller = ref.read(signalFinderProvider.notifier);
     final categories = ref.watch(finderCategoriesProvider);
-    final brands = ref.watch(finderBrandsProvider);
+    // Die vom Provider gelieferte (gefilterte) Markenliste wird nur lokal
+    // nach dem gewählten Modus sortiert; Suche/Kategorie bleiben unberührt.
+    final brands = _sortFinderBrands(ref.watch(finderBrandsProvider));
     final scheme = Theme.of(context).colorScheme;
     final categoryIcon = SignalFinderScreen._categoryIcon(state.category);
+
+    // Anzeige im geschlossenen Geräteart-Feld: Der Provider-Default
+    // (`category == null`) zeigt „Alle Kategorien“, eine gewählte Kategorie
+    // „Label (Anzahl)“ aus der von `getCategories()` gelieferten Reihenfolge.
+    // Der Screen erzwingt keine eigene Kategorie.
+    var selectedCategoryLabel = state.category ?? 'Alle Kategorien';
+    if (state.category != null) {
+      for (final category in categories) {
+        if (category.slug == state.category) {
+          selectedCategoryLabel =
+              '${category.label} (${category.deviceCount})';
+          break;
+        }
+      }
+    }
+
+    // Kompaktes Geräteart-Feld (44 dp hoch, einzeilig): ein als Feld
+    // gestylter `OutlinedButton` mit `MenuAnchor`. Das Label „Geräteart“
+    // steht klein als Prefix im Feld, rechts die Auswahl mit Zähler und
+    // der Pfeil. Das Menü folgt der `getCategories()`-Reihenfolge
+    // („Alle Kategorien“ zuerst, dann die Kategorien wie geliefert).
+    final categoryField = MenuAnchor(
+      style: const MenuStyle(
+        alignment: AlignmentDirectional.bottomStart,
+        minimumSize: WidgetStatePropertyAll<Size?>(Size(240, 0)),
+        maximumSize: WidgetStatePropertyAll<Size?>(
+          Size(320, double.infinity),
+        ),
+      ),
+      crossAxisUnconstrained: false,
+      builder: (context, menuController, child) {
+        return Tooltip(
+          message: 'Geräteart wählen',
+          child: OutlinedButton(
+            onPressed: () {
+              if (menuController.isOpen) {
+                menuController.close();
+              } else {
+                menuController.open();
+              }
+            },
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              alignment: Alignment.centerLeft,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              side: BorderSide(color: scheme.outlineVariant),
+              foregroundColor: scheme.onSurface,
+            ),
+            child: child ?? const SizedBox.shrink(),
+          ),
+        );
+      },
+      menuChildren: <Widget>[
+        MenuItemButton(
+          onPressed: () {
+            Haptics.tap();
+            controller.setCategory(null);
+          },
+          child: Row(
+            children: <Widget>[
+              SizedBox(
+                width: 18,
+                child: state.category == null
+                    ? Icon(Icons.check, size: 18, color: scheme.primary)
+                    : null,
+              ),
+              const SizedBox(width: 8),
+              const Flexible(
+                child: Text(
+                  'Alle Kategorien',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+        for (final category in categories)
+          MenuItemButton(
+            onPressed: () {
+              Haptics.tap();
+              controller.setCategory(category.slug);
+            },
+            child: Row(
+              children: <Widget>[
+                SizedBox(
+                  width: 18,
+                  child: state.category == category.slug
+                      ? Icon(Icons.check, size: 18, color: scheme.primary)
+                      : null,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    '${category.label} (${category.deviceCount})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+      child: Row(
+        mainAxisSize: MainAxisSize.max,
+        children: <Widget>[
+          Icon(categoryIcon, size: 18, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Text(
+            'Geräteart:',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              selectedCategoryLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 14),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Icon(
+            Icons.arrow_drop_down,
+            size: 20,
+            color: scheme.onSurfaceVariant,
+          ),
+        ],
+      ),
+    );
+
+    // Kompakter Sortier-Button über der Markenliste (analog TV-Killer):
+    // `MenuAnchor` mit Sortier-Icon und aktuellem Modus-Label.
+    final sortButton = Flexible(
+      child: MenuAnchor(
+        style: const MenuStyle(
+          alignment: AlignmentDirectional.bottomEnd,
+          maximumSize: WidgetStatePropertyAll<Size?>(
+            Size(280, double.infinity),
+          ),
+        ),
+        crossAxisUnconstrained: false,
+        builder: (context, menuController, child) {
+          return Tooltip(
+            message: 'Markensortierung',
+            child: TextButton(
+              onPressed: () {
+                if (menuController.isOpen) {
+                  menuController.close();
+                } else {
+                  menuController.open();
+                }
+              },
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                foregroundColor: scheme.onSurfaceVariant,
+              ),
+              child: child ?? const SizedBox.shrink(),
+            ),
+          );
+        },
+        menuChildren: <Widget>[
+          for (final mode in PopularBrandSortMode.values)
+            MenuItemButton(
+              onPressed: () {
+                Haptics.tap();
+                setState(() => _sortMode = mode);
+              },
+              child: Row(
+                children: <Widget>[
+                  SizedBox(
+                    width: 18,
+                    child: mode == _sortMode
+                        ? Icon(Icons.check, size: 18, color: scheme.primary)
+                        : null,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      mode.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(Icons.sort, size: 18, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  _sortMode.label,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
 
     // Gefilterte Liste wird lazy als Sliver gebaut (kein Voll-Layout).
     return CustomScrollView(
@@ -281,35 +574,8 @@ class _BrandSelectionViewState extends ConsumerState<_BrandSelectionView> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 14),
-                DropdownMenu<String?>(
-                  key: ValueKey<String>('finder-category-${state.category ?? 'alle'}'),
-                  initialSelection: state.category,
-                  // Volle Breite wie bisheriges `isExpanded: true`.
-                  expandedInsets: EdgeInsets.zero,
-                  enableFilter: false,
-                  label: const Text('Geräteart'),
-                  leadingIcon: const Icon(Icons.category_outlined),
-                  dropdownMenuEntries: <DropdownMenuEntry<String?>>[
-                    const DropdownMenuEntry<String?>(
-                      value: null,
-                      label: 'Alle Kategorien',
-                    ),
-                    for (final category in categories)
-                      DropdownMenuEntry<String?>(
-                        value: category.slug,
-                        label: '${category.label} (${category.deviceCount})',
-                        labelWidget: Text(
-                          '${category.label} (${category.deviceCount})',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onSelected: (value) {
-                    Haptics.tap();
-                    controller.setCategory(value);
-                  },
-                ),
+                const SizedBox(height: 12),
+                categoryField,
                 const SizedBox(height: 12),
                 TextField(
                   controller: _searchController,
@@ -327,18 +593,28 @@ class _BrandSelectionViewState extends ConsumerState<_BrandSelectionView> {
                   ),
                   onChanged: _onSearchChanged,
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 Padding(
                   padding: const EdgeInsets.only(left: 4, bottom: 4),
-                  child: Text(
-                    brands.isEmpty
-                        ? 'Keine Marke gefunden'
-                        : '${brands.length} ${brands.length == 1 ? 'Marke' : 'Marken'}',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurfaceVariant,
-                    ),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          brands.isEmpty
+                              ? 'Keine Marke gefunden'
+                              : '${brands.length} ${brands.length == 1 ? 'Marke' : 'Marken'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      sortButton,
+                    ],
                   ),
                 ),
               ],
@@ -363,46 +639,73 @@ class _BrandSelectionViewState extends ConsumerState<_BrandSelectionView> {
               itemCount: brands.length,
               itemBuilder: (context, index) {
                 final brand = brands[index];
-                final isFirst = index == 0;
                 final isLast = index == brands.length - 1;
+                // Schlanke einzeilige Zeile (44 dp statt zweizeiliger
+                // ~72 dp): kleine Icon-Box (28 dp, Icon 16 dp), Markenname
+                // 14 sp fett und die Gerätezahl klein inline dahinter.
+                // Der Name ist `Flexible` mit Ellipsis, damit lange Namen
+                // (auch in der Ahem-Testschrift) nicht überlaufen; die
+                // Gerätezahl bleibt als eigener Text erhalten.
                 return RepaintBoundary(
                   key: ValueKey<String>('finder-brand-${brand.id}'),
                   child: Card(
                     margin: EdgeInsets.only(bottom: isLast ? 0 : 2),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        if (!isFirst) const Divider(height: 1, indent: 64),
-                        ListTile(
-                          leading: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: scheme.secondaryContainer,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              categoryIcon,
-                              size: 20,
-                              color: scheme.onSecondaryContainer,
+                    child: ListTile(
+                      dense: true,
+                      visualDensity: VisualDensity.compact,
+                      minTileHeight: 44,
+                      minVerticalPadding: 4,
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 12),
+                      leading: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: scheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          categoryIcon,
+                          size: 16,
+                          color: scheme.onSecondaryContainer,
+                        ),
+                      ),
+                      title: Row(
+                        children: <Widget>[
+                          Flexible(
+                            child: Text(
+                              brand.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
-                          title: Text(
-                            brand.name,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: Text(
+                          const SizedBox(width: 6),
+                          Text(
                             brand.deviceCount == 1
                                 ? '1 Gerät'
                                 : '${brand.deviceCount} Geräte',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () {
-                            Haptics.tap();
-                            controller.selectBrand(brand);
-                          },
-                        ),
-                      ],
+                        ],
+                      ),
+                      trailing: Icon(
+                        Icons.chevron_right,
+                        size: 20,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      onTap: () {
+                        Haptics.tap();
+                        controller.selectBrand(brand);
+                      },
                     ),
                   ),
                 );

@@ -430,9 +430,12 @@ class _TvKillerScreenState extends ConsumerState<TvKillerScreen> {
                               2000,
                             );
                             // Neuer Wert wird persistiert; der Bereich
-                            // bleibt ausgeklappt (ein-/ausklappen nur per
-                            // Pfeil-Toggle).
-                            setState(() => _intervalDraft = null);
+                            // bleibt garantiert ausgeklappt (ein-/ausklappen
+                            // nur per Pfeil-Toggle, kein Auto-Einklappen).
+                            setState(() {
+                              _intervalDraft = null;
+                              _intervalExpanded = true;
+                            });
                             settingsController.apply(
                               (current) =>
                                   current.copyWith(tvKillerIntervalMs: rounded),

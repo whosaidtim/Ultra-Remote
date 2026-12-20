@@ -16,8 +16,10 @@ class SignalFinderState {
   /// Suchbegriff für die Markenliste.
   final String search;
 
+  // Standard ist `null` = alle Kategorien; eine Kategorie wird erst
+  // nach ausdrücklicher Auswahl gesetzt.
   const SignalFinderState({
-    this.category = 'TVs',
+    this.category,
     this.brandId,
     this.brandName,
     this.deviceId,
