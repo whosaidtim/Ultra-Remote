@@ -17,6 +17,7 @@ import '../../providers/tv_killer_providers.dart';
 import '../../utils/feedback.dart';
 import '../../utils/haptics.dart';
 import '../../widgets/ir_hardware_banner.dart';
+import '../../widgets/source_badge.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/ir_button_tile.dart';
 
@@ -909,11 +910,28 @@ class _TestRemoteViewState extends ConsumerState<_TestRemoteView> {
                                 .titleMedium
                                 ?.copyWith(fontWeight: FontWeight.w800),
                           ),
-                          Text(
-                            selection.total == 1
-                                ? '1 Modell in der Datenbank'
-                                : 'Modell ${selection.index + 1} von ${selection.total}',
-                            style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                          // Untertitel-Zeile des Geräte-Kopfs: Die
+                          // Modell-Angabe links kürzt bei Bedarf mit
+                          // Ellipsis, das Quellen-Badge des gewählten
+                          // Geräts sitzt rechts daneben (nie in den
+                          // quellenübergreifend gemergten Marken-Zeilen).
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: Text(
+                                  selection.total == 1
+                                      ? '1 Modell in der Datenbank'
+                                      : 'Modell ${selection.index + 1} von ${selection.total}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                                ),
+                              ),
+                              if (device.sourceLabel.trim().isNotEmpty) ...<Widget>[
+                                const SizedBox(width: 8),
+                                SourceBadge(label: device.sourceLabel),
+                              ],
+                            ],
                           ),
                         ],
                       ),
@@ -959,9 +977,24 @@ class _TestRemoteViewState extends ConsumerState<_TestRemoteView> {
                             DropdownMenuEntry<int>(
                               value: item.id,
                               label: item.name,
-                              labelWidget: Text(
-                                item.name,
-                                overflow: TextOverflow.ellipsis,
+                              // Geräte-Zeile im Menü: Name links (kürzt
+                              // mit Ellipsis), Quellen-Badge rechts
+                              // daneben – nur, wenn das Gerät eine
+                              // Herkunft hat.
+                              labelWidget: Row(
+                                children: <Widget>[
+                                  Expanded(
+                                    child: Text(
+                                      item.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (item.sourceLabel.trim().isNotEmpty) ...<Widget>[
+                                    const SizedBox(width: 8),
+                                    SourceBadge(label: item.sourceLabel),
+                                  ],
+                                ],
                               ),
                             ),
                         ],

@@ -12,6 +12,7 @@ import '../../backend/repositories/remote_repository.dart';
 import '../../backend/repositories/room_repository.dart';
 import '../../backend/util/button_naming.dart';
 import '../providers/app_providers.dart';
+import '../widgets/source_badge.dart';
 import '../utils/feedback.dart';
 import '../utils/haptics.dart';
 import '../utils/icon_catalog.dart';
@@ -1088,6 +1089,32 @@ class _DatabaseDeviceSelectionDialogState
     ];
   }
 
+  /// Untertitel einer Datenbank-Geräte-Zeile: links der bisherige
+  /// Text (Kategorie im Marken-Modus, Marke bzw. Kategorie im
+  /// Kategorie-Modus, mit Ellipsis), rechts daneben das
+  /// Quellen-Badge des Geräts. Das Badge steht bewusst in der
+  /// Untertitel- statt in der Titelzeile, damit der Gerätename
+  /// unverändert kürzen kann und nichts überläuft (auch mit der
+  /// Ahem-Schrift in Tests). Ohne Herkunft (`sourceLabel` leer)
+  /// bleibt der Untertitel ein reines Textfeld – kein Abstand, kein
+  /// Badge. Der Text trägt bewusst keinen eigenen Stil, damit der
+  /// Untertitel-Stil der `ListTile` wie bisher gilt.
+  Widget _deviceSubtitle(String text, CatalogDevice device) {
+    final textWidget = Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    if (device.sourceLabel.trim().isEmpty) return textWidget;
+    return Row(
+      children: <Widget>[
+        Expanded(child: textWidget),
+        const SizedBox(width: 8),
+        SourceBadge(label: device.sourceLabel),
+      ],
+    );
+  }
+
   void _pickDevice(String brandName, CatalogDevice device) {
     Haptics.tap();
     Navigator.of(
@@ -1349,10 +1376,9 @@ class _DatabaseDeviceSelectionDialogState
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-          subtitle: Text(
+          subtitle: _deviceSubtitle(
             CatalogRepository.labelForCategory(device.category),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            device,
           ),
           trailing: Icon(
             Icons.chevron_right,
@@ -1544,11 +1570,7 @@ class _DatabaseDeviceSelectionDialogState
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-          subtitle: Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          subtitle: _deviceSubtitle(subtitle, device),
           trailing: Icon(
             Icons.chevron_right,
             size: 20,

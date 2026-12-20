@@ -19,10 +19,20 @@ class CatalogBrand {
   final String name;
   final int deviceCount;
 
+  /// Kennung der Quelldatenbank, aus der diese Marke stammt
+  /// (z. B. `flipper` für die gebündelte Datenbank); leer bei
+  /// Einzelquellen-Ergebnissen ohne Fassaden-Zuordnung.
+  final String sourceId;
+
+  /// Anzeige-Label der Quelldatenbank (z. B. `Flipper-IRDB`).
+  final String sourceLabel;
+
   const CatalogBrand({
     required this.id,
     required this.name,
     required this.deviceCount,
+    this.sourceId = '',
+    this.sourceLabel = '',
   });
 }
 
@@ -33,11 +43,21 @@ class CatalogDevice {
   final String name;
   final String category;
 
+  /// Kennung der Quelldatenbank, aus der dieses Gerät stammt
+  /// (z. B. `flipper` für die gebündelte Datenbank); leer bei
+  /// Einzelquellen-Ergebnissen ohne Fassaden-Zuordnung.
+  final String sourceId;
+
+  /// Anzeige-Label der Quelldatenbank (z. B. `Flipper-IRDB`).
+  final String sourceLabel;
+
   const CatalogDevice({
     required this.id,
     required this.brandId,
     required this.name,
     required this.category,
+    this.sourceId = '',
+    this.sourceLabel = '',
   });
 }
 

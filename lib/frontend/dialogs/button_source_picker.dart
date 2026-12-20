@@ -13,6 +13,7 @@ import '../../backend/repositories/remote_repository.dart';
 import '../../backend/repositories/room_repository.dart';
 import '../../backend/util/button_naming.dart';
 import '../providers/app_providers.dart';
+import '../widgets/source_badge.dart';
 import '../utils/feedback.dart';
 import '../utils/haptics.dart';
 import '../utils/icon_catalog.dart';
@@ -633,6 +634,35 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
   String _brandLabelForDevice(CatalogDevice device, CatalogCategory category) =>
       widget.catalogRepository?.brandNameForId(device.brandId) ??
       category.label;
+
+  /// Untertitel einer Datenbank-Geräte-Zeile: links der bisherige
+  /// Text (Kategorie im Marken-Modus, Marke im Kategorie-Modus, mit
+  /// Ellipsis), rechts daneben das Quellen-Badge des Geräts. Das
+  /// Badge steht bewusst in der Untertitel- statt in der Titelzeile,
+  /// damit der Gerätename unverändert kürzen kann und nichts
+  /// überläuft (auch mit der Ahem-Schrift in Tests). Ohne Herkunft
+  /// (`sourceLabel` leer) bleibt der Untertitel ein reines Textfeld
+  /// – kein Abstand, kein Badge.
+  Widget _catalogDeviceSubtitle(
+    ColorScheme scheme,
+    String text,
+    CatalogDevice device,
+  ) {
+    final textWidget = Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+    );
+    if (device.sourceLabel.trim().isEmpty) return textWidget;
+    return Row(
+      children: <Widget>[
+        Expanded(child: textWidget),
+        const SizedBox(width: 8),
+        SourceBadge(label: device.sourceLabel),
+      ],
+    );
+  }
 
   /// Geräte der Kategorie-Ansicht, gefiltert nach Name und Marke.
   List<CatalogDevice> _filteredCategoryDevices(CatalogCategory category) {
@@ -1266,11 +1296,10 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-          subtitle: Text(
+          subtitle: _catalogDeviceSubtitle(
+            scheme,
             CatalogRepository.labelForCategory(device.category),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+            device,
           ),
           trailing: Icon(
             Icons.chevron_right,
@@ -1381,11 +1410,10 @@ class _ButtonSourcePickerDialogState extends State<_ButtonSourcePickerDialog> {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-          subtitle: Text(
+          subtitle: _catalogDeviceSubtitle(
+            scheme,
             _brandLabelForDevice(device, category),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+            device,
           ),
           trailing: Icon(
             Icons.chevron_right,

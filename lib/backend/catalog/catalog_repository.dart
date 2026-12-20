@@ -6,19 +6,618 @@ import '../models/catalog_models.dart';
 import '../models/ir_code.dart';
 import '../tv_killer/tv_kill_data.dart';
 import '../util/button_naming.dart';
+import 'catalog_addon_store.dart';
 import 'catalog_database.dart';
 
-/// Lesender Zugriff auf die gebündelte Gerätedatenbank.
+/// Lesender Zugriff auf den Gerätekatalog als Fassade über eine oder
+/// mehrere Datenbanken.
+///
+/// Die erste Quelle ist immer die gebündelte Flipper-IRDB (Kennung
+/// `flipper`, Label `Flipper-IRDB`); weitere Quellen sind optional
+/// importierte Zusatzdatenbanken (siehe `CatalogAddonStore` und
+/// [setAddonDatabases]). Jede Quelle wird von einer eigenen
+/// [_SingleCatalogRepository] mit identischer Logik inklusive Caches
+/// und Marken-Alias-Zusammenlegung pro Datenbank bedient.
+///
+/// Marken- und Geräte-IDs der Fassade sind global über alle Quellen
+/// eindeutig und 0-basiert:
+///
+/// - Marken-IDs entstehen aus der zusammengeführten, ungefilterten
+///   Markenliste (quellenübergreifend nach normalisiertem Anzeigenamen
+///   zusammengeführt, nach Name sortiert). Gefilterte Anfragen
+///   ([getBrands] mit Kategorie/Suche) verwenden dieselben IDs, damit
+///   eine einmal gewählte Marke unabhängig vom Filter stabil bleibt.
+///   Die interne Map ordnet jede globale Marken-ID den lokalen
+///   (kanonischen) Marken-IDs je Quelle zu.
+/// - Geräte-IDs werden vergeben, sobald ein Gerät erstmals in einer
+///   Listenanfrage ([getDevices], [getDevicesInCategory]) auftaucht,
+///   und bleiben danach stabil. Die interne Map ordnet jede globale
+///   Geräte-ID dem Paar (Quelle, lokale Geräte-ID) zu, über das
+///   [getDevice], [getSignals] und [getFinderButtons] routen.
+///
+/// Nach [setAddonDatabases] und [reopenFromFile] werden beide Indizes
+/// verworfen und lazy neu aufgebaut.
+class CatalogRepository {
+  final List<_CatalogSource> _sources;
+
+  CatalogRepository._withSources(this._sources);
+
+  /// Erzeugt ein Repository mit einer einzelnen Quelle, der gebündelten
+  /// Flipper-IRDB (`flipper` / `Flipper-IRDB`). Bestehende Aufrufer und
+  /// Tests, die `CatalogRepository(db)` bauen, funktionieren unverändert.
+  factory CatalogRepository(CatalogDatabase catalog) {
+    return CatalogRepository._withSources(<_CatalogSource>[
+      _CatalogSource(
+        id: 'flipper',
+        label: 'Flipper-IRDB',
+        repository: _SingleCatalogRepository(catalog),
+      ),
+    ]);
+  }
+
+  bool _disposed = false;
+
+  List<CatalogCategory>? _categoriesCache;
+  CatalogStats? _statsCache;
+  List<CatalogPowerCode>? _tvPowerCodesCache;
+  final Map<String, List<CatalogBrand>> _brandsCache =
+      <String, List<CatalogBrand>>{};
+  final Map<String, List<CatalogDevice>> _devicesCache =
+      <String, List<CatalogDevice>>{};
+
+  // Globaler Marken-Index (siehe Klassen-Doku): globale ID → lokale
+  // Marken-Referenzen je Quelle sowie normalisierter Name → globale ID.
+  bool _brandIndexBuilt = false;
+  final Map<int, List<_BrandRef>> _brandRefsByGlobalId =
+      <int, List<_BrandRef>>{};
+  final Map<String, int> _globalBrandIdByNormalizedName = <String, int>{};
+  final List<CatalogBrand> _allGlobalBrands = <CatalogBrand>[];
+
+  // Globaler Geräte-Index: globale ID → (Quelle, lokale Geräte-ID) und
+  // umgekehrt (zur stabilen Wiederverwendung bereits vergebener IDs).
+  final Map<int, _DeviceRef> _deviceRefByGlobalId = <int, _DeviceRef>{};
+  final Map<String, int> _globalDeviceIdBySourceKey = <String, int>{};
+  int _nextGlobalDeviceId = 0;
+
+  /// Deutsche Bezeichnungen aller Kategorie-Slugs (siehe
+  /// [_SingleCatalogRepository.categoryLabels]).
+  static const Map<String, String> categoryLabels =
+      _SingleCatalogRepository.categoryLabels;
+
+  /// Deutsche Bezeichnung einer Kategorie.
+  static String labelForCategory(String slug) =>
+      _SingleCatalogRepository.labelForCategory(slug);
+
+  /// Normalisiert einen Markennamen für den quellenübergreifenden
+  /// Vergleich (Kleinschreibung, Leerzeichen geglättet).
+  static String _normalizeBrandName(String name) =>
+      name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _invalidateFacade();
+    for (final source in _sources) {
+      source.repository.dispose();
+    }
+    _sources.clear();
+  }
+
+  /// Cache leeren (z. B. nach einem Katalog-Neuaufbau in Tests):
+  /// alle Quellen plus Fassaden-Indizes.
+  void clearCaches() {
+    for (final source in _sources) {
+      source.repository.clearCaches();
+    }
+    _invalidateFacade();
+  }
+
+  /// Verwirft alle Fassaden-Caches und -Indizes; die Quellen selbst
+  /// (deren Caches) bleiben unberührt.
+  void _invalidateFacade() {
+    _categoriesCache = null;
+    _statsCache = null;
+    _tvPowerCodesCache = null;
+    _brandsCache.clear();
+    _devicesCache.clear();
+    _brandIndexBuilt = false;
+    _brandRefsByGlobalId.clear();
+    _globalBrandIdByNormalizedName.clear();
+    _allGlobalBrands.clear();
+    _deviceRefByGlobalId.clear();
+    _globalDeviceIdBySourceKey.clear();
+    _nextGlobalDeviceId = 0;
+  }
+
+  /// Version der Hauptquellen-Datenbank (siehe
+  /// [_SingleCatalogRepository.catalogVersion]).
+  int get catalogVersion =>
+      _sources.isEmpty ? 0 : _sources.first.repository.catalogVersion;
+
+  /// Schließt die Hauptquellen-Datenbank, öffnet die Datei an [path]
+  /// schreibgeschützt neu und verwirft alle Fassaden-Indizes. Wird nach
+  /// einem Katalog-Download verwendet, damit der Rest der App ohne
+  /// Neustart die neue Datenbank sieht. Die Zusatzquellen bleiben
+  /// unverändert geöffnet.
+  Future<void> reopenFromFile(String path) async {
+    if (_sources.isEmpty) return;
+    await _sources.first.repository.reopenFromFile(path);
+    _invalidateFacade();
+  }
+
+  /// Alias zu [reopenFromFile]: ersetzt die Hauptquellen-Datenbank
+  /// durch die Datei an [path].
+  Future<void> replaceWithFile(String path) => reopenFromFile(path);
+
+  /// Ersetzt alle Zusatzquellen durch [addons] in der gegebenen
+  /// Reihenfolge. Die Hauptquelle (Flipper-IRDB) bleibt immer die
+  /// erste Quelle; die bisher geöffneten Zusatzdatenbanken werden
+  /// geschlossen. Fassaden-Indizes werden verworfen und lazy neu
+  /// aufgebaut.
+  void setAddonDatabases(List<AddonOpenedDatabase> addons) {
+    if (_sources.isEmpty) return;
+    for (final old in _sources.skip(1)) {
+      old.repository.dispose();
+    }
+    _sources.removeRange(1, _sources.length);
+    for (final addon in addons) {
+      _sources.add(
+        _CatalogSource(
+          id: addon.id,
+          label: addon.label,
+          repository: _SingleCatalogRepository(addon.database),
+        ),
+      );
+    }
+    _invalidateFacade();
+  }
+
+  // ---------------------------------------------------------------------
+  // Globaler Marken-Index
+  // ---------------------------------------------------------------------
+
+  /// Baut den globalen Marken-Index aus den ungefilterten Marken aller
+  /// Quellen: quellenübergreifend nach normalisiertem Anzeigenamen
+  /// zusammengeführt (Counts summiert, erste Quelle bestimmt
+  /// Label-Schreibweise und `sourceId`/`sourceLabel`), nach Name
+  /// sortiert, mit fortlaufenden globalen IDs ab 0.
+  void _ensureBrandIndex() {
+    if (_brandIndexBuilt) return;
+    final mergedByKey = <String, _MergedBrand>{};
+    for (var sourceIndex = 0; sourceIndex < _sources.length; sourceIndex++) {
+      final source = _sources[sourceIndex];
+      for (final brand in source.repository.getBrands()) {
+        final key = _normalizeBrandName(brand.name);
+        final existing = mergedByKey[key];
+        if (existing == null) {
+          mergedByKey[key] = _MergedBrand(
+            normalizedName: key,
+            name: brand.name,
+            deviceCount: brand.deviceCount,
+            sourceId: source.id,
+            sourceLabel: source.label,
+            firstOrder: mergedByKey.length,
+            refs: <_BrandRef>[_BrandRef(sourceIndex, brand.id)],
+          );
+        } else {
+          existing.deviceCount += brand.deviceCount;
+          existing.refs.add(_BrandRef(sourceIndex, brand.id));
+        }
+      }
+    }
+    final mergedList = mergedByKey.values.toList()
+      ..sort((a, b) {
+        final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        if (byName != 0) return byName;
+        return a.firstOrder.compareTo(b.firstOrder);
+      });
+    for (var globalId = 0; globalId < mergedList.length; globalId++) {
+      final merged = mergedList[globalId];
+      _globalBrandIdByNormalizedName[merged.normalizedName] = globalId;
+      _brandRefsByGlobalId[globalId] = List<_BrandRef>.unmodifiable(
+        merged.refs,
+      );
+      _allGlobalBrands.add(
+        CatalogBrand(
+          id: globalId,
+          name: merged.name,
+          deviceCount: merged.deviceCount,
+          sourceId: merged.sourceId,
+          sourceLabel: merged.sourceLabel,
+        ),
+      );
+    }
+    _brandIndexBuilt = true;
+  }
+
+  /// Globale Marken-ID zu einem zusammengeführten Eintrag; registriert
+  /// die Marke notfalls neu im Index (Sicherheitsnetz, falls eine
+  /// gefilterte Anfrage eine Marke liefert, die der ungefilterten
+  /// Liste entgangen ist).
+  int _globalBrandIdFor(_MergedBrand merged) {
+    final existing = _globalBrandIdByNormalizedName[merged.normalizedName];
+    if (existing != null) return existing;
+    final globalId = _allGlobalBrands.length;
+    _globalBrandIdByNormalizedName[merged.normalizedName] = globalId;
+    _brandRefsByGlobalId[globalId] = List<_BrandRef>.unmodifiable(merged.refs);
+    _allGlobalBrands.add(
+      CatalogBrand(
+        id: globalId,
+        name: merged.name,
+        deviceCount: merged.deviceCount,
+        sourceId: merged.sourceId,
+        sourceLabel: merged.sourceLabel,
+      ),
+    );
+    return globalId;
+  }
+
+  // ---------------------------------------------------------------------
+  // Kategorien, Marken, Geräte
+  // ---------------------------------------------------------------------
+
+  /// Alle Kategorien mit über die Quellen summierten Gerätezahlen;
+  /// die Reihenfolge-Regel (Favoriten vorn, `Sonstiges` zuletzt) wird
+  /// auf der zusammengeführten Liste angewendet.
+  List<CatalogCategory> getCategories() {
+    final cached = _categoriesCache;
+    if (cached != null) return cached;
+    final mergedBySlug = <String, CatalogCategory>{};
+    for (final source in _sources) {
+      for (final category in source.repository.getCategories()) {
+        final existing = mergedBySlug[category.slug];
+        mergedBySlug[category.slug] = existing == null
+            ? category
+            : CatalogCategory(
+                slug: category.slug,
+                label: category.label,
+                deviceCount: existing.deviceCount + category.deviceCount,
+              );
+      }
+    }
+    final categories = mergedBySlug.values.toList();
+    _SingleCatalogRepository.sortCategories(categories);
+    return _categoriesCache = List<CatalogCategory>.unmodifiable(categories);
+  }
+
+  /// Marken, optional gefiltert nach Kategorie und Suchbegriff.
+  ///
+  /// Der Filter wird pro Quelle angewendet (inklusive deren
+  /// Alias-Zusammenlegung), danach werden die Marken
+  /// quellenübergreifend nach normalisiertem Anzeigenamen
+  /// zusammengeführt: Gerätezahlen summiert, Label-Schreibweise und
+  /// `sourceId`/`sourceLabel` von der ersten Quelle, in der die Marke
+  /// (im Filter) vorkommt. Die `id` ist die stabile globale Marken-ID
+  /// aus dem Marken-Index und damit auch für [getDevices] gültig.
+  List<CatalogBrand> getBrands({String? category, String? search}) {
+    final like = (search ?? '').trim().toLowerCase();
+    final cacheKey = '$category\u0000$like';
+    final cached = _brandsCache[cacheKey];
+    if (cached != null) return cached;
+    _ensureBrandIndex();
+    final mergedByKey = <String, _MergedBrand>{};
+    for (var sourceIndex = 0; sourceIndex < _sources.length; sourceIndex++) {
+      final source = _sources[sourceIndex];
+      for (final brand in source.repository.getBrands(
+        category: category,
+        search: search,
+      )) {
+        final key = _normalizeBrandName(brand.name);
+        final existing = mergedByKey[key];
+        if (existing == null) {
+          mergedByKey[key] = _MergedBrand(
+            normalizedName: key,
+            name: brand.name,
+            deviceCount: brand.deviceCount,
+            sourceId: source.id,
+            sourceLabel: source.label,
+            firstOrder: mergedByKey.length,
+            refs: <_BrandRef>[_BrandRef(sourceIndex, brand.id)],
+          );
+        } else {
+          existing.deviceCount += brand.deviceCount;
+          existing.refs.add(_BrandRef(sourceIndex, brand.id));
+        }
+      }
+    }
+    final brands =
+        <CatalogBrand>[
+          for (final merged in mergedByKey.values)
+            CatalogBrand(
+              id: _globalBrandIdFor(merged),
+              name: merged.name,
+              deviceCount: merged.deviceCount,
+              sourceId: merged.sourceId,
+              sourceLabel: merged.sourceLabel,
+            ),
+        ]..sort((a, b) {
+          final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          if (byName != 0) return byName;
+          return a.id.compareTo(b.id);
+        });
+    final result = List<CatalogBrand>.unmodifiable(brands);
+    _brandsCache[cacheKey] = result;
+    return result;
+  }
+
+  /// Geräte einer Marke (globale Marken-ID aus [getBrands]), optional
+  /// auf eine Kategorie eingeschränkt.
+  ///
+  /// Die globalen Marken-Referenzen werden in die lokalen Marken-IDs
+  /// je Quelle aufgelöst; die Geräte aller Quellen werden geladen,
+  /// nach Name sortiert (Stabilität: Name, Quellenreihenfolge, lokale
+  /// ID) und mit stabilen globalen Geräte-IDs versehen. `brandId` der
+  /// Geräte bleibt die lokale Marken-ID der jeweiligen Quelle (wie
+  /// bisher), die Herkunft liefert `sourceId`/`sourceLabel` mit.
+  /// Unbekannte globale IDs liefern eine leere Liste.
+  List<CatalogDevice> getDevices({required int brandId, String? category}) {
+    final cacheKey = 'brand:$brandId\u0000$category';
+    final cached = _devicesCache[cacheKey];
+    if (cached != null) return cached;
+    _ensureBrandIndex();
+    final refs = _brandRefsByGlobalId[brandId];
+    if (refs == null || refs.isEmpty) {
+      final empty = List<CatalogDevice>.unmodifiable(const <CatalogDevice>[]);
+      _devicesCache[cacheKey] = empty;
+      return empty;
+    }
+    final collected = <_CollectedDevice>[];
+    for (final ref in refs) {
+      final source = _sources[ref.sourceIndex];
+      for (final device in source.repository.getDevices(
+        brandId: ref.localBrandId,
+        category: category,
+      )) {
+        collected.add(_CollectedDevice(ref.sourceIndex, device));
+      }
+    }
+    final result = _wrapCollectedDevices(collected);
+    _devicesCache[cacheKey] = result;
+    return result;
+  }
+
+  /// Geräte einer Kategorie (alle Marken, alle Quellen), nach Name
+  /// zusammengeführt (Stabilität: Name, Quellenreihenfolge, lokale ID)
+  /// mit stabilen globalen Geräte-IDs.
+  List<CatalogDevice> getDevicesInCategory(String category) {
+    final cacheKey = 'category:$category';
+    final cached = _devicesCache[cacheKey];
+    if (cached != null) return cached;
+    final collected = <_CollectedDevice>[];
+    for (var sourceIndex = 0; sourceIndex < _sources.length; sourceIndex++) {
+      for (final device
+          in _sources[sourceIndex].repository.getDevicesInCategory(category)) {
+        collected.add(_CollectedDevice(sourceIndex, device));
+      }
+    }
+    final result = _wrapCollectedDevices(collected);
+    _devicesCache[cacheKey] = result;
+    return result;
+  }
+
+  /// Sortiert gesammelte Geräte wie bisher (Name, dann Quelle, dann
+  /// lokale ID), registriert sie im globalen Geräte-Index und baut
+  /// die Fassaden-Modelle mit `sourceId`/`sourceLabel`.
+  List<CatalogDevice> _wrapCollectedDevices(List<_CollectedDevice> collected) {
+    collected.sort((a, b) {
+      final byName = a.device.name.toLowerCase().compareTo(
+        b.device.name.toLowerCase(),
+      );
+      if (byName != 0) return byName;
+      final bySource = a.sourceIndex.compareTo(b.sourceIndex);
+      if (bySource != 0) return bySource;
+      return a.device.id.compareTo(b.device.id);
+    });
+    return List<CatalogDevice>.unmodifiable(<CatalogDevice>[
+      for (final entry in collected)
+        _wrapDevice(
+          _sources[entry.sourceIndex],
+          entry.device,
+          _registerDevice(entry.sourceIndex, entry.device.id),
+        ),
+    ]);
+  }
+
+  CatalogDevice _wrapDevice(
+    _CatalogSource source,
+    CatalogDevice local,
+    int globalId,
+  ) {
+    return CatalogDevice(
+      id: globalId,
+      brandId: local.brandId,
+      name: local.name,
+      category: local.category,
+      sourceId: source.id,
+      sourceLabel: source.label,
+    );
+  }
+
+  /// Vergibt (oder findet) die stabile globale Geräte-ID für eine
+  /// lokale Geräte-ID einer Quelle. Neue IDs zählen ab der zuletzt
+  /// vergebenen weiter, sodass IDs über alle Quellen disjunkt sind.
+  int _registerDevice(int sourceIndex, int localDeviceId) {
+    final key = '$sourceIndex:$localDeviceId';
+    final existing = _globalDeviceIdBySourceKey[key];
+    if (existing != null) return existing;
+    final globalId = _nextGlobalDeviceId++;
+    _globalDeviceIdBySourceKey[key] = globalId;
+    _deviceRefByGlobalId[globalId] = _DeviceRef(sourceIndex, localDeviceId);
+    return globalId;
+  }
+
+  /// Kanonischer Anzeigename einer Marke zu einer *lokalen* Marken-ID.
+  ///
+  /// Anders als [getDevices] erwartet diese Methode weiterhin eine
+  /// lokale DB-Marken-ID einer konkreten Quelle (z. B. aus
+  /// `CatalogDevice.brandId`): Sie wird der Reihe nach in allen
+  /// Quellen versucht (Hauptquelle zuerst, erste Antwort gewinnt).
+  /// Bei mehreren Quellen mit gleicher lokaler ID ist das Ergebnis
+  /// daher best-effort – die Herkunft eines Geräts steht in dessen
+  /// `sourceId`. `null` bei unbekannter ID in allen Quellen.
+  String? brandNameForId(int brandId) {
+    for (final source in _sources) {
+      final name = source.repository.brandNameForId(brandId);
+      if (name != null) return name;
+    }
+    return null;
+  }
+
+  /// Einzelnes Gerät per globaler ID (siehe [getDevices]); `null` bei
+  /// unbekannter ID.
+  CatalogDevice? getDevice(int id) {
+    final ref = _deviceRefByGlobalId[id];
+    if (ref == null) return null;
+    final source = _sources[ref.sourceIndex];
+    final local = source.repository.getDevice(ref.localDeviceId);
+    if (local == null) return null;
+    return _wrapDevice(source, local, id);
+  }
+
+  // ---------------------------------------------------------------------
+  // Signale
+  // ---------------------------------------------------------------------
+
+  /// Signale eines Geräts per globaler Geräte-ID; leer bei
+  /// unbekannter ID. Die Signale selbst behalten ihre lokalen IDs
+  /// (`CatalogSignal` bleibt unverändert).
+  List<CatalogSignal> getSignals(int deviceId) {
+    final ref = _deviceRefByGlobalId[deviceId];
+    if (ref == null) return const <CatalogSignal>[];
+    return _sources[ref.sourceIndex].repository.getSignals(ref.localDeviceId);
+  }
+
+  /// Pflicht-Testtasten eines Geräts per globaler Geräte-ID; leer bei
+  /// unbekannter ID.
+  Map<String, CatalogSignal> getFinderButtons(int deviceId) {
+    final ref = _deviceRefByGlobalId[deviceId];
+    if (ref == null) return const <String, CatalogSignal>{};
+    return _sources[ref.sourceIndex].repository.getFinderButtons(
+      ref.localDeviceId,
+    );
+  }
+
+  /// Alle Power-Signale aller Quellen (Vereinigung in Quellenreihenfolge).
+  ///
+  /// Die Deduplizierung gleicher Signale übernimmt – wie bisher – der
+  /// Konsument (TV-Killer-Katalog) anhand des kompilierten Signals.
+  List<CatalogPowerCode> getTvPowerCodes() {
+    final cached = _tvPowerCodesCache;
+    if (cached != null) return cached;
+    final result = <CatalogPowerCode>[];
+    for (final source in _sources) {
+      result.addAll(source.repository.getTvPowerCodes());
+    }
+    return _tvPowerCodesCache = List<CatalogPowerCode>.unmodifiable(result);
+  }
+
+  /// Kennzahlen über alle Quellen summiert; `sourceCommit` und
+  /// `builtAt` stammen aus der Hauptquelle.
+  CatalogStats getStats() {
+    final cached = _statsCache;
+    if (cached != null) return cached;
+    if (_sources.isEmpty) {
+      return _statsCache = const CatalogStats(
+        sourceCommit: 'unbekannt',
+        builtAt: 'unbekannt',
+        brandCount: 0,
+        deviceCount: 0,
+        signalCount: 0,
+      );
+    }
+    var brandCount = 0;
+    var deviceCount = 0;
+    var signalCount = 0;
+    CatalogStats? mainStats;
+    for (final source in _sources) {
+      final stats = source.repository.getStats();
+      mainStats ??= stats;
+      brandCount += stats.brandCount;
+      deviceCount += stats.deviceCount;
+      signalCount += stats.signalCount;
+    }
+    final main = mainStats!;
+    return _statsCache = CatalogStats(
+      sourceCommit: main.sourceCommit,
+      builtAt: main.builtAt,
+      brandCount: brandCount,
+      deviceCount: deviceCount,
+      signalCount: signalCount,
+    );
+  }
+}
+
+/// Eine Quelle der Fassade: Kennung, Label und Einzelquellen-Repository.
+class _CatalogSource {
+  final String id;
+  final String label;
+  final _SingleCatalogRepository repository;
+
+  const _CatalogSource({
+    required this.id,
+    required this.label,
+    required this.repository,
+  });
+}
+
+/// Verweis von einer globalen Marken-ID auf die lokale (kanonische)
+/// Marken-ID einer Quelle.
+class _BrandRef {
+  final int sourceIndex;
+  final int localBrandId;
+
+  const _BrandRef(this.sourceIndex, this.localBrandId);
+}
+
+/// Verweis von einer globalen Geräte-ID auf die lokale Geräte-ID
+/// einer Quelle.
+class _DeviceRef {
+  final int sourceIndex;
+  final int localDeviceId;
+
+  const _DeviceRef(this.sourceIndex, this.localDeviceId);
+}
+
+/// Zwischeneintrag beim Zusammenführen von Marken über Quellen.
+class _MergedBrand {
+  final String normalizedName;
+  final String name;
+  int deviceCount;
+  final String sourceId;
+  final String sourceLabel;
+  final int firstOrder;
+  final List<_BrandRef> refs;
+
+  _MergedBrand({
+    required this.normalizedName,
+    required this.name,
+    required this.deviceCount,
+    required this.sourceId,
+    required this.sourceLabel,
+    required this.firstOrder,
+    required this.refs,
+  });
+}
+
+/// Ein Gerät einer Quelle vor der Vergabe der globalen ID.
+class _CollectedDevice {
+  final int sourceIndex;
+  final CatalogDevice device;
+
+  const _CollectedDevice(this.sourceIndex, this.device);
+}
+
+/// Lesender Zugriff auf eine einzelne Gerätedatenbank (eine Quelle).
 ///
 /// Die Datenbank ist schreibgeschützt und ändert sich zur Laufzeit nicht.
 /// Deshalb werden alle Ergebnisse gecacht (Signale/Finder-Tasten begrenzt
 /// als LRU, damit der Speicher bei vielen Geräten klein bleibt), sodass
 /// identische Anfragen – etwa bei Tab-Wechseln – keine neue SQLite-Abfrage
 /// und kein erneutes JSON-Dekodieren auslösen.
-class CatalogRepository {
+class _SingleCatalogRepository {
   CatalogDatabase _catalog;
 
-  CatalogRepository(this._catalog);
+  _SingleCatalogRepository(this._catalog);
 
   static const int _maxSignalEntries = 32;
 
@@ -137,6 +736,25 @@ class CatalogRepository {
     'Cable_Boxes',
   ];
 
+  /// Sortiert Kategorien wie in [getCategories] beschrieben (Favoriten
+  /// in [_categoryOrder]-Reihenfolge voran, danach übrige Kategorien
+  /// alphabetisch nach deutschem Label, `Miscellaneous` immer zuletzt).
+  /// Wird auch von der Fassade für die zusammengeführte Liste genutzt.
+  static void sortCategories(List<CatalogCategory> categories) {
+    categories.sort((a, b) {
+      final rankA = _categoryOrder.indexOf(a.slug);
+      final rankB = _categoryOrder.indexOf(b.slug);
+      if (rankA >= 0 && rankB >= 0) return rankA.compareTo(rankB);
+      if (rankA >= 0) return -1;
+      if (rankB >= 0) return 1;
+      if (a.slug == 'Miscellaneous') return 1;
+      if (b.slug == 'Miscellaneous') return -1;
+      final byLabel = a.label.toLowerCase().compareTo(b.label.toLowerCase());
+      if (byLabel != 0) return byLabel;
+      return a.slug.compareTo(b.slug);
+    });
+  }
+
   /// Feste Marken-Zusammenlegungen: kanonischer Anzeigename → DB-Namen.
   ///
   /// `AmazonBasics` ist die Eigenmarke von Amazon und wird direkt unter
@@ -235,21 +853,7 @@ class CatalogRepository {
           deviceCount: row['anzahl'] as int,
         ),
     ];
-    // Favoriten in [_categoryOrder]-Reihenfolge voran, danach übrige
-    // Kategorien alphabetisch nach deutschem Label, `Miscellaneous`
-    // („Sonstiges“) immer zuletzt.
-    categories.sort((a, b) {
-      final rankA = _categoryOrder.indexOf(a.slug);
-      final rankB = _categoryOrder.indexOf(b.slug);
-      if (rankA >= 0 && rankB >= 0) return rankA.compareTo(rankB);
-      if (rankA >= 0) return -1;
-      if (rankB >= 0) return 1;
-      if (a.slug == 'Miscellaneous') return 1;
-      if (b.slug == 'Miscellaneous') return -1;
-      final byLabel = a.label.toLowerCase().compareTo(b.label.toLowerCase());
-      if (byLabel != 0) return byLabel;
-      return a.slug.compareTo(b.slug);
-    });
+    sortCategories(categories);
     return _categoriesCache = List<CatalogCategory>.unmodifiable(categories);
   }
 
@@ -487,16 +1091,14 @@ class CatalogRepository {
   // ---------------------------------------------------------------------
 
   static CatalogSignal _signalFromRow(Row row) => CatalogSignal(
-        id: row['id'] as int,
-        deviceId: row['device_id'] as int,
-        name: row['name'] as String,
-        canonical: row['canonical'] as String?,
-        code: IrCode.fromJson(
-          Map<String, dynamic>.from(
-            jsonDecode(row['code_json'] as String) as Map,
-          ),
-        ),
-      );
+    id: row['id'] as int,
+    deviceId: row['device_id'] as int,
+    name: row['name'] as String,
+    canonical: row['canonical'] as String?,
+    code: IrCode.fromJson(
+      Map<String, dynamic>.from(jsonDecode(row['code_json'] as String) as Map),
+    ),
+  );
 
   List<CatalogSignal> getSignals(int deviceId) {
     final cached = _getBounded(_signalsCache, deviceId);
@@ -565,9 +1167,7 @@ class CatalogRepository {
       JOIN devices d ON d.brand_id = b.id
       WHERE d.category = 'TVs' OR lower(b.name) IN (${curatedNames.map((_) => '?').join(', ')})
     ''', curatedNames.toList());
-    final tvBrandIds = <int>{
-      for (final row in tvRows) row['id'] as int,
-    };
+    final tvBrandIds = <int>{for (final row in tvRows) row['id'] as int};
     if (tvBrandIds.isEmpty) {
       return _tvPowerCodesCache = const <CatalogPowerCode>[];
     }
@@ -610,8 +1210,7 @@ class CatalogRepository {
         continue;
       }
     }
-    return _tvPowerCodesCache =
-        List<CatalogPowerCode>.unmodifiable(result);
+    return _tvPowerCodesCache = List<CatalogPowerCode>.unmodifiable(result);
   }
 
   /// Ob ein Signalname ohne kanonische Funktion ein Power-Signal ist.

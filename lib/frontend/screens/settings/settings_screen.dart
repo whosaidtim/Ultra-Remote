@@ -1,8 +1,10 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../../backend/catalog/catalog_addon_store.dart';
 import '../../../backend/catalog/catalog_repository.dart';
 import '../../../backend/catalog/catalog_update_service.dart';
 import '../../../backend/ir/ir_encoder_registry.dart';
@@ -12,6 +14,7 @@ import '../../../backend/tv_killer/tv_kill_data.dart';
 import '../../../backend/util/formatting.dart';
 import '../../dialogs/common_dialogs.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/catalog_addon_providers.dart';
 import '../../providers/trash_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/feedback.dart';
@@ -175,6 +178,11 @@ class SettingsScreen extends ConsumerWidget {
               const _CatalogUpdateTile(),
             ],
           ),
+
+          // -------------------------------------------------------------
+          // Zusatzdatenbanken
+          // -------------------------------------------------------------
+          const _CatalogAddonsSection(),
 
           // -------------------------------------------------------------
           // Papierkorb
@@ -353,6 +361,244 @@ class _CatalogUpdateTileState extends ConsumerState<_CatalogUpdateTile> {
             )
           : const Icon(Icons.chevron_right),
       onTap: available && !_busy ? _runUpdate : null,
+    );
+  }
+}
+
+/// Verwaltung optionaler Zusatzdatenbanken (`.ultradb`) in einer eigenen
+/// Karte nach „Daten & Backup“: Import einer Datei, je Datenbank eine
+/// kompakte Zeile mit Aktiv-Schalter und Löschen. Bereits hinzugefügte
+/// Fernbedienungen liegen in der eigenen App-Datenbank und bleiben beim
+/// Deaktivieren/Entfernen einer Zusatzdatenbank immer erhalten.
+class _CatalogAddonsSection extends ConsumerStatefulWidget {
+  const _CatalogAddonsSection();
+
+  @override
+  ConsumerState<_CatalogAddonsSection> createState() =>
+      _CatalogAddonsSectionState();
+}
+
+class _CatalogAddonsSectionState extends ConsumerState<_CatalogAddonsSection> {
+  bool _importing = false;
+
+  /// ID der Zusatzdatenbank, an der gerade gearbeitet wird (Toggle/Löschen).
+  String? _busyAddonId;
+
+  bool get _actionsDisabled => _importing || _busyAddonId != null;
+
+  /// Importiert eine `.ultradb`-Datei in den Store und hängt sie danach über
+  /// [refreshCatalogAddons] in die Fassaden-Repository ein.
+  Future<void> _importDatabase() async {
+    if (_actionsDisabled) return;
+    Haptics.tap();
+    setState(() => _importing = true);
+    try {
+      final files = await FilePicker.pickFiles(
+        dialogTitle: 'Zusatzdatenbank auswählen',
+      );
+      if (!mounted || files.isEmpty) return;
+      final file = files.first;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      final store = await ref.read(catalogAddonStoreProvider.future);
+      if (!mounted) return;
+      final info = await store.importBytes(file.name, bytes);
+      await refreshCatalogAddons(ref);
+      if (!mounted) return;
+      showAppSnackBar(context, 'Zusatzdatenbank „${info.label}“ importiert.');
+    } on CatalogAddonException catch (error) {
+      if (!mounted) return;
+      showAppSnackBar(context, error.message, error: true);
+    } catch (_) {
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        'Die Zusatzdatenbank konnte nicht importiert werden.',
+        error: true,
+      );
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  /// Schaltet eine Zusatzdatenbank aktiv/inaktiv und hängt die aktiven
+  /// Datenbanken anschließend neu in die Fassaden-Repository ein.
+  Future<void> _setEnabled(AddonDatabaseInfo info, bool enabled) async {
+    if (_actionsDisabled) return;
+    Haptics.tap();
+    setState(() => _busyAddonId = info.id);
+    try {
+      final store = await ref.read(catalogAddonStoreProvider.future);
+      await store.setEnabled(info.id, enabled);
+      await refreshCatalogAddons(ref);
+    } on CatalogAddonException catch (error) {
+      if (!mounted) return;
+      showAppSnackBar(context, error.message, error: true);
+    } catch (_) {
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        'Die Zusatzdatenbank konnte nicht ${enabled ? 'aktiviert' : 'deaktiviert'} werden.',
+        error: true,
+      );
+    } finally {
+      if (mounted) setState(() => _busyAddonId = null);
+    }
+  }
+
+  /// Entfernt eine Zusatzdatenbank nach Bestätigung endgültig aus dem Store;
+  /// der Refresh ersetzt danach die offene Datenbank in der Fassade durch
+  /// die verbleibenden aktiven Datenbanken.
+  Future<void> _removeDatabase(AddonDatabaseInfo info) async {
+    if (_actionsDisabled) return;
+    Haptics.tap();
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Zusatzdatenbank entfernen?',
+      message: 'Bereits hinzugefügte Fernbedienungen bleiben erhalten. '
+          'Die Datenbankdatei wird endgültig gelöscht.',
+      confirmLabel: 'Entfernen',
+      cancelLabel: 'Abbrechen',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _busyAddonId = info.id);
+    try {
+      final store = await ref.read(catalogAddonStoreProvider.future);
+      await store.remove(info.id);
+      await refreshCatalogAddons(ref);
+      if (!mounted) return;
+      showAppSnackBar(context, 'Zusatzdatenbank „${info.label}“ entfernt.');
+    } on CatalogAddonException catch (error) {
+      if (!mounted) return;
+      showAppSnackBar(context, error.message, error: true);
+    } catch (_) {
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        'Die Zusatzdatenbank konnte nicht entfernt werden.',
+        error: true,
+      );
+    } finally {
+      if (mounted) setState(() => _busyAddonId = null);
+    }
+  }
+
+  /// Kompakte Zeile für eine importierte Zusatzdatenbank: Datenbank-Symbol,
+  /// Label, Geräte-/Markenzahl (plus „Deaktiviert“) sowie Schalter und
+  /// Löschen-Button als Trailing-Aktionen.
+  Widget _databaseTile(AddonDatabaseInfo info) {
+    final busy = _busyAddonId == info.id;
+    final title = info.label.trim().isNotEmpty ? info.label : info.fileName;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      minVerticalPadding: 4,
+      minTileHeight: 52,
+      leading: busy
+          ? const SizedBox(
+              width: 24,
+              height: 24,
+              child: Padding(
+                padding: EdgeInsets.all(3),
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          : const Icon(Icons.storage_outlined),
+      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        '${formatCount(info.deviceCount)} Geräte · '
+        '${formatCount(info.brandCount)} Marken'
+        '${info.enabled ? '' : ' · Deaktiviert'}',
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Switch(
+            value: info.enabled,
+            onChanged: _actionsDisabled
+                ? null
+                : (value) {
+                    _setEnabled(info, value);
+                  },
+          ),
+          IconButton(
+            tooltip: 'Zusatzdatenbank entfernen',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: _actionsDisabled
+                ? null
+                : () {
+                    _removeDatabase(info);
+                  },
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final addonsAsync = ref.watch(catalogAddonsProvider);
+    final addons = addonsAsync.value;
+    return _SectionCard(
+      title: 'Zusatzdatenbanken',
+      children: <Widget>[
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          minVerticalPadding: 4,
+          minTileHeight: 52,
+          leading: const Icon(Icons.upload_file_outlined),
+          title: const Text('Datenbank importieren'),
+          subtitle: const Text('Zusätzliche Geräte aus einer .ultradb-Datei'),
+          trailing: _importing
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.chevron_right),
+          onTap: _actionsDisabled ? null : _importDatabase,
+        ),
+        if (addons == null && addonsAsync.hasError)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Zusatzdatenbanken konnten nicht geladen werden.',
+              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+            ),
+          )
+        else if (addons == null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Row(
+              children: <Widget>[
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  'Zusatzdatenbanken werden geladen …',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (addons.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Noch keine Zusatzdatenbanken importiert.',
+              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+            ),
+          )
+        else
+          for (final info in addons) _databaseTile(info),
+      ],
     );
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,7 +13,9 @@ import 'package:ultra_remote/backend/database/app_database.dart';
 import 'package:ultra_remote/backend/platform/file_intent_channel.dart';
 import 'package:ultra_remote/backend/platform/ir_transmitter.dart';
 import 'package:ultra_remote/backend/repositories/settings_repository.dart';
+import 'package:ultra_remote/backend/catalog/catalog_addon_store.dart';
 import 'package:ultra_remote/frontend/providers/app_providers.dart';
+import 'package:ultra_remote/frontend/providers/catalog_addon_providers.dart';
 
 import '../helpers/test_database.dart';
 
@@ -20,11 +24,13 @@ class AppTestHarness {
   late CatalogDatabase catalogDatabase;
   late CatalogRepository catalog;
   late SharedPreferences prefs;
+  Directory? addonsDir;
   final List<MethodCall> irCalls = <MethodCall>[];
 
   Future<void> dispose() async {
     await database.close();
     catalog.dispose();
+    await addonsDir?.delete(recursive: true);
   }
 }
 
@@ -92,6 +98,12 @@ Future<void> runAppTest(
           databaseProvider.overrideWithValue(harness.database),
           settingsRepositoryProvider.overrideWithValue(settingsRepository),
           catalogRepositoryProvider.overrideWithValue(harness.catalog),
+          // Addon-Liste synchron leer liefern: Der echte Store
+          // würde im Fake-Async-Test auf Datei-IO warten und den
+          // Settings-Tab nie settle lassen.
+          catalogAddonsProvider.overrideWith(
+            (ref) async => <AddonDatabaseInfo>[],
+          ),
         ],
         child: const UltraRemoteApp(),
       ),
