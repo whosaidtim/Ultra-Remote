@@ -42,10 +42,14 @@ class IrButtonTile extends StatefulWidget {
   /// zur Mitte zeigen, gibt es zusätzlich die orientierten Dreiecke
   /// `'tri_up'` (Spitze oben), `'tri_down'` (Spitze unten), `'tri_left'`
   /// (Spitze links) und `'tri_right'` (Spitze rechts); `'triangle'` bleibt
-  /// als Alias für `'tri_up'` bestehen. Die Sektor-Form gibt es analog in
-  /// vier Orientierungen (`'wedge_up'` oben, `'wedge_down'` unten,
-  /// `'wedge_left'` links, `'wedge_right'` rechts); `'wedge'` bleibt Alias
-  /// für `'wedge_up'`. Unbekannte Werte fallen auf `'rounded'` zurück.
+  /// als Alias für `'tri_up'` bestehen. Die Sektor-Formen sind Quadranten
+  /// einer Scheibe: `'wedge_up'` (Nordost), `'wedge_right'` (Südost),
+  /// `'wedge_down'` (Südwest) und `'wedge_left'` (Nordwest) – vier Kacheln
+  /// im 2×2-Block ohne Abstand ergeben eine geschlossene Scheibe (Spitzen
+  /// treffen sich in der gemeinsamen Mitte, Bögen schließen lückenlos an;
+  /// die Ringvariante hinterlässt dabei das Mittelloch). `'wedge'` bleibt
+  /// Alias für `'wedge_up'`. Unbekannte Werte fallen auf `'rounded'`
+  /// zurück.
   final String buttonShape;
 
   const IrButtonTile({
@@ -129,10 +133,12 @@ class _IrButtonTileState extends State<IrButtonTile> {
       ),
     };
     // Vertikale Verschiebung des kompakten Symbols, damit es bei den spitzen
-    // Formen (Dreieck-Spitze oben, Sektor-Spitze in der Mitte) innerhalb der
-    // Silhouette bleibt.
+    // Formen (Dreieck-Spitze oben, Sektor-Spitze in der Quadranten-Ecke)
+    // innerhalb der Silhouette bleibt: Nord-Quadranten nach oben,
+    // Süd-Quadranten nach unten.
     final double compactDy = switch (shape) {
-      'wedge' || 'wedge_up' => -12,
+      'wedge' || 'wedge_up' || 'wedge_left' => -12,
+      'wedge_right' || 'wedge_down' => 12,
       'triangle' || 'tri_up' => 6,
       _ => 0,
     };
@@ -284,11 +290,11 @@ class _IrButtonTileState extends State<IrButtonTile> {
                           // (tri_up/'triangle' nach unten, tri_down nach
                           // oben, tri_left nach rechts, tri_right nach
                           // links – jeweils zum Schwerpunkt der Fläche),
-                          // beim Sektor leicht zur Segmentseite hin
-                          // (wedge_up nach oben, wedge_down nach unten,
-                          // wedge_left nach links, wedge_right nach
-                          // rechts; die volle Sektorform füllt die Zelle,
-                          // nur die Ringvariante hat in der Mitte ein Loch).
+                          // beim Sektor-Quadranten diagonal zur Mitte des
+                          // Quadranten hin (je 10 % der Breite/Höhe:
+                          // wedge_up rechts-hoch, wedge_right rechts-tief,
+                          // wedge_down links-tief, wedge_left links-hoch;
+                          // die Ringvariante hat zur Spitze hin ein Loch).
                           // Bei Raute,
                           // Halbkreis und Kreis nur die Breite begrenzen,
                           // damit nichts über die Silhouette hinausragt.
@@ -310,19 +316,31 @@ class _IrButtonTileState extends State<IrButtonTile> {
                               child: content,
                             ),
                             'wedge' || 'wedge_up' => Transform.translate(
-                              offset: Offset(0, -constraints.maxHeight * 0.10),
-                              child: content,
-                            ),
-                            'wedge_down' => Transform.translate(
-                              offset: Offset(0, constraints.maxHeight * 0.10),
+                              offset: Offset(
+                                constraints.maxWidth * 0.10,
+                                -constraints.maxHeight * 0.10,
+                              ),
                               child: content,
                             ),
                             'wedge_right' => Transform.translate(
-                              offset: Offset(constraints.maxWidth * 0.10, 0),
+                              offset: Offset(
+                                constraints.maxWidth * 0.10,
+                                constraints.maxHeight * 0.10,
+                              ),
+                              child: content,
+                            ),
+                            'wedge_down' => Transform.translate(
+                              offset: Offset(
+                                -constraints.maxWidth * 0.10,
+                                constraints.maxHeight * 0.10,
+                              ),
                               child: content,
                             ),
                             'wedge_left' => Transform.translate(
-                              offset: Offset(-constraints.maxWidth * 0.10, 0),
+                              offset: Offset(
+                                -constraints.maxWidth * 0.10,
+                                -constraints.maxHeight * 0.10,
+                              ),
                               child: content,
                             ),
                             _ => content,
@@ -431,13 +449,12 @@ class _IrButtonShapeBorder extends ShapeBorder {
 ///   halbe Ellipse (Bogen über die volle Breite), die Seiten laufen bis zur
 ///   Grundlinie mit gerader Unterkante. So füllt die Taste ihre Zelle wie
 ///   die übrigen Formen und der Inhalt kann mittig sitzen.
-/// - `wedge_up` (Alias `wedge`), `wedge_down`, `wedge_left`,
-///   `wedge_right`: Tortensektoren mit Segmentfläche oben, unten, links
-///   bzw. rechts, siehe [_irButtonWedgePath].
+/// - `wedge_up` (Alias `wedge`), `wedge_right`, `wedge_down`,
+///   `wedge_left`: Quadranten-Tortensektoren (Nordost, Südost, Südwest,
+///   Nordwest) – vier Kacheln im 2×2-Block ohne Abstand bilden eine
+///   geschlossene Scheibe, siehe [_irButtonWedgePath].
 Path _irButtonShapePath(Rect rect, String shape) {
   final center = rect.center;
-  // √2/2 ≈ 0,7071 – Querfaktor der Sektor-Ellipsen (siehe _irButtonWedgePath).
-  final double wedgeDiagonal = math.sqrt(2) / 2;
   switch (shape) {
     case 'triangle':
     case 'tri_up':
@@ -477,40 +494,44 @@ Path _irButtonShapePath(Rect rect, String shape) {
         ..close();
     case 'wedge':
     case 'wedge_up':
-      // Spitze an der Unterkante, Bogen berührt die Oberkante in der Mitte.
+      // Nordost-Quadrant: Spitze in der unteren linken Ecke, Bogen von der
+      // oberen linken zur unteren rechten Ecke (Nordost-Ecke bleibt leer).
       return _irButtonWedgePath(
         rect,
-        apex: Offset(center.dx, rect.bottom),
-        radiusX: wedgeDiagonal * rect.width,
+        apex: Offset(rect.left, rect.bottom),
+        radiusX: rect.width,
         radiusY: rect.height,
-        startAngle: -3 * math.pi / 4,
-      );
-    case 'wedge_down':
-      // Spitze an der Oberkante, Bogen berührt die Unterkante in der Mitte.
-      return _irButtonWedgePath(
-        rect,
-        apex: Offset(center.dx, rect.top),
-        radiusX: wedgeDiagonal * rect.width,
-        radiusY: rect.height,
-        startAngle: math.pi / 4,
+        startAngle: -math.pi / 2,
       );
     case 'wedge_right':
-      // Spitze an der linken Kante, Bogen berührt die rechte Kante Mitte.
+      // Südost-Quadrant: Spitze in der oberen linken Ecke, Bogen von der
+      // oberen rechten zur unteren linken Ecke.
       return _irButtonWedgePath(
         rect,
-        apex: Offset(rect.left, center.dy),
+        apex: Offset(rect.left, rect.top),
         radiusX: rect.width,
-        radiusY: wedgeDiagonal * rect.height,
-        startAngle: -math.pi / 4,
+        radiusY: rect.height,
+        startAngle: 0,
+      );
+    case 'wedge_down':
+      // Südwest-Quadrant: Spitze in der oberen rechten Ecke, Bogen von der
+      // unteren rechten zur oberen linken Ecke.
+      return _irButtonWedgePath(
+        rect,
+        apex: Offset(rect.right, rect.top),
+        radiusX: rect.width,
+        radiusY: rect.height,
+        startAngle: math.pi / 2,
       );
     case 'wedge_left':
-      // Spitze an der rechten Kante, Bogen berührt die linke Kante Mitte.
+      // Nordwest-Quadrant: Spitze in der unteren rechten Ecke, Bogen von
+      // der unteren linken zur oberen rechten Ecke.
       return _irButtonWedgePath(
         rect,
-        apex: Offset(rect.right, center.dy),
+        apex: Offset(rect.right, rect.bottom),
         radiusX: rect.width,
-        radiusY: wedgeDiagonal * rect.height,
-        startAngle: 3 * math.pi / 4,
+        radiusY: rect.height,
+        startAngle: math.pi,
       );
     case 'semi':
     default:
@@ -530,28 +551,29 @@ Path _irButtonShapePath(Rect rect, String shape) {
   }
 }
 
-/// Tortensektor einer Scheibe für Ring-Steuerkreuze (Vorbild: Logitech
-/// Z906) – Spitze im Mittelpunkt, zwei gerade Radialkanten, außen ein
-/// runder (elliptischer) Bogen. Der Sektor füllt die Zelle über ihre
-/// Bounding-Box: Die Spitze liegt in der Mitte der der Segmentrichtung
-/// gegenüberliegenden Kante und ist zugleich der Mittelpunkt der Ellipse;
-/// der 90°-Bogen berührt die Segmentkante in ihrer Mitte, seine Endpunkte
-/// liegen auf den beiden angrenzenden Kanten.
+/// Quadranten-Tortensektor einer Scheibe für Ring-Steuerkreuze (Vorbild:
+/// Logitech Z906): Spitze in einer Kachelecke (= Mittelpunkt der Ellipse),
+/// zwei gerade Radialkanten entlang der beiden angrenzenden Kachelkanten,
+/// außen ein elliptischer 90°-Bogen von Ecke zu Ecke. Die äußere Ecke der
+/// Kachel bleibt außerhalb des Bogens leer (Scheibenform).
 ///
-/// Je Orientierung (Sweep immer +90°, `pointOn(w) = apex +
-/// (radiusX·cos(w), radiusY·sin(w))`, Winkel in Flutter-Konvention:
-/// 0 = rechts, positiv im Uhrzeigersinn bei y nach unten):
-/// - `wedge_up` (Alias `wedge`): apex = (cx, rect.bottom),
-///   radiusX = 0,7071·width, radiusY = height, Startwinkel −135°:
-///   Endpunkte auf der linken/rechten Kante bei top + 0,293·height,
-///   Bogen berührt (cx, rect.top).
-/// - `wedge_down`: apex = (cx, rect.top), Radien wie oben, Start +45°:
-///   Bogen über 90°…135° berührt die Unterkante Mitte.
-/// - `wedge_right`: apex = (rect.left, cy), radiusX = width,
-///   radiusY = 0,7071·height, Start −45°: Bogen berührt die rechte
-///   Kantenmitte, Endpunkte auf Ober-/Unterkante.
-/// - `wedge_left`: apex = (rect.right, cy), Radien wie oben, Start +135°:
-///   Bogen berührt die linke Kantenmitte.
+/// Vier Kacheln im 2×2-Block mit Abstand 0 ergeben die volle Scheibe: Die
+/// Spitzen treffen sich in der gemeinsamen Blockmitte, die Radialkanten
+/// liegen auf den gemeinsamen Kachelkauten (den Nahtlinien des Blocks) und
+/// die Bögen stoßen an den Blockkanten-Mitten lückenlos aneinander.
+///
+/// Je Quadrant (Sweep immer +90°, Radien = volle Breite/Höhe,
+/// `pointOn(w) = apex + (radiusX·cos(w), radiusY·sin(w))`, Winkel in
+/// Flutter-Konvention: 0 = rechts, positiv im Uhrzeigersinn bei y nach
+/// unten):
+/// - `wedge_up` (Alias `wedge`) = Nordost: apex (left, bottom),
+///   Start −90°: Bogen von (left, top) nach (right, bottom).
+/// - `wedge_right` = Südost: apex (left, top), Start 0°:
+///   von (right, top) nach (left, bottom).
+/// - `wedge_down` = Südwest: apex (right, top), Start +90°:
+///   von (right, bottom) nach (left, top).
+/// - `wedge_left` = Nordwest: apex (right, bottom), Start 180°:
+///   von (left, bottom) nach (right, top).
 ///
 /// Voller Sektor: moveTo(apex) → lineTo(Bogenstart) → arcTo(Ellipse,
 /// Startwinkel, +90°) → lineTo(apex) → close. Die Radialkanten sind Geraden.
@@ -559,9 +581,9 @@ Path _irButtonShapePath(Rect rect, String shape) {
 /// Ist die Zelle groß genug (`shortestSide >= 80`), wird ein Ringsegment
 /// gezeichnet: Band zwischen Außenbogen und Innenbogen (gleiche Ellipsen-
 /// Mitte apex, Radien × 0,45) – Außen-Endpunkt → arcTo außen (+90°) →
-/// lineTo Innen-Endpunkt → arcTo innen (−90°) → close. Kleinere Zellen
-/// nutzen den vollen Sektor, damit die Taste in dichten Rastern lesbar
-/// bleibt.
+/// lineTo Innen-Endpunkt → arcTo innen (−90°) → close. Im 2×2-Verbund
+/// entsteht so das Mittelloch der Scheibe. Kleinere Zellen nutzen den
+/// vollen Sektor, damit die Taste in dichten Rastern lesbar bleibt.
 Path _irButtonWedgePath(
   Rect rect, {
   required Offset apex,

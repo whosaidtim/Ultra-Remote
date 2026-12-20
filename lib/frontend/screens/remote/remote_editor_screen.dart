@@ -575,11 +575,16 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     double snapToPoint(double value) => (value * 4).round() / 4;
     final baseWidth = snapToPoint(latest.effectiveW);
     final baseHeight = snapToPoint(latest.effectiveH);
+    // Sektor-Quadranten: maximal 4×4 Punkte (1×1 Einheit), damit
+    // die Scheibe im 2×2-Verbund exakt schließt.
+    final isWedge = _shapeOf(latest).startsWith('wedge');
+    final maxWidth = isWedge ? 1.0 : columns.toDouble();
+    final maxHeight = isWedge ? 1.0 : 3.0;
     final newWidth = (baseWidth + widthDelta)
-        .clamp(0.25, columns.toDouble())
+        .clamp(0.25, maxWidth)
         .toDouble();
     final newHeight = (baseHeight + heightDelta)
-        .clamp(0.25, 3.0)
+        .clamp(0.25, maxHeight)
         .toDouble();
     if (newWidth == latest.effectiveW && newHeight == latest.effectiveH) {
       return;
@@ -1402,8 +1407,10 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     // Anzeige sind Punkte der effektiven Größe (×4, gerundet).
     final widthPoints = (key.effectiveW * 4).round();
     final heightPoints = (key.effectiveH * 4).round();
-    final maxWidthPoints = _effectiveGridColumns * 4;
-    const maxHeightPoints = 12;
+    // Sektor-Quadranten: maximal 4×4 Punkte (Scheibe = 2×2 Zellen).
+    final isWedge = currentShapeId.startsWith('wedge');
+    final maxWidthPoints = isWedge ? 4 : _effectiveGridColumns * 4;
+    final maxHeightPoints = isWedge ? 4 : 12;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1863,10 +1870,11 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
 
   /// Symbol zur Tastenform – Material-Symbole, die der Silhouette
   /// entsprechen; die Bezeichnung steht zusätzlich als Text darunter.
-  /// Die Richtungsformen (Dreieck und Sektor) nutzen dieselbe
-  /// Silhouette wie ihre Grundform und werden per [Transform.rotate]
-  /// in die passende Richtung gedreht: oben 0°, unten 180° (π),
-  /// links −90° (−π/2), rechts +90° (π/2).
+  /// Die Richtungsformen nutzen dieselbe Silhouette wie ihre
+  /// Grundform und werden per [Transform.rotate] in die passende
+  /// Richtung gedreht: Dreiecke kardinal (oben 0°, unten π, links
+  /// −π/2, rechts π/2), Sektoren auf die Quadranten-Diagonalen
+  /// (siehe Sektor-Zweige unten).
   Widget _shapeIcon(
     IrButtonShape shape, {
     required double size,
@@ -1897,10 +1905,12 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
       IrButtonShape.triRight => triangle(math.pi / 2),
       IrButtonShape.diamond =>
         Icon(Icons.diamond_outlined, size: size, color: color),
-      IrButtonShape.wedgeUp => wedge(0),
-      IrButtonShape.wedgeDown => wedge(math.pi),
-      IrButtonShape.wedgeLeft => wedge(-math.pi / 2),
-      IrButtonShape.wedgeRight => wedge(math.pi / 2),
+      // Sektoren sind Quadranten einer Scheibe (2×2-Block): Die
+      // Pentagon-Spitze zeigt in die jeweilige Diagonale.
+      IrButtonShape.wedgeUp => wedge(math.pi / 4),
+      IrButtonShape.wedgeRight => wedge(3 * math.pi / 4),
+      IrButtonShape.wedgeDown => wedge(-3 * math.pi / 4),
+      IrButtonShape.wedgeLeft => wedge(-math.pi / 4),
     };
   }
 
