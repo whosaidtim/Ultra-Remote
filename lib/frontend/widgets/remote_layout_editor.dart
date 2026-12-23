@@ -537,6 +537,12 @@ class RemoteLayoutEditor extends StatefulWidget {
   final void Function(Map<String, KeyFreeformRect> changedRects)?
   onFreeformLayoutChanged;
 
+  /// Löscht eine komplett leere Raster-Zeile (Rückruf mit der
+  /// Zeile in Raster-Einheiten): Der Aufrufer verschiebt alle
+  /// Tasten darunter um eine Zeile nach oben. Fehlt der
+  /// Rückruf, werden keine Lösch-Knöpfe an leeren Zeilen gezeigt.
+  final ValueChanged<int>? onDeleteEmptyRow;
+
   /// Abstand zwischen den Kacheln in dp (0–24, Standard 10). Derselbe
   /// Wert gilt als Außenrand des Canvas an allen vier Seiten, damit
   /// die Tasten gleichmäßig mit Rand zum Canvas-Rand stehen und sich
@@ -554,6 +560,7 @@ class RemoteLayoutEditor extends StatefulWidget {
     this.appearanceOverrides = const <String, KeyAppearanceOverride>{},
     this.onEditRequested,
     this.onFreeformLayoutChanged,
+    this.onDeleteEmptyRow,
   });
 
   @override
@@ -1216,6 +1223,44 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                           ),
                         ),
                       ),
+                  // Kleines rotes X an jeder komplett leeren Zeile
+                  // (nur mit Rückruf): löscht die Zeile, alle
+                  // Tasten darunter rutschen hoch.
+                  if (widget.onDeleteEmptyRow != null)
+                    for (var row = 0; row < usedRows; row++)
+                      if (_isRowEmpty(row, rects, previewRect))
+                        Positioned(
+                          left: width - 38,
+                          top: topFor(row.toDouble()) + (cellHeight - 26) / 2,
+                          width: 26,
+                          height: 26,
+                          child: Tooltip(
+                            message: 'Leere Zeile löschen',
+                            child: Semantics(
+                              label: 'Leere Zeile löschen',
+                              button: true,
+                              child: InkWell(
+                                onTap: () {
+                                  Haptics.tap();
+                                  widget.onDeleteEmptyRow!(row);
+                                },
+                                customBorder: const CircleBorder(),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: scheme.errorContainer,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Icon(
+                                    Icons.close,
+                                    size: 15,
+                                    color: scheme.onErrorContainer,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                   // Drop-Vorschau: freies Rechteck der gezogenen Taste,
                   // exakt unter dem Zeiger (kein Zell-Sprung). Die
                   // gezogene Taste selbst zeigt das Draggable-Feedback.
@@ -1279,6 +1324,20 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
         },
       ),
     );
+  }
+
+  /// Ob die Raster-Zeile [row] von keiner Taste (und nicht von
+  /// der laufenden Drag-Vorschau) bedeckt wird – nur solche
+  /// Zeilen bekommen den Lösch-Knopf.
+  bool _isRowEmpty(
+    int row,
+    Map<String, KeyFreeformRect> rects,
+    KeyFreeformRect? preview,
+  ) {
+    bool covers(KeyFreeformRect rect) =>
+        rect.freeY < row + 1 && rect.freeY + rect.freeH > row;
+    if (preview != null && covers(preview)) return false;
+    return !rects.values.any(covers);
   }
 
   Widget _buildCellTarget(

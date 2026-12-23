@@ -938,6 +938,41 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     }
   }
 
+  /// Löscht eine komplett leere Raster-Zeile: Alle Tasten mit
+  /// Beginn unterhalb der Zeile rutschen um eine Zeile nach
+  /// oben (ganzzahlig oder Freiform); eine die Zeile
+  /// überspannende Taste (sollte bei leerer Zeile nicht
+  /// vorkommen) schrumpft defensiv um eine Zeile.
+  Future<void> _deleteEmptyRow(int row) async {
+    final affected = <IrKey>[];
+    for (final key in _lastKeys) {
+      final y = key.effectiveY;
+      final h = key.effectiveH;
+      if (y >= row + 1) {
+        affected.add(
+          key.hasFreeformLayout
+              ? key.copyWith(freeY: key.freeY! - 1)
+              : key.copyWith(gridRow: key.gridRow - 1),
+        );
+      } else if (y < row && y + h > row) {
+        affected.add(
+          key.hasFreeformLayout
+              ? key.copyWith(freeH: math.max(0.25, key.freeH! - 1))
+              : key.copyWith(rowSpan: math.max(1, key.rowSpan - 1)),
+        );
+      }
+    }
+    if (affected.isEmpty) return;
+    Haptics.tap();
+    _captureHistory();
+    final repository = ref.read(remoteRepositoryProvider);
+    for (final updated in affected) {
+      await repository.updateKey(updated);
+    }
+    if (!mounted) return;
+    showAppSnackBar(context, 'Leere Zeile gelöscht.');
+  }
+
   /// Verschiebt die gewählte Taste ins Popup der Fernbedienung:
   /// Die Taste wird als Popup-Eintrag übernommen (Bezeichnung,
   /// Symbol, Farbe, Form, Signal) und aus dem Raster gelöscht.
@@ -1291,6 +1326,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
                         onLayoutChanged: _handleLayoutChanged,
                         onEditRequested: _handleEditRequested,
                         onFreeformLayoutChanged: _handleFreeformLayoutChanged,
+                        onDeleteEmptyRow: _deleteEmptyRow,
                       ),
                       if (keys.isEmpty) ...<Widget>[
                         const SizedBox(height: 16),
