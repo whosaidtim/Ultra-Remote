@@ -164,6 +164,41 @@ void main() {
       expect(withKeys!.keys.length, 2);
     });
 
+    test('Neue Tasten landen in der ersten freien Zelle', () async {
+      final device = await remotes.createRemote(
+        name: 'TV',
+        gridColumns: 4,
+      );
+      Future<(int, int)> add(String label, {int? colSpan}) async {
+        final key = await remotes.addKey(
+          remoteId: device.id,
+          label: label,
+          code: _necCode,
+          colSpan: colSpan,
+        );
+        return (key.gridRow, key.gridColumn);
+      }
+
+      // In Leserichtung füllen: Zeile 0 von links nach rechts,
+      // dann die nächste Zeile – NICHT immer eine neue Zeile unten.
+      expect(await add('A'), (0, 0));
+      expect(await add('B'), (0, 1));
+      expect(await add('C', colSpan: 2), (0, 2));
+      expect(await add('D'), (1, 0));
+      // Breite-Taste findet die nächste passende Lücke rechts von D.
+      expect(await add('E', colSpan: 2), (1, 1));
+
+      // Explizite Platzierung bleibt unverändert erhalten.
+      final placed = await remotes.addKey(
+        remoteId: device.id,
+        label: 'F',
+        code: _necCode,
+        gridRow: 3,
+        gridColumn: 2,
+      );
+      expect((placed.gridRow, placed.gridColumn), (3, 2));
+    });
+
     test('Löschen einer Fernbedienung entfernt auch ihre Tasten', () async {
       final device = await remotes.createRemote(name: 'TV');
       await remotes.addKey(

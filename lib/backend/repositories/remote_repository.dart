@@ -505,12 +505,13 @@ class RemoteRepository {
         createdAt: key.createdAt,
       );
 
-  /// Fügt eine Taste am Ende des Rasters hinzu.
+  /// Fügt eine Taste hinzu.
   ///
-  /// Ohne explizite Layout-Angaben landet die neue Taste in der ersten
-  /// freien Zeile unterhalb des bestehenden Layouts (`gridColumn` 0,
-  /// Zeile = größtes `gridRow + rowSpan` der vorhandenen Tasten); die
-  /// fortlaufende `position` bleibt als Sortier-Fallback erhalten.
+  /// Ohne explizite Layout-Angaben landet die neue Taste in der
+  /// ersten freien Zelle in Leserichtung (Zeile für Zeile von links,
+  /// siehe [_findFirstFreePlacement]) – nicht in einer neuen Zeile
+  /// ganz unten; die fortlaufende `position` bleibt als
+  /// Sortier-Fallback erhalten.
   /// Die optionalen Layout-Parameter erlauben das sofortige Anlegen mit
   /// Position, Größe, Farbe und Form ([buttonShape], Kennung aus
   /// `IrButtonShape`, Standard `'rounded'`). Neue Tasten starten ohne
@@ -535,21 +536,31 @@ class RemoteRepository {
       final position = existing.isEmpty
           ? 0
           : existing.map((key) => key.position).reduce((a, b) => a > b ? a : b) + 1;
-      final nextRow = existing.isEmpty
-          ? 0
-          : existing
-              .map((key) => key.gridRow + key.rowSpan)
-              .reduce((a, b) => a > b ? a : b);
+      final remoteRow = await (_db.select(
+        _db.remotes,
+      )..where((t) => t.id.equals(remoteId))).getSingleOrNull();
+      final columns = clampGridColumns(remoteRow?.gridColumns ?? 4);
+      final spanCols = _sanitizeSpan(colSpan ?? 1).clamp(1, columns);
+      final spanRows = _sanitizeSpan(rowSpan ?? 1);
+      final (int placedRow, int placedCol) =
+          (gridRow != null && gridColumn != null)
+          ? (
+              _sanitizeNonNegative(gridRow),
+              _sanitizeNonNegative(
+                gridColumn,
+              ).clamp(0, columns - spanCols),
+            )
+          : _findFirstFreePlacement(existing, columns, spanCols, spanRows);
       final key = IrKey(
         id: _uuid.v4(),
         remoteId: remoteId,
         label: trimmed,
         iconKey: _clean(iconKey),
         position: position,
-        gridRow: _sanitizeNonNegative(gridRow ?? nextRow),
-        gridColumn: _sanitizeNonNegative(gridColumn ?? 0),
-        colSpan: _sanitizeSpan(colSpan ?? 1),
-        rowSpan: _sanitizeSpan(rowSpan ?? 1),
+        gridRow: placedRow,
+        gridColumn: placedCol,
+        colSpan: spanCols,
+        rowSpan: spanRows,
         colorValue: colorValue,
         buttonShape: IrButtonShape.normalize(buttonShape),
         showLabel: showLabel,
@@ -560,6 +571,54 @@ class RemoteRepository {
       await _touchRemote(remoteId);
       return key;
     });
+  }
+
+  /// Erste freie Zelle in Leserichtung (Zeile für Zeile, von links)
+  /// für eine neue Taste der Größe [colSpan]×[rowSpan].
+  ///
+  /// Belegung aus den effektiven Rechtecken der vorhandenen Tasten
+  /// (Freiform gilt mit seinen Bruchteilen, sonst das ganzzahlige
+  /// Raster); bloßes Berühren an Kanten gilt nicht als Überlappung.
+  /// Die Suche läuft bis zur ersten Zeile unterhalb aller
+  /// vorhandenen Tasten – dort ist immer frei.
+  static (int, int) _findFirstFreePlacement(
+    List<IrKey> existing,
+    int columns,
+    int colSpan,
+    int rowSpan,
+  ) {
+    final occupied = <({double x, double y, double w, double h})>[];
+    var maxEndRow = 0.0;
+    for (final key in existing) {
+      final endY = key.effectiveY + key.effectiveH;
+      if (endY > maxEndRow) maxEndRow = endY;
+      occupied.add((
+        x: key.effectiveX,
+        y: key.effectiveY,
+        w: key.effectiveW,
+        h: key.effectiveH,
+      ));
+    }
+    bool overlaps(int col, int row) {
+      final left = col.toDouble();
+      final top = row.toDouble();
+      final right = left + colSpan;
+      final bottom = top + rowSpan;
+      for (final o in occupied) {
+        if (left < o.x + o.w && o.x < right && top < o.y + o.h && o.y < bottom) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    final lastRow = maxEndRow.ceil();
+    for (var row = 0; row <= lastRow; row++) {
+      for (var col = 0; col <= columns - colSpan; col++) {
+        if (!overlaps(col, row)) return (row, col);
+      }
+    }
+    return (lastRow + 1, 0);
   }
 
   /// Speichert eine geänderte Taste inklusive Layout (ganzzahlig und
