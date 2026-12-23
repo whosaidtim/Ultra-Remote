@@ -11,7 +11,8 @@ class RemoteTile extends ConsumerWidget {
   final RemoteDevice remote;
   final VoidCallback onTap;
 
-  /// Wenn gesetzt, erscheint rechts eine Anheft-Schaltfläche.
+  /// Wenn gesetzt, erscheint rechts ein Favoriten-Stern als
+  /// Schalter (gefüllt = angeheftet, Kontur = nicht).
   final VoidCallback? onToggleFavorite;
 
   /// Wenn gesetzt, erscheint rechts ein Menü-Knopf.
@@ -122,58 +123,46 @@ class RemoteTile extends ConsumerWidget {
                     ],
                   ),
                 ),
-                if (showFavoriteStar && remote.isFavorite)
-                  if (onToggleFavorite != null)
-                    // Stern antippen hebt den Favoriten direkt auf.
-                    IconButton(
-                      tooltip: 'Anheftung lösen',
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 34,
-                        minHeight: 34,
-                      ),
-                      onPressed: () {
-                        Haptics.tap();
-                        onToggleFavorite!();
-                      },
-                      icon: const Icon(
-                        Icons.star,
-                        size: 20,
-                        color: Color(0xFFFFB300),
-                      ),
-                    )
-                  else
-                    Padding(
-                      padding: const EdgeInsets.only(right: 2),
-                      child: Tooltip(
-                        message: 'Favorit',
-                        child: Icon(
-                          Icons.star,
-                          size: 18,
-                          color: const Color(0xFFFFB300),
-                        ),
-                      ),
-                    ),
-                // Mit Stern-Markierung ersetzt der Stern den Pin-Knopf
-                // (er löst die Anheftung direkt aus).
-                if (onToggleFavorite != null && !showFavoriteStar)
+                // Favoriten-Stern als Schalter (ersetzt den früheren
+                // Pin-Knopf): gefüllt gelb-orange = Favorit,
+                // Kontur = nicht angeheftet. Antippen schaltet um.
+                // Mit gesetztem [showFavoriteStar] (Startlisten-
+                // Markierung) erscheint der Stern nur bei Favoriten;
+                // sonst (z. B. Räume) bei jeder Kachel mit Toggle.
+                if (onToggleFavorite != null &&
+                    (!showFavoriteStar || remote.isFavorite))
                   IconButton(
                     tooltip: remote.isFavorite
                         ? 'Anheftung lösen'
                         : 'Oben anheften',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
+                    ),
                     onPressed: () {
                       Haptics.tap();
                       onToggleFavorite!();
                     },
                     icon: Icon(
-                      remote.isFavorite
-                          ? Icons.push_pin
-                          : Icons.push_pin_outlined,
+                      remote.isFavorite ? Icons.star : Icons.star_border,
                       size: 21,
                       color: remote.isFavorite
-                          ? scheme.primary
+                          ? const Color(0xFFFFB300)
                           : scheme.onSurfaceVariant,
+                    ),
+                  )
+                else if (showFavoriteStar && remote.isFavorite)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 2),
+                    child: Tooltip(
+                      message: 'Favorit',
+                      child: Icon(
+                        Icons.star,
+                        size: 18,
+                        color: const Color(0xFFFFB300),
+                      ),
                     ),
                   ),
                 if (onMenu != null)
