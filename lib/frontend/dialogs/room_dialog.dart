@@ -19,7 +19,8 @@ class RoomDialogResult {
   });
 }
 
-/// Optionale Farbmarkierungen für Raumkarten.
+/// Optionale Farbmarkierungen für Raumkarten (Material-Farben;
+/// dieselbe erweiterte Auswahl wie bei den Tasten-Presets).
 const List<Color> kRoomColorChoices = <Color>[
   Color(0xFF3F51B5),
   Color(0xFF00897B),
@@ -30,6 +31,21 @@ const List<Color> kRoomColorChoices = <Color>[
   Color(0xFFD81B60),
   Color(0xFF7C4DFF),
   Color(0xFF546E7A),
+  Color(0xFFE91E63),
+  Color(0xFF9C27B0),
+  Color(0xFF673AB7),
+  Color(0xFF03A9F4),
+  Color(0xFF00BCD4),
+  Color(0xFF8BC34A),
+  Color(0xFFCDDC39),
+  Color(0xFFFFEB3B),
+  Color(0xFFFFC107),
+  Color(0xFFFF9800),
+  Color(0xFF795548),
+  Color(0xFF9E9E9E),
+  Color(0xFF607D8B),
+  Color(0xFF000000),
+  Color(0xFFFFFFFF),
 ];
 
 /// Öffnet den Dialog zum Anlegen oder Bearbeiten eines Raums.
@@ -161,7 +177,13 @@ class _RoomDialogState extends State<_RoomDialog> {
                 onSubmitted: (_) => _submit(),
               ),
               const SizedBox(height: 18),
-              Text('Symbol', style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant)),
+              Text(
+                'Symbol',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
               const SizedBox(height: 10),
               IconSelectionRow(
                 icon: IconCatalog.roomIcon(_iconKey),
@@ -170,7 +192,13 @@ class _RoomDialogState extends State<_RoomDialog> {
                 onTap: _openIconPicker,
               ),
               const SizedBox(height: 18),
-              Text('Farbe (optional)', style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant)),
+              Text(
+                'Farbe (optional)',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 10,
@@ -185,13 +213,15 @@ class _RoomDialogState extends State<_RoomDialog> {
                     _ColorDot(
                       color: color,
                       selected: _colorValue == color.toARGB32(),
-                      onTap: () => setState(() => _colorValue = color.toARGB32()),
+                      onTap: () =>
+                          setState(() => _colorValue = color.toARGB32()),
                     ),
                   _CustomColorDot(
                     customColor: _customColorValue == null
                         ? null
                         : Color(_customColorValue!),
-                    selected: _customColorValue != null &&
+                    selected:
+                        _customColorValue != null &&
                         _colorValue == _customColorValue,
                     onTap: _openCustomColorPicker,
                   ),
@@ -220,7 +250,11 @@ class _ColorDot extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  const _ColorDot({required this.color, required this.selected, required this.onTap});
+  const _ColorDot({
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -245,10 +279,20 @@ class _ColorDot extends StatelessWidget {
             ),
           ),
           child: color == null
-              ? Icon(Icons.format_color_reset, size: 18, color: scheme.onSurfaceVariant)
+              ? Icon(
+                  Icons.format_color_reset,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                )
               : selected
-                  ? const Icon(Icons.check, size: 18, color: Colors.white)
-                  : null,
+              ? Icon(
+                  Icons.check,
+                  size: 18,
+                  color: (color?.computeLuminance() ?? 0) > 0.55
+                      ? Colors.black
+                      : Colors.white,
+                )
+              : null,
         ),
       ),
     );
@@ -314,10 +358,16 @@ class _CustomColorDot extends StatelessWidget {
               ),
             ),
             child: selected
-                ? const Icon(Icons.check, size: 18, color: Colors.white)
+                ? Icon(
+                    Icons.check,
+                    size: 18,
+                    color: (customColor?.computeLuminance() ?? 0) > 0.55
+                        ? Colors.black
+                        : Colors.white,
+                  )
                 : customColor == null
-                    ? const Icon(Icons.palette, size: 18, color: Colors.white)
-                    : null,
+                ? const Icon(Icons.palette, size: 18, color: Colors.white)
+                : null,
           ),
         ),
       ),
