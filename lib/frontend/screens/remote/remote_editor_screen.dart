@@ -1061,6 +1061,23 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     );
   }
 
+  /// Schaltet die Bezeichnungssichtbarkeit der gewählten Taste
+  /// um (Text bleibt gespeichert, die Taste zeigt dann nur das
+  /// Symbol). Der Knopf im Panel zeigt den Zustand über
+  /// Hintergrund bzw. durchgestrichene T's.
+  Future<void> _toggleShowLabel(IrKey key) async {
+    Haptics.tap();
+    final latest = _keyById(_lastKeys, key.id) ?? key;
+    await _saveAppearance(
+      latest,
+      label: _draftLabelOf(latest),
+      iconKey: _iconOf(latest),
+      colorValue: _colorOf(latest),
+      buttonShape: _shapeOf(latest),
+      showLabel: !_showLabelOf(latest),
+    );
+  }
+
   /// Öffnet den Farbverlauf-Picker für die gewählte Taste und
   /// schreibt die Auswahl in die Code-Parameter (Füllung oder
   /// Ring, 2–4 eigene Farben). Der Picker liefert null bei
@@ -1820,32 +1837,23 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
               padding: const EdgeInsets.only(top: 8),
               // Anzeige ein-/ausblenden: Der Text bleibt gespeichert
               // (Export-Fallback), die Taste zeigt dann nur das Symbol.
-              child: IconButton.filledTonal(
-                tooltip: currentShowLabel
-                    ? 'Bezeichnung ausblenden'
-                    : 'Bezeichnung anzeigen',
-                onPressed: () {
-                  Haptics.tap();
-                  final latest = _keyById(_lastKeys, key.id) ?? key;
-                  unawaited(
-                    _saveAppearance(
-                      latest,
-                      label: _draftLabelOf(latest),
-                      iconKey: _iconOf(latest),
-                      colorValue: _colorOf(latest),
-                      buttonShape: _shapeOf(latest),
-                      showLabel: !_showLabelOf(latest),
+              // Zustand klar sichtbar: an = gefüllter Hintergrund,
+              // aus = transparent mit durchgestrichenen T's.
+              child: currentShowLabel
+                  ? IconButton.filledTonal(
+                      tooltip: 'Bezeichnung ausblenden',
+                      onPressed: () => unawaited(_toggleShowLabel(key)),
+                      icon: Icon(
+                        Icons.text_fields_outlined,
+                        size: 20,
+                        color: scheme.primary,
+                      ),
+                    )
+                  : IconButton(
+                      tooltip: 'Bezeichnung anzeigen',
+                      onPressed: () => unawaited(_toggleShowLabel(key)),
+                      icon: _LabelHiddenIcon(scheme: scheme),
                     ),
-                  );
-                },
-                icon: Icon(
-                  Icons.text_fields_outlined,
-                  size: 20,
-                  color: currentShowLabel
-                      ? scheme.primary
-                      : scheme.onSurfaceVariant,
-                ),
-              ),
             ),
           ],
         ),
@@ -2337,4 +2345,51 @@ class _ShapePreviewPainter extends CustomPainter {
   @override
   bool shouldRepaint(_ShapePreviewPainter oldDelegate) =>
       oldDelegate.border != border || oldDelegate.color != color;
+}
+
+/// Symbol für „Bezeichnung ausgeblendet“: zwei T's (groß +
+/// klein, wie das TextFields-Symbol) in `onSurfaceVariant` mit
+/// rotem Querstrich darüber – ohne Knopf-Hintergrund klar
+/// lesbar als Aus-Zustand.
+class _LabelHiddenIcon extends StatelessWidget {
+  final ColorScheme scheme;
+
+  const _LabelHiddenIcon({required this.scheme});
+
+  @override
+  Widget build(BuildContext context) {
+    final textColor = scheme.onSurfaceVariant;
+    return SizedBox(
+      width: 24,
+      height: 24,
+      child: Stack(
+        alignment: Alignment.center,
+        children: <Widget>[
+          Text.rich(
+            TextSpan(
+              children: <InlineSpan>[
+                TextSpan(
+                  text: 'T',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
+                ),
+                TextSpan(
+                  text: 'T',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(width: 24, height: 2.4, color: scheme.error),
+        ],
+      ),
+    );
+  }
 }
