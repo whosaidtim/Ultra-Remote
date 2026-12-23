@@ -133,32 +133,65 @@ Future<void> tapVisible(WidgetTester tester, Finder finder) async {
 
 Future<void> tapTab(WidgetTester tester, String label) async {
   await tester.tap(
-    find.descendant(
-      of: find.byType(NavigationBar),
-      matching: find.text(label),
-    ),
+    find.descendant(of: find.byType(NavigationBar), matching: find.text(label)),
   );
   await tester.pumpAndSettle();
 }
 
+// Sichtbare Textfelder der App in Baum-Reihenfolge (Dialoge und
+// Sheets sind jeweils das einzige sichtbare Textfeld-Kontingent;
+// darunterliegende Routen sind offstage). Ersetzt den früheren
+// Dialog-only-Finder, seit der Fernbedienungs-Dialog ein
+// Bottom-Sheet ist.
 Finder dialogTextField(int index) => find
-    .descendant(of: find.byType(Dialog), matching: find.byType(TextField))
+    .descendant(of: find.byType(MaterialApp), matching: find.byType(TextField))
     .at(index);
 
 void main() {
-  testWidgets('Startbildschirm zeigt Leerzustände und Hardware-Hinweis',
-      (tester) async {
+  testWidgets('Startbildschirm zeigt Leerzustände und Hardware-Hinweis', (
+    tester,
+  ) async {
     await runAppTest(tester, (harness) async {
       expect(find.text('Ultra Remote'), findsOneWidget);
       expect(find.text('Noch keine Fernbedienungen hier'), findsOneWidget);
       expect(find.text('Noch keine Räume'), findsOneWidget);
       expect(find.textContaining('Kein IR-Blaster gefunden'), findsOneWidget);
       expect(find.textContaining('Demo'), findsNothing);
-      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('Start')), findsOneWidget);
-      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('Makros')), findsNothing);
-      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('Finder')), findsOneWidget);
-      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('TV-Killer')), findsOneWidget);
-      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('Einstellungen')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Start'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Makros'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Finder'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('TV-Killer'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Einstellungen'),
+        ),
+        findsOneWidget,
+      );
       expect(find.byTooltip('Makros'), findsOneWidget);
       expect(find.byTooltip('Import & Export'), findsNothing);
     });
@@ -166,7 +199,10 @@ void main() {
 
   testWidgets('Raum anlegen über den Dialog', (tester) async {
     await runAppTest(tester, (harness) async {
-      await tapVisible(tester, find.widgetWithText(OutlinedButton, 'Raum anlegen'));
+      await tapVisible(
+        tester,
+        find.widgetWithText(OutlinedButton, 'Raum anlegen'),
+      );
       expect(find.text('Neuer Raum'), findsOneWidget);
 
       await tester.enterText(dialogTextField(0), 'Wohnzimmer');
@@ -180,10 +216,14 @@ void main() {
     });
   });
 
-  testWidgets('Fernbedienung mit NEC-Taste anlegen, testen und senden',
-      (tester) async {
+  testWidgets('Fernbedienung mit NEC-Taste anlegen, testen und senden', (
+    tester,
+  ) async {
     await runAppTest(tester, (harness) async {
-      await tapVisible(tester, find.widgetWithText(FloatingActionButton, 'Fernbedienung'));
+      await tapVisible(
+        tester,
+        find.widgetWithText(FloatingActionButton, 'Fernbedienung'),
+      );
       // Herkunfts-Sheet: erst „Neu erstellen“ wählen.
       await tapVisible(tester, find.text('Neu erstellen'));
       expect(find.text('Neue Fernbedienung'), findsOneWidget);
@@ -195,13 +235,19 @@ void main() {
       expect(find.text('Wohnzimmer-TV'), findsWidgets);
       expect(find.text('Noch keine Tasten'), findsOneWidget);
 
-      await tapVisible(tester, find.widgetWithText(FilledButton, 'Erste Taste anlegen'));
+      await tapVisible(
+        tester,
+        find.widgetWithText(FilledButton, 'Erste Taste anlegen'),
+      );
       // Herkunfts-Sheet: „Eigenes Signal eingeben“ öffnet den Editor.
       await tapVisible(tester, find.text('Eigenes Signal eingeben'));
       expect(find.text('Neue Taste'), findsOneWidget);
 
       // 0 = Bezeichnung, 1 = Adresse (NEC), 2 = Kommando (NEC).
-      await tester.enterText(dialogTextField(0), 'Ein/Aus'); // 1 = Protokoll-Dropdown
+      await tester.enterText(
+        dialogTextField(0),
+        'Ein/Aus',
+      ); // 1 = Protokoll-Dropdown
       await tester.enterText(dialogTextField(2), '04');
       await tester.enterText(dialogTextField(3), '08');
       await tester.pump();
@@ -210,7 +256,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Signal gesendet'), findsOneWidget);
 
-      final transmits = harness.irCalls.where((c) => c.method == 'transmit').toList();
+      final transmits = harness.irCalls
+          .where((c) => c.method == 'transmit')
+          .toList();
       expect(transmits, hasLength(1));
       final args = Map<String, dynamic>.from(transmits.single.arguments as Map);
       expect(args['frequencyHz'], 38000);
@@ -231,18 +279,28 @@ void main() {
     }, hasIrEmitter: true);
   });
 
-  testWidgets('Ungültige Protokolleingabe zeigt eine deutsche Fehlermeldung',
-      (tester) async {
+  testWidgets('Ungültige Protokolleingabe zeigt eine deutsche Fehlermeldung', (
+    tester,
+  ) async {
     await runAppTest(tester, (_) async {
-      await tapVisible(tester, find.widgetWithText(FloatingActionButton, 'Fernbedienung'));
+      await tapVisible(
+        tester,
+        find.widgetWithText(FloatingActionButton, 'Fernbedienung'),
+      );
       await tapVisible(tester, find.text('Neu erstellen'));
       await tester.enterText(dialogTextField(0), 'TV');
       await tester.tap(find.widgetWithText(FilledButton, 'Anlegen'));
       await tester.pumpAndSettle();
 
-      await tapVisible(tester, find.widgetWithText(FilledButton, 'Erste Taste anlegen'));
+      await tapVisible(
+        tester,
+        find.widgetWithText(FilledButton, 'Erste Taste anlegen'),
+      );
       await tapVisible(tester, find.text('Eigenes Signal eingeben'));
-      await tester.enterText(dialogTextField(0), 'Power'); // 1 = Protokoll-Dropdown
+      await tester.enterText(
+        dialogTextField(0),
+        'Power',
+      ); // 1 = Protokoll-Dropdown
       await tester.enterText(dialogTextField(2), 'ZZ');
       await tester.pump();
       await tester.tap(find.widgetWithText(FilledButton, 'Speichern'));
@@ -259,18 +317,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Noch keine Makros'), findsOneWidget);
 
-      await tapVisible(tester, find.widgetWithText(FloatingActionButton, 'Neues Makro'));
+      await tapVisible(
+        tester,
+        find.widgetWithText(FloatingActionButton, 'Neues Makro'),
+      );
       await tester.enterText(dialogTextField(0), 'Filmabend');
       await tester.tap(find.widgetWithText(FilledButton, 'Anlegen'));
       await tester.pumpAndSettle();
 
       expect(find.text('Filmabend'), findsWidgets);
-      await tapVisible(tester, find.widgetWithText(FilledButton, 'Schritt hinzufügen'));
+      await tapVisible(
+        tester,
+        find.widgetWithText(FilledButton, 'Schritt hinzufügen'),
+      );
       await tester.tap(find.text('Eigenes Signal eingeben'));
       await tester.pumpAndSettle();
       expect(find.text('Eigener Befehl'), findsOneWidget);
 
-      await tester.enterText(dialogTextField(0), 'TV an'); // 1 = Protokoll-Dropdown
+      await tester.enterText(
+        dialogTextField(0),
+        'TV an',
+      ); // 1 = Protokoll-Dropdown
       await tester.enterText(dialogTextField(2), '04');
       await tester.enterText(dialogTextField(3), '08');
       await tester.tap(find.widgetWithText(FilledButton, 'Speichern'));
@@ -279,19 +346,25 @@ void main() {
       expect(find.text('TV an'), findsOneWidget);
       expect(find.textContaining('Pause danach: 0,5 s'), findsOneWidget);
 
-      final steps = await harness.database.select(harness.database.macroSteps).get();
+      final steps = await harness.database
+          .select(harness.database.macroSteps)
+          .get();
       expect(steps.single.label, 'TV an');
       expect(steps.single.delayMsAfter, 500);
     });
   });
 
-  testWidgets('Signal-Finder zeigt Marken und Test-Fernbedienung',
-      (tester) async {
+  testWidgets('Signal-Finder zeigt Marken und Test-Fernbedienung', (
+    tester,
+  ) async {
     await runAppTest(tester, (_) async {
       await tapTab(tester, 'Finder');
       expect(find.text('Marke suchen'), findsOneWidget);
 
-      await tester.enterText(find.widgetWithText(TextField, 'Marke suchen'), 'Samsung');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Marke suchen'),
+        'Samsung',
+      );
       await tester.pumpAndSettle();
       final brandTile = find.descendant(
         of: find.byType(ListTile),
@@ -311,13 +384,15 @@ void main() {
     });
   });
 
-  testWidgets('TV-Killer startet und lässt sich stoppen',
-      (tester) async {
+  testWidgets('TV-Killer startet und lässt sich stoppen', (tester) async {
     await runAppTest(tester, (_) async {
       await tapTab(tester, 'TV-Killer');
       expect(find.text('Universal'), findsOneWidget);
 
-      final startButton = find.widgetWithText(FilledButton, 'TV-Killer starten');
+      final startButton = find.widgetWithText(
+        FilledButton,
+        'TV-Killer starten',
+      );
       // Persistente Steuerleiste: kein Scrollen zum Start-Button mehr nötig.
       expect(find.byTooltip('Wiederholen'), findsOneWidget);
       expect(find.byTooltip('Hinweis zum Intervall'), findsOneWidget);
@@ -344,8 +419,9 @@ void main() {
     }, hasIrEmitter: true);
   });
 
-  testWidgets('Über zeigt Datenquellen und IR-Hardware ohne Lizenzhinweise',
-      (tester) async {
+  testWidgets('Über zeigt Datenquellen und IR-Hardware ohne Lizenzhinweise', (
+    tester,
+  ) async {
     await runAppTest(tester, (_) async {
       // Mit IR-Blaster erscheint kein Hardware-Hinweis.
       expect(find.textContaining('Kein IR-Blaster'), findsNothing);
