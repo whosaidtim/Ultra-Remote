@@ -19,6 +19,7 @@ import '../../utils/feedback.dart';
 import '../../utils/haptics.dart';
 import '../../utils/icon_catalog.dart';
 import '../../widgets/color_picker.dart';
+import '../../widgets/ir_button_tile.dart';
 import '../../widgets/remote_layout_editor.dart';
 
 /// Momentaufnahme des Editor-Zustands für Rückgängig/Wiederholen:
@@ -40,7 +41,10 @@ class _HistorySnapshot {
   });
 }
 
-/// Farb-Presets für die Tastenfarbe (zusätzlich zum RGB-Picker).
+/// Farb-Presets für die Tastenfarbe (zusätzlich zum freien
+/// Farb-Picker mit Farbfeld): Material-Farben von Rot bis
+/// Schwarz/Weiß. Die ersten neun Einträge sind die ursprüngliche
+/// Auswahl (bestehende Tastenfarben bleiben Presets).
 const List<Color> _kButtonColorPresets = <Color>[
   Color(0xFFE53935),
   Color(0xFFF4511E),
@@ -51,6 +55,22 @@ const List<Color> _kButtonColorPresets = <Color>[
   Color(0xFF7C4DFF),
   Color(0xFFD81B60),
   Color(0xFF546E7A),
+  Color(0xFFE91E63),
+  Color(0xFF9C27B0),
+  Color(0xFF673AB7),
+  Color(0xFF3F51B5),
+  Color(0xFF03A9F4),
+  Color(0xFF00BCD4),
+  Color(0xFF8BC34A),
+  Color(0xFFCDDC39),
+  Color(0xFFFFEB3B),
+  Color(0xFFFFC107),
+  Color(0xFFFF9800),
+  Color(0xFF795548),
+  Color(0xFF9E9E9E),
+  Color(0xFF607D8B),
+  Color(0xFF000000),
+  Color(0xFFFFFFFF),
 ];
 
 /// Fullscreen-Tasten-Editor einer Fernbedienung: nur die Tasten.
@@ -78,10 +98,11 @@ const List<Color> _kButtonColorPresets = <Color>[
 /// eigenen Scrollbereich in der Mitte (scrollbar nur, wenn das
 /// Raster höher als der Bildschirm ist; Ziehen auf Tasten löst
 /// über den Long-Press-Drag aus und scrollt nicht versehentlich)
-/// und darunter – nur nach ausdrücklichem Tippen auf das Stift-
-/// Overlay der gewählten Taste – das Bearbeitungs-Panel in einem
-/// fest begrenzten Bereich, der intern scrollt. Tippen auf eine
-/// Taste wählt sie nur aus und öffnet das Panel nicht.
+/// und darüber – nur nach ausdrücklichem Tippen auf das Stift-
+/// Overlay der gewählten Taste – das Bearbeitungs-Sheet als
+/// Vollbild-Overlay mit Griffleiste (nach unten wegwischbar),
+/// dessen Inhalt intern scrollt. Tippen auf eine Taste wählt
+/// sie nur aus und öffnet das Sheet nicht.
 class RemoteEditorScreen extends ConsumerStatefulWidget {
   final String remoteId;
 
@@ -125,11 +146,24 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
 
   String? _selectedKeyId;
 
-  /// Ob das Bearbeitungs-Panel unten geöffnet ist. Öffnen tut es
+  /// Ob das Bearbeitungs-Sheet (Vollbild unten, siehe
+  /// [_buildButtonSheetOverlay]) geöffnet ist. Öffnen tut es
   /// ausschließlich das Stift-Overlay der gewählten Taste
   /// ([_handleEditRequested]) – Tippen/Ziehen/Pinch wählen nur aus.
   /// Invariante: `true` nur mit nicht-null [_selectedKeyId].
   bool _panelOpen = false;
+
+  /// Aktueller Versatz des Bearbeitungs-Sheets nach unten (in dp):
+  /// beim Öffnen von der vollen Bildschirmhöhe auf 0 animiert
+  /// (Einrutschen), beim Wischen an der Griffleiste direkt vom
+  /// Finger geführt, beim Loslassen entweder zurück auf 0
+  /// animiert oder (bei ausreichendem Versatz/Schwung) mitsamt
+  /// [_panelOpen] geschlossen.
+  double _sheetDragOffset = 0;
+
+  /// Ob die Griffleiste gerade mit dem Finger gezogen wird
+  /// (steuert die AnimatedContainer-Dauer: direkt vs. animiert).
+  bool _sheetDragging = false;
 
   /// Tasten-ID, für die [_buttonLabelController] gerade befüllt ist.
   String? _panelKeyId;
@@ -579,9 +613,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     final newWidth = (baseWidth + widthDelta)
         .clamp(0.25, columns.toDouble())
         .toDouble();
-    final newHeight = (baseHeight + heightDelta)
-        .clamp(0.25, 3.0)
-        .toDouble();
+    final newHeight = (baseHeight + heightDelta).clamp(0.25, 3.0).toDouble();
     if (newWidth == latest.effectiveW && newHeight == latest.effectiveH) {
       return;
     }
@@ -590,18 +622,25 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
         .toDouble();
     final newY = math.max(0.0, latest.effectiveY);
     final rect = roundKeyFreeformRect(
-      KeyFreeformRect(freeX: newX, freeY: newY, freeW: newWidth, freeH: newHeight),
+      KeyFreeformRect(
+        freeX: newX,
+        freeY: newY,
+        freeW: newWidth,
+        freeH: newHeight,
+      ),
     );
     _captureHistory();
     Haptics.press();
     try {
-      await ref.read(remoteRepositoryProvider).updateKeyFreeformLayout(
-        latest.id,
-        freeX: rect.freeX,
-        freeY: rect.freeY,
-        freeW: rect.freeW,
-        freeH: rect.freeH,
-      );
+      await ref
+          .read(remoteRepositoryProvider)
+          .updateKeyFreeformLayout(
+            latest.id,
+            freeX: rect.freeX,
+            freeY: rect.freeY,
+            freeW: rect.freeW,
+            freeH: rect.freeH,
+          );
     } on ArgumentError catch (error) {
       if (mounted) showAppSnackBar(context, '${error.message}', error: true);
     }
@@ -653,7 +692,19 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   /// Auswahl (ohne Panel) und öffnet das Panel dann gezielt.
   void _handleEditRequested(String keyId) {
     if (keyId != _selectedKeyId) _selectKey(keyId);
-    setState(() => _panelOpen = true);
+    setState(() {
+      _panelOpen = true;
+      // Das Sheet rutscht von unten ein: Startversatz = volle
+      // Bildschirmhöhe. Erst nach dem Einfügen des Overlays (Post-
+      // Frame) auf 0 zurücksetzen, damit der AnimatedContainer im
+      // Overlay die Fahrt als Animation mitmacht.
+      _sheetDragOffset = MediaQuery.sizeOf(context).height;
+      _sheetDragging = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_panelOpen) return;
+      setState(() => _sheetDragOffset = 0);
+    });
   }
 
   Future<void> _saveAppearance(
@@ -1031,17 +1082,13 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     // Das Panel ist nur nach expliziter Einladung (Stift-Overlay)
     // geöffnet; Auswahl allein zeigt stattdessen die Hinweisleiste.
     final showPanel = selectedKey != null && _panelOpen;
-    // Das Auswahl-Panel bekommt einen fest begrenzten Anteil der
-    // SICHTBAREN Bildschirmhöhe (ohne Tastatur) und scrollt intern –
-    // das Raster-Canvas behält den Rest und wächst/scrollt nur,
-    // wenn es höher als der verfügbare Platz ist. Bei offener
-    // Tastatur darf die feste Panel-Höhe die Column nie sprengen:
-    // das Panel ist unten als lockeres Flexible eingebaut und
-    // schrumpft bei Platzmangel (s. u.).
-    final mediaQuery = MediaQuery.of(context);
-    final visibleHeight =
-        mediaQuery.size.height - mediaQuery.viewInsets.bottom;
-    final panelHeight = math.min(470.0, visibleHeight * 0.48);
+    // Das Bearbeitungs-Sheet ist ein Vollbild-Overlay über dem
+    // Body (siehe [_buildButtonSheetOverlay]): Das Raster-Canvas
+    // behält immer die volle Höhe, das Sheet deckt es beim
+    // Öffnen komplett ab und lässt sich an der Griffleiste nach
+    // unten wegwischen. Die Hinweisleiste bleibt wie bisher
+    // unter dem Raster (liegt hinter dem Sheet, wenn es offen
+    // ist).
 
     return Scaffold(
       appBar: AppBar(
@@ -1063,69 +1110,56 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
           ],
         ),
       ),
-      body: Column(
+      body: Stack(
+        fit: StackFit.expand,
         children: <Widget>[
-          _buildToolbar(context, scheme, effectiveColumns, keys),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  RemoteLayoutEditor(
-                    keys: keys,
-                    gridColumns: effectiveColumns,
-                    keySpacing: effectiveSpacing,
-                    selectedKeyId: _selectedKeyId,
-                    appearanceOverrides: _appearanceOverrides,
-                    onSelected: _selectKey,
-                    onLayoutChanged: _handleLayoutChanged,
-                    onEditRequested: _handleEditRequested,
-                    onFreeformLayoutChanged: _handleFreeformLayoutChanged,
-                  ),
-                  if (keys.isEmpty) ...<Widget>[
-                    const SizedBox(height: 16),
-                    Text(
-                      'Noch keine Tasten. Tippe oben auf „Taste hinzufügen“ '
-                      'und wähle dabei Protokoll, Pronto-HEX oder '
-                      'Raw-Timings – mit Validierung und „Signal testen“. '
-                      'Die neue Taste erscheint im Raster und lässt sich '
-                      'von dort ziehen und in der Größe anpassen.',
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          if (!showPanel)
-            _buildHintBar(
-              context,
-              scheme,
-              hasKeys: keys.isNotEmpty,
-              selectedKey: selectedKey,
-            )
-          else
-            Flexible(
-              fit: FlexFit.loose,
-              child: Container(
-                key: ValueKey<String>('button-panel-${selectedKey.id}'),
-                height: panelHeight,
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerLow,
-                  border: Border(
-                    top: BorderSide(color: scheme.outlineVariant),
-                  ),
-                ),
+          Column(
+            children: <Widget>[
+              _buildToolbar(context, scheme, effectiveColumns, keys),
+              Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-                  child: _buildButtonPanel(context, scheme, selectedKey),
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      RemoteLayoutEditor(
+                        keys: keys,
+                        gridColumns: effectiveColumns,
+                        keySpacing: effectiveSpacing,
+                        selectedKeyId: _selectedKeyId,
+                        appearanceOverrides: _appearanceOverrides,
+                        onSelected: _selectKey,
+                        onLayoutChanged: _handleLayoutChanged,
+                        onEditRequested: _handleEditRequested,
+                        onFreeformLayoutChanged: _handleFreeformLayoutChanged,
+                      ),
+                      if (keys.isEmpty) ...<Widget>[
+                        const SizedBox(height: 16),
+                        Text(
+                          'Noch keine Tasten. Tippe oben auf „Taste hinzufügen“ '
+                          'und wähle dabei Protokoll, Pronto-HEX oder '
+                          'Raw-Timings – mit Validierung und „Signal testen“. '
+                          'Die neue Taste erscheint im Raster und lässt sich '
+                          'von dort ziehen und in der Größe anpassen.',
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
-            ),
+              _buildHintBar(
+                context,
+                scheme,
+                hasKeys: keys.isNotEmpty,
+                selectedKey: selectedKey,
+              ),
+            ],
+          ),
+          if (showPanel) _buildButtonSheetOverlay(context, scheme, selectedKey),
         ],
       ),
     );
@@ -1337,8 +1371,107 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   }
 
   // ---------------------------------------------------------------------
-  // Bearbeitungs-Panel für die gewählte Taste (Inhalt des Bereichs
-  // unter dem Raster; Scrollen übernimmt der Aufrufer)
+  // Bearbeitungs-Sheet (Vollbild) für die gewählte Taste
+  // ---------------------------------------------------------------------
+
+  /// Vollbild-Sheet der gewählten Taste: Deckt den Body-Bereich
+  /// (unter der AppBar) ab, oben mit Griffleiste. Nach unten
+  /// wischen (an der Griffleiste), Tippen auf den abgedunkelten
+  /// Hintergrund oder der X-Knopf im Panel schließen es wieder;
+  /// die Auswahl bleibt dabei bestehen (Stift-Overlay wird
+  /// wieder sichtbar). Der Inhalt ist das bisherige Panel
+  /// ([_buildButtonPanel]) in einem eigenen Scrollbereich.
+  Widget _buildButtonSheetOverlay(
+    BuildContext context,
+    ColorScheme scheme,
+    IrKey key,
+  ) {
+    // Hintergrund-Abdunklung folgt dem Wisch-Versatz: Beim
+    // Einrutschen (Versatz = volle Höhe) noch unsichtbar,
+    // ruhend 50 %, beim Wegwischen wieder abnehmend.
+    final dimAlpha = (0.5 * (1 - _sheetDragOffset / 300))
+        .clamp(0.0, 0.5)
+        .toDouble();
+    return Positioned.fill(
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          GestureDetector(
+            onTap: () {
+              Haptics.tap();
+              _flushLabelDraft();
+              setState(() => _panelOpen = false);
+            },
+            child: Container(color: Colors.black.withValues(alpha: dimAlpha)),
+          ),
+          AnimatedContainer(
+            duration: _sheetDragging
+                ? Duration.zero
+                : const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            padding: EdgeInsets.only(top: _sheetDragOffset),
+            child: Container(
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
+                ),
+                border: Border(top: BorderSide(color: scheme.outlineVariant)),
+              ),
+              child: Column(
+                children: <Widget>[
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onVerticalDragStart: (_) =>
+                        setState(() => _sheetDragging = true),
+                    onVerticalDragUpdate: (details) => setState(() {
+                      _sheetDragOffset = math.max(
+                        0.0,
+                        _sheetDragOffset + (details.primaryDelta ?? 0),
+                      );
+                    }),
+                    onVerticalDragEnd: (details) {
+                      final shouldClose =
+                          _sheetDragOffset > 120 ||
+                          (details.primaryVelocity ?? 0) > 700;
+                      if (shouldClose) _flushLabelDraft();
+                      setState(() {
+                        _sheetDragging = false;
+                        _sheetDragOffset = 0;
+                        if (shouldClose) _panelOpen = false;
+                      });
+                    },
+                    child: Container(
+                      height: 40,
+                      alignment: Alignment.center,
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: scheme.onSurfaceVariant.withValues(alpha: 0.5),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                      child: _buildButtonPanel(context, scheme, key),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // Bearbeitungs-Panel für die gewählte Taste (Inhalt des
+  // Vollbild-Sheets; Scrollen übernimmt das Sheet)
   // ---------------------------------------------------------------------
 
   Widget _buildButtonPanel(
@@ -1489,10 +1622,8 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
           points: widthPoints,
           canDecrease: widthPoints > 1,
           canIncrease: widthPoints < maxWidthPoints,
-          onDecrease: () =>
-              unawaited(_changeKeySize(key, widthDelta: -0.25)),
-          onIncrease: () =>
-              unawaited(_changeKeySize(key, widthDelta: 0.25)),
+          onDecrease: () => unawaited(_changeKeySize(key, widthDelta: -0.25)),
+          onIncrease: () => unawaited(_changeKeySize(key, widthDelta: 0.25)),
         ),
         _buildSizeStepperRow(
           scheme,
@@ -1500,10 +1631,8 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
           points: heightPoints,
           canDecrease: heightPoints > 1,
           canIncrease: heightPoints < maxHeightPoints,
-          onDecrease: () =>
-              unawaited(_changeKeySize(key, heightDelta: -0.25)),
-          onIncrease: () =>
-              unawaited(_changeKeySize(key, heightDelta: 0.25)),
+          onDecrease: () => unawaited(_changeKeySize(key, heightDelta: -0.25)),
+          onIncrease: () => unawaited(_changeKeySize(key, heightDelta: 0.25)),
         ),
         const SizedBox(height: 18),
         Text(
@@ -1717,33 +1846,57 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     );
   }
 
-  /// Form-Auswahl (alle Formen aus `IrButtonShape`, vier je Zeile).
-  /// Die Auswahl wird sofort per `updateKey` gespeichert; die
-  /// eigentliche Zeichen-Logik der Formen liegt in
-  /// `IrButtonTile` (`buttonShape`) und wird hier nur ausgewählt.
+  /// Form-Auswahl (alle Formen aus `IrButtonShape`) in festen
+  /// Familien-Zeilen übereinander: Basisformen, Halbkreis/Raute,
+  /// alle vier Dreiecke in einer Reihe, alle vier Sektoren in
+  /// einer Reihe – jede Form mit echter Silhouetten-Vorschau
+  /// (siehe [_ShapePreviewPainter]). Die Auswahl wird sofort per
+  /// `updateKey` gespeichert; die eigentliche Zeichen-Logik der
+  /// Formen liegt in `IrButtonTile` (`buttonShape`) und wird hier
+  /// nur ausgewählt.
   Widget _buildShapeSelector(
     BuildContext context,
     ColorScheme scheme,
     IrKey key,
     String currentShapeId,
   ) {
-    final shapes = IrButtonShape.values;
+    const rows = <List<IrButtonShape>>[
+      <IrButtonShape>[
+        IrButtonShape.rounded,
+        IrButtonShape.rect,
+        IrButtonShape.pill,
+        IrButtonShape.circle,
+      ],
+      <IrButtonShape>[IrButtonShape.semi, IrButtonShape.diamond],
+      <IrButtonShape>[
+        IrButtonShape.triUp,
+        IrButtonShape.triDown,
+        IrButtonShape.triLeft,
+        IrButtonShape.triRight,
+      ],
+      <IrButtonShape>[
+        IrButtonShape.wedgeUp,
+        IrButtonShape.wedgeDown,
+        IrButtonShape.wedgeLeft,
+        IrButtonShape.wedgeRight,
+      ],
+    ];
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        for (var start = 0; start < shapes.length; start += 4) ...<Widget>[
-          if (start > 0) const SizedBox(height: 8),
+        for (var r = 0; r < rows.length; r++) ...<Widget>[
+          if (r > 0) const SizedBox(height: 8),
           Row(
             children: <Widget>[
-              for (var i = start; i < math.min(start + 4, shapes.length); i++)
+              for (var i = 0; i < rows[r].length; i++)
                 Expanded(
                   child: Padding(
-                    padding: EdgeInsets.only(left: i == start ? 0 : 8),
+                    padding: EdgeInsets.only(left: i == 0 ? 0 : 8),
                     child: _buildShapeChoice(
                       context,
                       scheme,
-                      shape: shapes[i],
-                      selected: shapes[i].id == currentShapeId,
+                      shape: rows[r][i],
+                      selected: rows[r][i].id == currentShapeId,
                       onTap: () {
                         final latest = _keyById(_lastKeys, key.id) ?? key;
                         unawaited(
@@ -1752,7 +1905,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
                             label: _draftLabelOf(latest),
                             iconKey: _iconOf(latest),
                             colorValue: _colorOf(latest),
-                            buttonShape: shapes[i].id,
+                            buttonShape: rows[r][i].id,
                           ),
                         );
                       },
@@ -1801,12 +1954,17 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                _shapeIcon(
-                  shape,
-                  size: 22,
-                  color: selected
-                      ? scheme.onPrimaryContainer
-                      : scheme.onSurfaceVariant,
+                SizedBox(
+                  width: 30,
+                  height: 24,
+                  child: CustomPaint(
+                    painter: _ShapePreviewPainter(
+                      border: irButtonTileShapeBorder(shape.id, compact: false),
+                      color: selected
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurfaceVariant,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 3),
                 Text(
@@ -1826,51 +1984,6 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
         ),
       ),
     );
-  }
-
-  /// Symbol zur Tastenform – Material-Symbole, die der Silhouette
-  /// entsprechen; die Bezeichnung steht zusätzlich als Text darunter.
-  /// Die Richtungsformen (Dreieck und Sektor) nutzen dieselbe
-  /// Silhouette wie ihre Grundform und werden per [Transform.rotate]
-  /// kardinal gedreht: oben 0°, unten 180° (π), links −90° (−π/2),
-  /// rechts +90° (π/2).
-  Widget _shapeIcon(
-    IrButtonShape shape, {
-    required double size,
-    required Color color,
-  }) {
-    Widget triangle(double angle) => Transform.rotate(
-      angle: angle,
-      child: Icon(Icons.change_history_outlined, size: size, color: color),
-    );
-    Widget wedge(double angle) => Transform.rotate(
-      angle: angle,
-      child: Icon(Icons.pentagon_outlined, size: size, color: color),
-    );
-    return switch (shape) {
-      IrButtonShape.rounded =>
-        Icon(Icons.rounded_corner, size: size, color: color),
-      IrButtonShape.rect =>
-        Icon(Icons.rectangle_outlined, size: size, color: color),
-      IrButtonShape.pill =>
-        Icon(Icons.stadium_outlined, size: size, color: color),
-      IrButtonShape.circle =>
-        Icon(Icons.circle_outlined, size: size, color: color),
-      IrButtonShape.semi =>
-        Icon(Icons.brightness_4_outlined, size: size, color: color),
-      IrButtonShape.triUp => triangle(0),
-      IrButtonShape.triDown => triangle(math.pi),
-      IrButtonShape.triLeft => triangle(-math.pi / 2),
-      IrButtonShape.triRight => triangle(math.pi / 2),
-      IrButtonShape.diamond =>
-        Icon(Icons.diamond_outlined, size: size, color: color),
-      // Sektoren kardinal in Plus-Anordnung (Level oben, Leiser
-      // links, Lauter rechts, Effect unten) wie die Dreiecke.
-      IrButtonShape.wedgeUp => wedge(0),
-      IrButtonShape.wedgeDown => wedge(math.pi),
-      IrButtonShape.wedgeLeft => wedge(-math.pi / 2),
-      IrButtonShape.wedgeRight => wedge(math.pi / 2),
-    };
   }
 
   String _hexLabel(int colorValue) =>
@@ -1926,4 +2039,35 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
       ),
     );
   }
+}
+
+/// Echte Silhouetten-Vorschau einer Tastenform für die
+/// Form-Auswahl: Die Form wird auf einem 90×90-Rechteck berechnet
+/// (damit z. B. die Sektor-Ringvariante wie in echten großen
+/// Tasten gilt) und eingepasst in die Vorschaufläche gezeichnet.
+class _ShapePreviewPainter extends CustomPainter {
+  const _ShapePreviewPainter({required this.border, required this.color});
+
+  final ShapeBorder border;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    const base = 90.0;
+    final path = border.getOuterPath(const Rect.fromLTWH(0, 0, base, base));
+    final scale = math.min(size.width / base, size.height / base);
+    canvas.save();
+    canvas.translate(
+      (size.width - base * scale) / 2,
+      (size.height - base * scale) / 2,
+    );
+    canvas.scale(scale);
+    canvas.drawPath(path, Paint()..color = color);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_ShapePreviewPainter oldDelegate) =>
+      oldDelegate.border != border || oldDelegate.color != color;
 }
