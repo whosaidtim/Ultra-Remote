@@ -1474,6 +1474,45 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
   // Vollbild-Sheets; Scrollen übernimmt das Sheet)
   // ---------------------------------------------------------------------
 
+  /// Abschnitts-Kopf im Bearbeitungs-Sheet: kleines Icon in
+  /// Primärfarbe + fette Bezeichnung – gliedert das Panel in
+  /// klar unterscheidbare Bereiche (Bezeichnung, Größe, Form,
+  /// Symbol, Farbe).
+  Widget _panelSectionHeader(ColorScheme scheme, IconData icon, String title) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: <Widget>[
+          Icon(icon, size: 18, color: scheme.primary),
+          const SizedBox(width: 8),
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurface,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Abgesetzte Karten-Fläche für einen Panel-Abschnitt
+  /// (Größe, Symbol): eigene Hintergrundfarbe + feine Kontur,
+  /// damit die Bereiche sich vom Sheet-Hintergrund abheben.
+  Widget _panelSectionCard(ColorScheme scheme, Widget child) {
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+      ),
+      padding: const EdgeInsets.all(14),
+      child: child,
+    );
+  }
+
   Widget _buildButtonPanel(
     BuildContext context,
     ColorScheme scheme,
@@ -1509,7 +1548,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
                 children: <Widget>[
                   Text(
                     'Ausgewählte Taste',
-                    style: Theme.of(context).textTheme.titleMedium
+                    style: Theme.of(context).textTheme.titleLarge
                         ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 2),
@@ -1525,28 +1564,24 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
                 ],
               ),
             ),
-            IconButton(
-              tooltip: 'Bearbeitungsbereich schließen',
-              onPressed: () {
-                Haptics.tap();
-                _flushLabelDraft();
-                setState(() => _panelOpen = false);
-              },
-              icon: const Icon(Icons.close, size: 20),
-            ),
-            IconButton(
+            // Kein X mehr: Das Sheet schließt über die Griffleiste
+            // (nach unten wischen) oder durch Tippen auf den
+            // abgedunkelten Hintergrund.
+            IconButton.filledTonal(
               tooltip: 'Taste duplizieren',
               onPressed: () => _duplicateKey(key),
               icon: const Icon(Icons.content_copy_outlined, size: 20),
             ),
-            IconButton(
+            const SizedBox(width: 8),
+            IconButton.filledTonal(
               tooltip: 'Löschen',
               onPressed: () => _deleteKey(key),
               icon: Icon(Icons.delete_outline, size: 20, color: scheme.error),
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 20),
+        _panelSectionHeader(scheme, Icons.text_fields_outlined, 'Bezeichnung'),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -1576,7 +1611,7 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
               padding: const EdgeInsets.only(top: 8),
               // Anzeige ein-/ausblenden: Der Text bleibt gespeichert
               // (Export-Fallback), die Taste zeigt dann nur das Symbol.
-              child: IconButton(
+              child: IconButton.filledTonal(
                 tooltip: currentShowLabel
                     ? 'Bezeichnung ausblenden'
                     : 'Bezeichnung anzeigen',
@@ -1605,103 +1640,99 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 22),
         // Größe: Stepper in Punkten (Viertelraster) – zusätzlich zum
-        // Zwei-Finger-Pinch irgendwo im Raster.
-        Text(
-          'Größe (Punkte)',
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurfaceVariant,
+        // Zwei-Finger-Pinch irgendwo im Raster. Als eigene Karte
+        // mit beiden Zeilen und Trennlinie.
+        _panelSectionHeader(scheme, Icons.straighten_outlined, 'Größe'),
+        _panelSectionCard(
+          scheme,
+          Column(
+            children: <Widget>[
+              _buildSizeStepperRow(
+                scheme,
+                label: 'Breite',
+                points: widthPoints,
+                canDecrease: widthPoints > 1,
+                canIncrease: widthPoints < maxWidthPoints,
+                onDecrease: () =>
+                    unawaited(_changeKeySize(key, widthDelta: -0.25)),
+                onIncrease: () =>
+                    unawaited(_changeKeySize(key, widthDelta: 0.25)),
+              ),
+              Divider(height: 1, color: scheme.outlineVariant),
+              _buildSizeStepperRow(
+                scheme,
+                label: 'Höhe',
+                points: heightPoints,
+                canDecrease: heightPoints > 1,
+                canIncrease: heightPoints < maxHeightPoints,
+                onDecrease: () =>
+                    unawaited(_changeKeySize(key, heightDelta: -0.25)),
+                onIncrease: () =>
+                    unawaited(_changeKeySize(key, heightDelta: 0.25)),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 4),
-        _buildSizeStepperRow(
-          scheme,
-          label: 'Breite',
-          points: widthPoints,
-          canDecrease: widthPoints > 1,
-          canIncrease: widthPoints < maxWidthPoints,
-          onDecrease: () => unawaited(_changeKeySize(key, widthDelta: -0.25)),
-          onIncrease: () => unawaited(_changeKeySize(key, widthDelta: 0.25)),
-        ),
-        _buildSizeStepperRow(
-          scheme,
-          label: 'Höhe',
-          points: heightPoints,
-          canDecrease: heightPoints > 1,
-          canIncrease: heightPoints < maxHeightPoints,
-          onDecrease: () => unawaited(_changeKeySize(key, heightDelta: -0.25)),
-          onIncrease: () => unawaited(_changeKeySize(key, heightDelta: 0.25)),
-        ),
-        const SizedBox(height: 18),
-        Text(
-          'Form',
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 22),
+        _panelSectionHeader(scheme, Icons.pentagon_outlined, 'Form'),
         _buildShapeSelector(context, scheme, key, currentShapeId),
-        const SizedBox(height: 18),
-        Row(
-          children: <Widget>[
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: scheme.secondaryContainer,
-                borderRadius: BorderRadius.circular(12),
+        const SizedBox(height: 22),
+        _panelSectionHeader(scheme, Icons.emoji_symbols_outlined, 'Symbol'),
+        _panelSectionCard(
+          scheme,
+          Row(
+            children: <Widget>[
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: scheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                // Eigene Glyphen (Sonne +/−, K+/K−) als Widget zeichnen,
+                // alle übrigen Symbole wie bisher als `Icon`.
+                child: currentIcon != null
+                    ? IconCatalog.iconWidget(
+                        currentIconKey!,
+                        size: 22,
+                        color: scheme.onSecondaryContainer,
+                      )
+                    : Icon(
+                        Icons.block,
+                        size: 22,
+                        color: scheme.onSecondaryContainer,
+                      ),
               ),
-              // Eigene Glyphen (Sonne +/−, K+/K−) als Widget zeichnen,
-              // alle übrigen Symbole wie bisher als `Icon`.
-              child: currentIcon != null
-                  ? IconCatalog.iconWidget(
-                      currentIconKey!,
-                      size: 22,
-                      color: scheme.onSecondaryContainer,
-                    )
-                  : Icon(
-                      Icons.block,
-                      size: 22,
-                      color: scheme.onSecondaryContainer,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      currentIconKey == null
+                          ? 'Kein Symbol'
+                          : buttonFallbackLabel(currentIconKey),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurface,
+                      ),
                     ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  const Text(
-                    'Symbol',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  Text(
-                    currentIconKey == null
-                        ? 'Kein Symbol'
-                        : buttonFallbackLabel(currentIconKey),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: scheme.onSurfaceVariant),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            FilledButton.tonal(
-              onPressed: () => _openIconPicker(key),
-              child: const Text('Ändern'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        Text(
-          'Farbe',
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurfaceVariant,
+              FilledButton.tonal(
+                onPressed: () => _openIconPicker(key),
+                child: const Text('Ändern'),
+              ),
+            ],
           ),
         ),
+        const SizedBox(height: 22),
+        _panelSectionHeader(scheme, Icons.palette_outlined, 'Farbe'),
         const SizedBox(height: 10),
         Row(
           children: <Widget>[
@@ -1800,9 +1831,10 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     );
   }
 
-  /// Eine Größen-Zeile des Panels: Bezeichnung links, Minus-/Plus-
-  /// IconButton mit Punkte-Anzeige in der Mitte; an den Grenzwerten
-  /// ist die jeweilige Richtung deaktiviert.
+  /// Eine Größen-Zeile des Panels: Bezeichnung links, rechts der
+  /// Stepper aus abgesetzten Minus-/Plus-Knöpfen mit fetter
+  /// Punkte-Anzeige dazwischen; an den Grenzwerten ist die
+  /// jeweilige Richtung deaktiviert.
   Widget _buildSizeStepperRow(
     ColorScheme scheme, {
     required String label,
@@ -1812,37 +1844,39 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     required VoidCallback onDecrease,
     required VoidCallback onIncrease,
   }) {
-    return Row(
-      children: <Widget>[
-        SizedBox(
-          width: 64,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurfaceVariant,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurface,
+              ),
             ),
           ),
-        ),
-        IconButton(
-          tooltip: '$label verringern',
-          onPressed: canDecrease ? onDecrease : null,
-          icon: const Icon(Icons.remove, size: 20),
-        ),
-        SizedBox(
-          width: 40,
-          child: Text(
-            '$points',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontWeight: FontWeight.w600),
+          IconButton.filledTonal(
+            tooltip: '$label verringern',
+            onPressed: canDecrease ? onDecrease : null,
+            icon: const Icon(Icons.remove, size: 18),
           ),
-        ),
-        IconButton(
-          tooltip: '$label vergrößern',
-          onPressed: canIncrease ? onIncrease : null,
-          icon: const Icon(Icons.add, size: 20),
-        ),
-      ],
+          SizedBox(
+            width: 52,
+            child: Text(
+              '$points',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+          ),
+          IconButton.filledTonal(
+            tooltip: '$label vergrößern',
+            onPressed: canIncrease ? onIncrease : null,
+            icon: const Icon(Icons.add, size: 18),
+          ),
+        ],
+      ),
     );
   }
 
