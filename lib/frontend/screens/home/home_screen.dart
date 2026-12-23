@@ -166,7 +166,7 @@ class HomeScreen extends ConsumerWidget {
           // Gemeinsame Startliste: alle Fernbedienungen ohne Raum
           // plus Favoriten aus Räumen (dedupliziert; Favoriten mit
           // Stern markiert). Leer = Sektion komplett ausgeblendet.
-          // Ab der 6. Fernbedienung scrollt die Liste eigenständig
+          // Ab der 5. Fernbedienung scrollt die Liste eigenständig
           // (Höhe gedeckelt), sodass die Räume spätestens auf halber
           // Bildschirmhöhe beginnen.
           // -------------------------------------------------------------
@@ -193,20 +193,24 @@ class HomeScreen extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    // Obergrenze: höchstens 5 Zeilen sichtbar und
+                    // Obergrenze: höchstens 4 Zeilen sichtbar und
                     // die Räume beginnen spätestens auf halber
                     // Bildschirmhöhe (Vorlauf für AppBar, ggf.
                     // Hardware-Banner und Sektionskopf abgezogen).
                     maxHeight: math.min(
-                      5 * 74.0,
+                      4 * 74.0,
                       math.max(
                         160.0,
                         MediaQuery.sizeOf(context).height * 0.5 - 170,
                       ),
                     ),
                   ),
+                  // shrinkWrap: Die Liste nimmt nur bei wenigen
+                  // Einträgen deren Höhe ein (keine Leerfläche
+                  // darunter); über dem Deckel scrollt sie intern.
                   child: remotesSetting.mode == SortMode.custom
                       ? ReorderableListView.builder(
+                          shrinkWrap: true,
                           buildDefaultDragHandles: false,
                           itemCount: homeList.length,
                           onReorderItem: reorderRemotes,
@@ -242,6 +246,7 @@ class HomeScreen extends ConsumerWidget {
                           },
                         )
                       : ListView.builder(
+                          shrinkWrap: true,
                           itemCount: homeList.length,
                           itemBuilder: (context, index) {
                             final remote = homeList[index];
