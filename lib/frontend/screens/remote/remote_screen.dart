@@ -10,7 +10,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../backend/exchange/ultraremote_service.dart';
 import '../../../backend/flipper/flipper_signal_converter.dart';
+import '../../../backend/models/gradient_spec.dart';
 import '../../../backend/models/ir_key.dart';
+import '../../../backend/models/popup_code.dart';
 import '../../../backend/models/remote_device.dart';
 import '../../dialogs/add_key_source.dart';
 import '../../dialogs/remote_actions.dart';
@@ -22,6 +24,7 @@ import '../../utils/haptics.dart';
 import '../../widgets/ir_hardware_banner.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/ir_button_tile.dart';
+import '../../widgets/popup_keypad.dart';
 
 /// Ansicht einer Fernbedienung: Tastenraster mit haptischem Feedback,
 /// Senden per Fingertipp und Bearbeiten per Langdruck.
@@ -216,6 +219,21 @@ class RemoteScreen extends ConsumerWidget {
 
   Future<void> _pressKey(BuildContext context, WidgetRef ref, IrKey key) async {
     Haptics.tap();
+    // Popup-Taste: Raster mit den frei belegten Einträgen öffnen,
+    // der gewählte Eintrag wird gesendet.
+    if (isPopupCode(key.code)) {
+      final entry = await showPopupKeypad(
+        context,
+        entries: popupEntriesOf(key.code),
+        title: key.label,
+      );
+      final code = entry?.code;
+      if (code == null || !context.mounted) return;
+      final outcome = await ref.read(irSendServiceProvider).sendCode(code);
+      if (!context.mounted) return;
+      showSendOutcome(context, outcome);
+      return;
+    }
     final outcome = await ref.read(irSendServiceProvider).sendCode(key.code);
     if (!context.mounted) return;
     showSendOutcome(context, outcome);
@@ -579,12 +597,17 @@ class RemoteScreen extends ConsumerWidget {
                       itemCount: placements.length,
                       itemBuilder: (context, index) {
                         final key = placements[index].key;
+                        final gradient = gradientSpecOf(key.code);
                         return IrButtonTile(
                           key: ValueKey<String>('ir-key-${key.id}'),
                           label: key.label,
                           iconKey: key.iconKey,
                           accent: key.iconKey == 'power',
                           colorValue: key.colorValue,
+                          gradientColors: gradient?.colors
+                              .map((value) => Color(value))
+                              .toList(),
+                          gradientRing: gradient?.style == GradientStyle.ring,
                           buttonShape: key.buttonShape,
                           showLabel: key.showLabel,
                           shadowMaskPath: shadowMaskPath,

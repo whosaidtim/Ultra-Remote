@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../backend/models/gradient_spec.dart';
 import '../../backend/models/ir_key.dart';
 import '../../backend/util/button_naming.dart';
 import '../utils/haptics.dart';
@@ -1116,12 +1117,9 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
           // `Positioned`-Maßen (inkl. Sektor-Ausblutung).
           Path? shadowMaskPath;
           Path? shadowMaskHolesPath;
-          if (scheme.brightness == Brightness.light &&
-              renderKeys.isNotEmpty) {
+          if (scheme.brightness == Brightness.light && renderKeys.isNotEmpty) {
             final shapes = <({Rect rect, ShapeBorder border})>[];
-            final signature = StringBuffer(
-              '$columns|$cellWidth|$_spacing',
-            );
+            final signature = StringBuffer('$columns|$cellWidth|$_spacing');
             for (final key in renderKeys) {
               final rect = rects[key.id];
               if (rect == null) continue;
@@ -1174,106 +1172,106 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: <Widget>[
-                // Feines zweistufiges Hintergrundraster (nur Editor,
-                // nicht die Remote-Ansicht): Minor-Linien alle
-                // Viertelzelle, Major-Linien je ganze Zelle, Farben
-                // ausschließlich aus dem ColorScheme (modernes
-                // Material You statt Blueprint-Blau). Rein zeichnerisch
-                // (IgnorePointer) – Drag-/Drop-Erkennung unverändert.
-                // Die Linien folgen exakt den Zellrändern inkl.
-                // Abstand und skalieren daher mit der Spaltenzahl.
-                Positioned.fill(
-                  child: RepaintBoundary(
-                    child: IgnorePointer(
-                      child: CustomPaint(
-                        painter: _EditorGridPainter(
-                          columns: columns,
-                          rows: displayRows,
-                          cellWidth: cellWidth,
-                          cellHeight: cellHeight,
-                          spacing: _spacing,
-                          margin: _spacing,
-                          minorColor: scheme.onSurfaceVariant.withValues(
-                            alpha: 0.14,
+                  // Feines zweistufiges Hintergrundraster (nur Editor,
+                  // nicht die Remote-Ansicht): Minor-Linien alle
+                  // Viertelzelle, Major-Linien je ganze Zelle, Farben
+                  // ausschließlich aus dem ColorScheme (modernes
+                  // Material You statt Blueprint-Blau). Rein zeichnerisch
+                  // (IgnorePointer) – Drag-/Drop-Erkennung unverändert.
+                  // Die Linien folgen exakt den Zellrändern inkl.
+                  // Abstand und skalieren daher mit der Spaltenzahl.
+                  Positioned.fill(
+                    child: RepaintBoundary(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: _EditorGridPainter(
+                            columns: columns,
+                            rows: displayRows,
+                            cellWidth: cellWidth,
+                            cellHeight: cellHeight,
+                            spacing: _spacing,
+                            margin: _spacing,
+                            minorColor: scheme.onSurfaceVariant.withValues(
+                              alpha: 0.14,
+                            ),
+                            majorColor: scheme.primary.withValues(alpha: 0.24),
                           ),
-                          majorColor: scheme.primary.withValues(alpha: 0.24),
                         ),
                       ),
                     ),
                   ),
-                ),
-                // Leere Zellen inkl. Drop-Ziele unter den Tasten.
-                for (var row = 0; row < displayRows; row++)
-                  for (var column = 0; column < columns; column++)
+                  // Leere Zellen inkl. Drop-Ziele unter den Tasten.
+                  for (var row = 0; row < displayRows; row++)
+                    for (var column = 0; column < columns; column++)
+                      Positioned(
+                        left: leftFor(column.toDouble()),
+                        top: topFor(row.toDouble()),
+                        width: cellWidth,
+                        height: cellHeight,
+                        child: RepaintBoundary(
+                          child: _buildCellTarget(
+                            context,
+                            scheme,
+                            Offset(column.toDouble(), row.toDouble()),
+                          ),
+                        ),
+                      ),
+                  // Drop-Vorschau: freies Rechteck der gezogenen Taste,
+                  // exakt unter dem Zeiger (kein Zell-Sprung). Die
+                  // gezogene Taste selbst zeigt das Draggable-Feedback.
+                  if (previewRect != null)
                     Positioned(
-                      left: leftFor(column.toDouble()),
-                      top: topFor(row.toDouble()),
-                      width: cellWidth,
-                      height: cellHeight,
-                      child: RepaintBoundary(
-                        child: _buildCellTarget(
-                          context,
-                          scheme,
-                          Offset(column.toDouble(), row.toDouble()),
+                      left: leftFor(previewRect.freeX),
+                      top: topFor(previewRect.freeY),
+                      width: widthFor(previewRect.freeW),
+                      height: heightFor(previewRect.freeH),
+                      child: IgnorePointer(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: scheme.primary.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: scheme.primary, width: 2),
+                          ),
                         ),
                       ),
                     ),
-                // Drop-Vorschau: freies Rechteck der gezogenen Taste,
-                // exakt unter dem Zeiger (kein Zell-Sprung). Die
-                // gezogene Taste selbst zeigt das Draggable-Feedback.
-                if (previewRect != null)
-                  Positioned(
-                    left: leftFor(previewRect.freeX),
-                    top: topFor(previewRect.freeY),
-                    width: widthFor(previewRect.freeW),
-                    height: heightFor(previewRect.freeH),
-                    child: IgnorePointer(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: scheme.primary.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: scheme.primary, width: 2),
+                  // Die Tasten selbst (Raster- und Freiform-Lage je
+                  // über ihr aufgelöstes Rechteck in Raster-Einheiten).
+                  // Sektor-Kacheln (`wedge*`) bluten dabei reine Anzeige:
+                  // je halber Abstand nach außen (left/top − Abstand/2,
+                  // Breite/Höhe + Abstand), sodass Nachbar-Segmente
+                  // lückenlos aneinanderstoßen, während alle anderen
+                  // Formen den Abstand behalten. Die Raster-Logik
+                  // (Positionen, Drag, Drop, Snapping in Einheiten) und
+                  // die Ghost-/Drop-Outline oben bleiben unverändert.
+                  for (final key in renderKeys)
+                    if (rects.containsKey(key.id))
+                      Positioned(
+                        left:
+                            leftFor(rects[key.id]!.freeX) -
+                            (_isWedgeKey(key) ? _spacing / 2 : 0.0),
+                        top:
+                            topFor(rects[key.id]!.freeY) -
+                            (_isWedgeKey(key) ? _spacing / 2 : 0.0),
+                        width:
+                            widthFor(rects[key.id]!.freeW) +
+                            (_isWedgeKey(key) ? _spacing : 0.0),
+                        height:
+                            heightFor(rects[key.id]!.freeH) +
+                            (_isWedgeKey(key) ? _spacing : 0.0),
+                        child: RepaintBoundary(
+                          child: _buildTile(
+                            context,
+                            scheme,
+                            key: key,
+                            rect: rects[key.id]!,
+                            cellWidth: cellWidth,
+                            cellHeight: cellHeight,
+                            shadowMaskPath: shadowMaskPath,
+                            shadowMaskHolesPath: shadowMaskHolesPath,
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                // Die Tasten selbst (Raster- und Freiform-Lage je
-                // über ihr aufgelöstes Rechteck in Raster-Einheiten).
-                // Sektor-Kacheln (`wedge*`) bluten dabei reine Anzeige:
-                // je halber Abstand nach außen (left/top − Abstand/2,
-                // Breite/Höhe + Abstand), sodass Nachbar-Segmente
-                // lückenlos aneinanderstoßen, während alle anderen
-                // Formen den Abstand behalten. Die Raster-Logik
-                // (Positionen, Drag, Drop, Snapping in Einheiten) und
-                // die Ghost-/Drop-Outline oben bleiben unverändert.
-                for (final key in renderKeys)
-                  if (rects.containsKey(key.id))
-                    Positioned(
-                      left:
-                          leftFor(rects[key.id]!.freeX) -
-                          (_isWedgeKey(key) ? _spacing / 2 : 0.0),
-                      top:
-                          topFor(rects[key.id]!.freeY) -
-                          (_isWedgeKey(key) ? _spacing / 2 : 0.0),
-                      width:
-                          widthFor(rects[key.id]!.freeW) +
-                          (_isWedgeKey(key) ? _spacing : 0.0),
-                      height:
-                          heightFor(rects[key.id]!.freeH) +
-                          (_isWedgeKey(key) ? _spacing : 0.0),
-                      child: RepaintBoundary(
-                        child: _buildTile(
-                          context,
-                          scheme,
-                          key: key,
-                          rect: rects[key.id]!,
-                          cellWidth: cellWidth,
-                          cellHeight: cellHeight,
-                          shadowMaskPath: shadowMaskPath,
-                          shadowMaskHolesPath: shadowMaskHolesPath,
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -1499,6 +1497,9 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
       hasOverride ? override.buttonShape : key.buttonShape,
     );
     final showLabel = hasOverride ? override.showLabel : key.showLabel;
+    // Farbverlauf kommt aus den Code-Parametern (Live-Overrides
+    // des Panels kennen ihn nicht; gespeichert wird er sofort).
+    final gradient = gradientSpecOf(key.code);
 
     final tile = IrButtonTile(
       label: labelText,
@@ -1509,6 +1510,8 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
       // eigene Farbe) ihre Hervorhebung.
       accent: iconKey == 'power' && !hasOverride,
       colorValue: colorValue,
+      gradientColors: gradient?.colors.map((value) => Color(value)).toList(),
+      gradientRing: gradient?.style == GradientStyle.ring,
       buttonShape: shape,
       shadowMaskPath: shadowMaskPath,
       shadowMaskHolesPath: shadowMaskHolesPath,
@@ -1608,8 +1611,7 @@ class _EditorGridPainter extends CustomPainter {
     // Randstreifen (margin an allen vier Seiten) bleiben frei,
     // damit der Abstand/Padding als leere Fläche sichtbar wird
     // statt von Linien durchzogen zu wirken.
-    final rightEdge =
-        margin + columns * cellWidth + (columns - 1) * spacing;
+    final rightEdge = margin + columns * cellWidth + (columns - 1) * spacing;
     final bottomEdge = margin + rows * cellHeight + (rows - 1) * spacing;
     canvas.clipRect(Rect.fromLTRB(margin, margin, rightEdge, bottomEdge));
 

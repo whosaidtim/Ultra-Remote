@@ -6,11 +6,14 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../backend/ir/ir_code_describer.dart';
+import '../../../backend/models/gradient_spec.dart';
 import '../../../backend/models/ir_key.dart';
+import '../../../backend/models/popup_code.dart';
 import '../../../backend/models/remote_device.dart';
 import '../../dialogs/add_key_source.dart';
 import '../../dialogs/button_source_picker.dart';
 import '../../dialogs/common_dialogs.dart';
+import '../../dialogs/popup_editor_dialog.dart';
 import '../../dialogs/signal_editor_dialog.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/remote_providers.dart';
@@ -19,6 +22,7 @@ import '../../utils/feedback.dart';
 import '../../utils/haptics.dart';
 import '../../utils/icon_catalog.dart';
 import '../../widgets/color_picker.dart';
+import '../../widgets/gradient_picker.dart';
 import '../../widgets/ir_button_tile.dart';
 import '../../widgets/remote_layout_editor.dart';
 
@@ -899,6 +903,62 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     }
   }
 
+  /// Öffnet den Popup-Tasten-Editor für die gewählte Taste und
+  /// speichert die Einträge als Popup-Code (ein evtl. vorhandener
+  /// Farbverlauf wird in die neuen Code-Parameter übernommen).
+  Future<void> _openPopupEditor(IrKey key) async {
+    final latest = _keyById(_lastKeys, key.id) ?? key;
+    final result = await showPopupEditorDialog(
+      context,
+      initialEntries: popupEntriesOf(latest.code),
+    );
+    if (result == null || !mounted) return;
+    Haptics.tap();
+    _captureHistory();
+    final repository = ref.read(remoteRepositoryProvider);
+    await repository.updateKey(
+      latest.copyWith(
+        code: withGradient(buildPopupCode(result), gradientSpecOf(latest.code)),
+        colorValue: _colorOf(latest),
+        clearColor: _colorOf(latest) == null,
+        buttonShape: _shapeOf(latest),
+        showLabel: _showLabelOf(latest),
+      ),
+    );
+    if (!mounted) return;
+    showAppSnackBar(context, 'Popup-Tasten gespeichert (${result.length}).');
+  }
+
+  /// Öffnet den Farbverlauf-Picker für die gewählte Taste und
+  /// schreibt die Auswahl in die Code-Parameter (Füllung oder
+  /// Ring, 2–4 eigene Farben). Der Picker liefert null bei
+  /// Abbruch und `GradientSpec.empty()` zum Entfernen.
+  Future<void> _openGradientPicker(IrKey key) async {
+    final latest = _keyById(_lastKeys, key.id) ?? key;
+    final picked = await showGradientPickerDialog(
+      context,
+      initial: gradientSpecOf(latest.code),
+    );
+    if (picked == null || !mounted) return;
+    Haptics.tap();
+    _captureHistory();
+    final repository = ref.read(remoteRepositoryProvider);
+    await repository.updateKey(
+      latest.copyWith(
+        code: withGradient(latest.code, picked),
+        colorValue: _colorOf(latest),
+        clearColor: _colorOf(latest) == null,
+        buttonShape: _shapeOf(latest),
+        showLabel: _showLabelOf(latest),
+      ),
+    );
+    if (!mounted) return;
+    showAppSnackBar(
+      context,
+      picked.isEmpty ? 'Farbverlauf entfernt.' : 'Farbverlauf gespeichert.',
+    );
+  }
+
   Future<void> _openSignalEditor({IrKey? existing}) async {
     final repository = ref.read(remoteRepositoryProvider);
     final result = await showSignalEditorDialog(
@@ -937,7 +997,9 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
             label: result.label,
             iconKey: result.iconKey,
             clearIcon: result.iconKey == null,
-            code: result.code,
+            // Farbverlauf des bisherigen Signals erhalten (der
+            // Formular-Code kennt ihn nicht).
+            code: withGradient(result.code, gradientSpecOf(latest.code)),
             colorValue: _colorOf(latest),
             clearColor: _colorOf(latest) == null,
             buttonShape: _shapeOf(latest),
@@ -1818,14 +1880,39 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
           icon: const Icon(Icons.palette_outlined, size: 18),
           label: const Text('Eigene Farbe'),
         ),
-        const SizedBox(height: 18),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.tonalIcon(
-            onPressed: () => _openSignalEditor(existing: key),
-            icon: const Icon(Icons.sensors, size: 18),
-            label: const Text('Signal bearbeiten'),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: () => unawaited(_openGradientPicker(key)),
+          icon: const Icon(Icons.gradient_outlined, size: 18),
+          label: Text(
+            gradientSpecOf(key.code) == null
+                ? 'Farbverlauf'
+                : 'Farbverlauf ändern',
           ),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: FilledButton.tonalIcon(
+                onPressed: () => unawaited(_openPopupEditor(key)),
+                icon: const Icon(Icons.apps_outlined, size: 18),
+                label: Text(
+                  isPopupCode(key.code)
+                      ? 'Popup-Tasten ändern'
+                      : 'Popup-Tasten',
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton.tonalIcon(
+                onPressed: () => _openSignalEditor(existing: key),
+                icon: const Icon(Icons.sensors, size: 18),
+                label: const Text('Signal bearbeiten'),
+              ),
+            ),
+          ],
         ),
       ],
     );
