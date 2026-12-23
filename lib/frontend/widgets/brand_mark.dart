@@ -270,28 +270,30 @@ class BrandMark extends StatelessWidget {
       child = Icon(glyph, size: logoExtent, color: foreground);
     } else if (asset != null) {
       final grayscale = _grayscaleBrandKeys.contains(key);
-      child = asset.endsWith('.png')
-          ? Image.asset(
-              asset,
-              width: logoExtent,
-              height: logoExtent,
-              fit: BoxFit.contain,
-              color: grayscale ? null : foreground,
-              frameBuilder: (context, child, frame, synchronousCall) =>
-                  (synchronousCall || frame != null)
-                  ? child
-                  : _initialsText(key, foreground),
-            )
-          : SvgPicture.asset(
-              asset,
-              width: logoExtent,
-              height: logoExtent,
-              fit: BoxFit.contain,
-              colorFilter: grayscale
-                  ? null
-                  : ColorFilter.mode(foreground, BlendMode.srcIn),
-              placeholderBuilder: (_) => _initialsText(key, foreground),
-            );
+      // Feste quadratische Außenbox: Nur über straffe
+      // Vorgaben bleibt die Logo-Breite wirklich begrenzt
+      // (flutter_svg zieht sonst auf die volle Breite auf).
+      child = SizedBox.square(
+        dimension: logoExtent,
+        child: asset.endsWith('.png')
+            ? Image.asset(
+                asset,
+                fit: BoxFit.contain,
+                color: grayscale ? null : foreground,
+                frameBuilder: (context, child, frame, synchronousCall) =>
+                    (synchronousCall || frame != null)
+                    ? child
+                    : _initialsText(key, foreground),
+              )
+            : SvgPicture.asset(
+                asset,
+                fit: BoxFit.contain,
+                colorFilter: grayscale
+                    ? null
+                    : ColorFilter.mode(foreground, BlendMode.srcIn),
+                placeholderBuilder: (_) => _initialsText(key, foreground),
+              ),
+      );
     } else {
       child = _initialsText(key, foreground);
     }
