@@ -37,6 +37,17 @@ class IrButtonTile extends StatefulWidget {
   /// gesetzte Farbe schlägt die Akzentdarstellung.
   final int? colorValue;
 
+  /// Farben eines Farbverlaufs auf der Taste (diagonal von oben-links
+  /// nach unten-rechts). Ab 2 Farben aktiv: Bei Füllung füllt der
+  /// Verlauf die ganze Silhouette, im Ringmodus (siehe [gradientRing])
+  /// malt er nur einen Ring am Rand. Weniger als 2 Farben = wie bisher
+  /// ohne Verlauf.
+  final List<Color>? gradientColors;
+
+  /// `true` = Farbverlauf nur als Ring am Rand (normale Füllung bleibt),
+  /// `false` = Farbverlauf füllt die ganze Taste.
+  final bool gradientRing;
+
   /// Form der Taste als String-Schlüssel (Backend-API `buttonShape`):
   /// `'rounded'` (Standard), `'rect'`, `'pill'`, `'circle'`, `'semi'`,
   /// `'triangle'`, `'diamond'` oder `'wedge'`. Für Steuerkreuz-Segmente, die
@@ -79,6 +90,8 @@ class IrButtonTile extends StatefulWidget {
     this.enabled = true,
     this.showLabel = true,
     this.colorValue,
+    this.gradientColors,
+    this.gradientRing = false,
     this.buttonShape = 'rounded',
     this.shadowMaskPath,
     this.shadowMaskHolesPath,
@@ -123,6 +136,20 @@ class _IrButtonTileState extends State<IrButtonTile> {
     final iconColor = customColor != null
         ? foreground
         : (widget.accent ? scheme.onErrorContainer : scheme.primary);
+    // Farbverlauf: erst ab 2 Farben aktiv. Ausgeblendete Tasten
+    // bekommen einen abgeblassten Verlauf (wie die Hintergrundfarbe).
+    final List<Color> gradientPaintColors =
+        (widget.gradientColors?.length ?? 0) >= 2
+        ? widget.gradientColors!
+              .map(
+                (color) => widget.enabled
+                    ? color
+                    : color.withValues(alpha: color.a * 0.45),
+              )
+              .toList()
+        : const <Color>[];
+    final bool hasGradient = gradientPaintColors.length >= 2;
+    final bool gradientFill = hasGradient && !widget.gradientRing;
     // Tatsächliche Symbolfarbe (ausgeblendete Tasten blasser) und
     // Render-Helfer: eigene Glyphen (Sonne +/−, K+/K−) werden als
     // Widget gezeichnet, alle übrigen Symbole wie bisher als `Icon`.
@@ -172,7 +199,12 @@ class _IrButtonTileState extends State<IrButtonTile> {
         duration: const Duration(milliseconds: 90),
         curve: Curves.easeOut,
         child: Material(
-          color: widget.enabled
+          // Füllender Farbverlauf malt die Silhouette selbst (siehe
+          // `_IrButtonGradientPainter` unten), die Material-Füllung
+          // bleibt dann transparent.
+          color: gradientFill
+              ? Colors.transparent
+              : widget.enabled
               ? background
               : customColor != null
               ? customColor.withValues(alpha: 0.45)
@@ -192,181 +224,224 @@ class _IrButtonTileState extends State<IrButtonTile> {
                 ? scheme.onErrorContainer.withValues(alpha: 0.12)
                 : scheme.primary.withValues(alpha: 0.12),
             highlightColor: Colors.transparent,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-              child: Center(
-                child: widget.compact && icon != null
-                    ? Transform.translate(
-                        offset: Offset(0, compactDy),
-                        child: iconAt(26),
-                      )
-                    : LayoutBuilder(
-                        builder: (context, constraints) {
-                          // Kleine Zellen (z. B. viele Spalten im Raster):
-                          // Symbol kleiner und nur Symbol statt Symbol +
-                          // Bezeichnung, damit nichts überläuft.
-                          final onlyIcon =
-                              icon != null &&
-                              widget.label.trim().isNotEmpty &&
-                              (constraints.maxHeight < 42 ||
-                                  constraints.maxWidth < 44);
-                          final double iconSize =
-                              constraints.maxHeight < 36 ||
-                                  constraints.maxWidth < 36
-                              ? 18
-                              : constraints.maxHeight < 48 ||
-                                    constraints.maxWidth < 48
-                              ? 22
-                              : 27;
-                          final labelColor = widget.enabled
-                              ? foreground
-                              : foreground.withValues(alpha: 0.4);
-                          final Widget content;
-                          if (!widget.showLabel) {
-                            // Bezeichnung ausgeblendet: nur das Symbol zeigen
-                            // (unabhängig von der Zellgröße); ohne Symbol
-                            // bleibt die Taste leer. Das Label steht weiterhin
-                            // in der Semantics oben (Barrierefreiheit).
-                            content = icon != null
-                                ? iconAt(iconSize)
-                                : const SizedBox.shrink();
-                          } else if (icon != null && onlyIcon) {
-                            content = iconAt(iconSize);
-                          } else {
-                            content = Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                if (icon != null) ...<Widget>[
-                                  iconAt(iconSize),
-                                  if (widget.label
-                                      .trim()
-                                      .isNotEmpty) ...<Widget>[
-                                    SizedBox(
-                                      height: constraints.maxHeight < 56
-                                          ? 3
-                                          : 5,
-                                    ),
-                                    // Einzeilig mit Schrumpfen statt
-                                    // Umbruch mitten im Wort (z. B.
-                                    // „Wärme“/„r“ auf schmalen Kacheln).
-                                    FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Text(
-                                        widget.label,
-                                        maxLines: 1,
-                                        softWrap: false,
-                                        overflow: TextOverflow.clip,
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          height: 1.15,
-                                          color: labelColor,
+            // Unterste Schicht im InkWell: der Farbverlauf auf der
+            // Form-Silhouette (nur wenn gesetzt), darüber der Inhalt.
+            child: Stack(
+              children: <Widget>[
+                if (hasGradient)
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _IrButtonGradientPainter(
+                        shapeBorder,
+                        colors: gradientPaintColors,
+                        ring: widget.gradientRing,
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 6,
+                  ),
+                  child: Center(
+                    child: widget.compact && icon != null
+                        ? Transform.translate(
+                            offset: Offset(0, compactDy),
+                            child: iconAt(26),
+                          )
+                        : LayoutBuilder(
+                            builder: (context, constraints) {
+                              // Kleine Zellen (z. B. viele Spalten im Raster):
+                              // Symbol kleiner und nur Symbol statt Symbol +
+                              // Bezeichnung, damit nichts überläuft.
+                              final onlyIcon =
+                                  icon != null &&
+                                  widget.label.trim().isNotEmpty &&
+                                  (constraints.maxHeight < 42 ||
+                                      constraints.maxWidth < 44);
+                              final double iconSize =
+                                  constraints.maxHeight < 36 ||
+                                      constraints.maxWidth < 36
+                                  ? 18
+                                  : constraints.maxHeight < 48 ||
+                                        constraints.maxWidth < 48
+                                  ? 22
+                                  : 27;
+                              final labelColor = widget.enabled
+                                  ? foreground
+                                  : foreground.withValues(alpha: 0.4);
+                              final Widget content;
+                              if (!widget.showLabel) {
+                                // Bezeichnung ausgeblendet: nur das Symbol zeigen
+                                // (unabhängig von der Zellgröße); ohne Symbol
+                                // bleibt die Taste leer. Das Label steht weiterhin
+                                // in der Semantics oben (Barrierefreiheit).
+                                content = icon != null
+                                    ? iconAt(iconSize)
+                                    : const SizedBox.shrink();
+                              } else if (icon != null && onlyIcon) {
+                                content = iconAt(iconSize);
+                              } else {
+                                content = Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    if (icon != null) ...<Widget>[
+                                      iconAt(iconSize),
+                                      if (widget.label
+                                          .trim()
+                                          .isNotEmpty) ...<Widget>[
+                                        SizedBox(
+                                          height: constraints.maxHeight < 56
+                                              ? 3
+                                              : 5,
+                                        ),
+                                        // Einzeilig mit Schrumpfen statt
+                                        // Umbruch mitten im Wort (z. B.
+                                        // „Wärme“/„r“ auf schmalen Kacheln).
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            widget.label,
+                                            maxLines: 1,
+                                            softWrap: false,
+                                            overflow: TextOverflow.clip,
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              height: 1.15,
+                                              color: labelColor,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ] else
+                                      // Wie oben: einzeilig schrumpfen statt
+                                      // mitten im Wort umbrechen.
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          widget.label,
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          overflow: TextOverflow.clip,
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: isShortLabel
+                                                ? (constraints.maxHeight < 52
+                                                      ? 18
+                                                      : 24)
+                                                : (constraints.maxHeight < 52
+                                                      ? 12
+                                                      : 14),
+                                            fontWeight: FontWeight.w700,
+                                            height: 1.15,
+                                            color: labelColor,
+                                          ),
                                         ),
                                       ),
-                                    ),
                                   ],
-                                ] else
-                                  // Wie oben: einzeilig schrumpfen statt
-                                  // mitten im Wort umbrechen.
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      widget.label,
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      overflow: TextOverflow.clip,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: isShortLabel
-                                            ? (constraints.maxHeight < 52
-                                                  ? 18
-                                                  : 24)
-                                            : (constraints.maxHeight < 52
-                                                  ? 12
-                                                  : 14),
-                                        fontWeight: FontWeight.w700,
-                                        height: 1.15,
-                                        color: labelColor,
-                                      ),
-                                    ),
+                                );
+                              }
+                              // Inhalt in den sicheren Innenbereich der Form
+                              // rücken: bei den Dreieck-Segmenten zur Basis hin
+                              // (tri_up/'triangle' nach unten, tri_down nach
+                              // oben, tri_left nach rechts, tri_right nach
+                              // links – jeweils zum Schwerpunkt der Fläche).
+                              // Die Sektor-Segmente (wedge*) werden um
+                              // 10 % zur Segmentseite (nach außen) versetzt,
+                              // sodass der Inhalt in der Mitte des Donut-
+                              // Bandes sitzt und nicht in der Kachelmitte.
+                              // Bei Raute, Halbkreis und Kreis nur die
+                              // Breite begrenzen, damit nichts über die
+                              // Silhouette hinausragt.
+                              final Widget shiftedContent = switch (shape) {
+                                'triangle' || 'tri_up' => Transform.translate(
+                                  offset: Offset(
+                                    0,
+                                    constraints.maxHeight * 0.10,
                                   ),
-                              ],
-                            );
-                          }
-                          // Inhalt in den sicheren Innenbereich der Form
-                          // rücken: bei den Dreieck-Segmenten zur Basis hin
-                          // (tri_up/'triangle' nach unten, tri_down nach
-                          // oben, tri_left nach rechts, tri_right nach
-                          // links – jeweils zum Schwerpunkt der Fläche).
-                          // Die Sektor-Segmente (wedge*) werden um
-                          // 10 % zur Segmentseite (nach außen) versetzt,
-                          // sodass der Inhalt in der Mitte des Donut-
-                          // Bandes sitzt und nicht in der Kachelmitte.
-                          // Bei Raute, Halbkreis und Kreis nur die
-                          // Breite begrenzen, damit nichts über die
-                          // Silhouette hinausragt.
-                          final Widget shiftedContent = switch (shape) {
-                            'triangle' || 'tri_up' => Transform.translate(
-                              offset: Offset(0, constraints.maxHeight * 0.10),
-                              child: content,
-                            ),
-                            'tri_down' => Transform.translate(
-                              offset: Offset(0, -constraints.maxHeight * 0.10),
-                              child: content,
-                            ),
-                            'tri_left' => Transform.translate(
-                              offset: Offset(constraints.maxWidth * 0.12, 0),
-                              child: content,
-                            ),
-                            'tri_right' => Transform.translate(
-                              offset: Offset(-constraints.maxWidth * 0.12, 0),
-                              child: content,
-                            ),
-                            'wedge' || 'wedge_up' => Transform.translate(
-                              offset: Offset(0, -constraints.maxHeight * 0.10),
-                              child: content,
-                            ),
-                            'wedge_down' => Transform.translate(
-                              offset: Offset(0, constraints.maxHeight * 0.10),
-                              child: content,
-                            ),
-                            'wedge_right' => Transform.translate(
-                              offset: Offset(constraints.maxWidth * 0.10, 0),
-                              child: content,
-                            ),
-                            'wedge_left' => Transform.translate(
-                              offset: Offset(-constraints.maxWidth * 0.10, 0),
-                              child: content,
-                            ),
-                            _ => content,
-                          };
-                          final double? widthFactor = switch (shape) {
-                            'triangle' ||
-                            'tri_up' ||
-                            'tri_down' ||
-                            'wedge' ||
-                            'wedge_up' ||
-                            'wedge_down' ||
-                            'wedge_left' ||
-                            'wedge_right' => 0.62,
-                            'tri_left' || 'tri_right' => 0.58,
-                            'diamond' => 0.60,
-                            'semi' => 0.84,
-                            'circle' => 0.72,
-                            _ => null,
-                          };
-                          if (widthFactor == null ||
-                              !constraints.maxWidth.isFinite) {
-                            return shiftedContent;
-                          }
-                          return SizedBox(
-                            width: constraints.maxWidth * widthFactor,
-                            child: shiftedContent,
-                          );
-                        },
-                      ),
-              ),
+                                  child: content,
+                                ),
+                                'tri_down' => Transform.translate(
+                                  offset: Offset(
+                                    0,
+                                    -constraints.maxHeight * 0.10,
+                                  ),
+                                  child: content,
+                                ),
+                                'tri_left' => Transform.translate(
+                                  offset: Offset(
+                                    constraints.maxWidth * 0.12,
+                                    0,
+                                  ),
+                                  child: content,
+                                ),
+                                'tri_right' => Transform.translate(
+                                  offset: Offset(
+                                    -constraints.maxWidth * 0.12,
+                                    0,
+                                  ),
+                                  child: content,
+                                ),
+                                'wedge' || 'wedge_up' => Transform.translate(
+                                  offset: Offset(
+                                    0,
+                                    -constraints.maxHeight * 0.10,
+                                  ),
+                                  child: content,
+                                ),
+                                'wedge_down' => Transform.translate(
+                                  offset: Offset(
+                                    0,
+                                    constraints.maxHeight * 0.10,
+                                  ),
+                                  child: content,
+                                ),
+                                'wedge_right' => Transform.translate(
+                                  offset: Offset(
+                                    constraints.maxWidth * 0.10,
+                                    0,
+                                  ),
+                                  child: content,
+                                ),
+                                'wedge_left' => Transform.translate(
+                                  offset: Offset(
+                                    -constraints.maxWidth * 0.10,
+                                    0,
+                                  ),
+                                  child: content,
+                                ),
+                                _ => content,
+                              };
+                              final double? widthFactor = switch (shape) {
+                                'triangle' ||
+                                'tri_up' ||
+                                'tri_down' ||
+                                'wedge' ||
+                                'wedge_up' ||
+                                'wedge_down' ||
+                                'wedge_left' ||
+                                'wedge_right' => 0.62,
+                                'tri_left' || 'tri_right' => 0.58,
+                                'diamond' => 0.60,
+                                'semi' => 0.84,
+                                'circle' => 0.72,
+                                _ => null,
+                              };
+                              if (widthFactor == null ||
+                                  !constraints.maxWidth.isFinite) {
+                                return shiftedContent;
+                              }
+                              return SizedBox(
+                                width: constraints.maxWidth * widthFactor,
+                                child: shiftedContent,
+                              );
+                            },
+                          ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -458,6 +533,66 @@ class _IrButtonShapeBorder extends ShapeBorder {
 
   @override
   int get hashCode => shape.hashCode;
+}
+
+/// Farbverlauf auf der Silhouette der Taste (diagonal von oben-links
+/// nach unten-rechts). Im Füllmodus wird die Silhouette komplett mit
+/// dem Verlauf gefüllt; im Ringmodus wird nur die Silhouette als
+/// gestrichener Pfad (Breite 6, auf das Innere geclippt, sodass ein
+/// 3 dp breiter Innenring sichtbar bleibt) mit dem Verlauf gemalt.
+class _IrButtonGradientPainter extends CustomPainter {
+  const _IrButtonGradientPainter(
+    this.border, {
+    required this.colors,
+    required this.ring,
+  });
+
+  /// Form, deren Silhouette den Verlauf trägt.
+  final ShapeBorder border;
+
+  /// Verlauf-Farben (mindestens 2).
+  final List<Color> colors;
+
+  /// `true` = nur Ring am Rand, `false` = volle Füllung.
+  final bool ring;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty || colors.length < 2) return;
+    final rect = Offset.zero & size;
+    final path = border.getOuterPath(rect);
+    final shader = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: colors,
+    ).createShader(rect);
+    if (!ring) {
+      canvas.drawPath(path, Paint()..shader = shader);
+    } else {
+      canvas.save();
+      canvas.clipPath(path);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..shader = shader
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 6,
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_IrButtonGradientPainter oldDelegate) {
+    if (oldDelegate.border != border || oldDelegate.ring != ring) {
+      return true;
+    }
+    if (oldDelegate.colors.length != colors.length) return true;
+    for (var i = 0; i < colors.length; i++) {
+      if (oldDelegate.colors[i] != colors[i]) return true;
+    }
+    return false;
+  }
 }
 
 /// Weicher, formfolgender Schatten unter der Taste (nur Light Mode):
@@ -645,8 +780,7 @@ ShapeBorder irButtonTileShapeBorder(String shape, {required bool compact}) {
       contours.add(metric.extractPath(0, metric.length));
       Offset? probe;
       for (final fraction in const [0.5, 0.25, 0.75, 0.125]) {
-        probe =
-            metric.getTangentForOffset(metric.length * fraction)?.position;
+        probe = metric.getTangentForOffset(metric.length * fraction)?.position;
         if (probe != null) break;
       }
       probes.add(probe ?? Offset.zero);

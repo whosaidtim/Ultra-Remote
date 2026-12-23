@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'all_material_icons.dart';
@@ -198,6 +200,14 @@ class IconCatalog {
     'article': Icons.article,
     'bookmark': Icons.bookmark,
     'timer': Icons.timer,
+    'timer_15m': Icons.timer_outlined,
+    'timer_30m': Icons.timer_outlined,
+    'timer_60m': Icons.timer_outlined,
+    'timer_90m': Icons.timer_outlined,
+    'timer_2h': Icons.timer_outlined,
+    'timer_4h': Icons.timer_outlined,
+    'timer_6h': Icons.timer_outlined,
+    'timer_8h': Icons.timer_outlined,
     'clock': Icons.access_time,
     'brightness_up': Icons.brightness_high,
     'brightness_down': Icons.brightness_low,
@@ -270,242 +280,1870 @@ class IconCatalog {
   };
 
   static const List<IconOption> roomIcons = <IconOption>[
-    IconOption('sofa', Icons.weekend, 'Wohnzimmer', searchTerms: ['living room', 'sofa', 'couch', 'weekend']),
-    IconOption('bedroom', Icons.bed, 'Schlafzimmer', searchTerms: ['bedroom', 'bed', 'sleeping room', 'schlafen']),
-    IconOption('kitchen', Icons.kitchen, 'Küche', searchTerms: ['kitchen', 'cooking', 'kochen']),
-    IconOption('dining', Icons.dining, 'Esszimmer', searchTerms: ['dining room', 'dining', 'eating', 'essen']),
-    IconOption('bath', Icons.bathtub, 'Badezimmer', searchTerms: ['bathroom', 'bath', 'bathtub', 'bad']),
-    IconOption('kids', Icons.child_care, 'Kinderzimmer', searchTerms: ['kids room', 'children', 'child care', 'kinder']),
-    IconOption('office', Icons.desk, 'Büro', searchTerms: ['office', 'desk', 'work', 'arbeit']),
-    IconOption('basement', Icons.warehouse, 'Keller', searchTerms: ['basement', 'cellar', 'warehouse']),
-    IconOption('garage', Icons.garage, 'Garage', searchTerms: ['garage', 'carport', 'car', 'auto']),
-    IconOption('balcony', Icons.balcony, 'Balkon', searchTerms: ['balcony', 'loggia']),
+    IconOption(
+      'sofa',
+      Icons.weekend,
+      'Wohnzimmer',
+      searchTerms: ['living room', 'sofa', 'couch', 'weekend'],
+    ),
+    IconOption(
+      'bedroom',
+      Icons.bed,
+      'Schlafzimmer',
+      searchTerms: ['bedroom', 'bed', 'sleeping room', 'schlafen'],
+    ),
+    IconOption(
+      'kitchen',
+      Icons.kitchen,
+      'Küche',
+      searchTerms: ['kitchen', 'cooking', 'kochen'],
+    ),
+    IconOption(
+      'dining',
+      Icons.dining,
+      'Esszimmer',
+      searchTerms: ['dining room', 'dining', 'eating', 'essen'],
+    ),
+    IconOption(
+      'bath',
+      Icons.bathtub,
+      'Badezimmer',
+      searchTerms: ['bathroom', 'bath', 'bathtub', 'bad'],
+    ),
+    IconOption(
+      'kids',
+      Icons.child_care,
+      'Kinderzimmer',
+      searchTerms: ['kids room', 'children', 'child care', 'kinder'],
+    ),
+    IconOption(
+      'office',
+      Icons.desk,
+      'Büro',
+      searchTerms: ['office', 'desk', 'work', 'arbeit'],
+    ),
+    IconOption(
+      'basement',
+      Icons.warehouse,
+      'Keller',
+      searchTerms: ['basement', 'cellar', 'warehouse'],
+    ),
+    IconOption(
+      'garage',
+      Icons.garage,
+      'Garage',
+      searchTerms: ['garage', 'carport', 'car', 'auto'],
+    ),
+    IconOption(
+      'balcony',
+      Icons.balcony,
+      'Balkon',
+      searchTerms: ['balcony', 'loggia'],
+    ),
     IconOption('garden', Icons.yard, 'Garten', searchTerms: ['garden', 'yard']),
-    IconOption('hallway', Icons.door_front_door, 'Flur', searchTerms: ['hallway', 'corridor', 'entrance hall', 'flur']),
-    IconOption('other', Icons.meeting_room, 'Sonstiges', searchTerms: ['other', 'miscellaneous', 'room', 'allgemein']),
-    IconOption('wc', Icons.wc, 'WC', searchTerms: ['wc', 'toilet', 'toilette', 'klo']),
-    IconOption('attic', Icons.roofing, 'Dachboden', searchTerms: ['attic', 'loft', 'roof', 'dachboden', 'dach']),
-    IconOption('workshop', Icons.handyman, 'Werkstatt', searchTerms: ['workshop', 'handyman', 'werkzeug', 'bastelraum']),
-    IconOption('terrace', Icons.deck, 'Terrasse', searchTerms: ['terrace', 'deck', 'patio']),
-    IconOption('sauna', Icons.hot_tub, 'Sauna', searchTerms: ['sauna', 'hot tub', 'whirlpool', 'wellness']),
-    IconOption('fitness_room', Icons.fitness_center, 'Fitnessraum', searchTerms: ['fitness room', 'gym', 'fitness center', 'training', 'sport']),
-    IconOption('playroom', Icons.toys, 'Spielzimmer', searchTerms: ['playroom', 'toys', 'play', 'spiele', 'spielzeug']),
-    IconOption('guest_room', Icons.single_bed, 'Gästezimmer', searchTerms: ['guest room', 'guest bed', 'single bed', 'gästezimmer']),
-    IconOption('wardrobe', Icons.checkroom, 'Ankleide', searchTerms: ['wardrobe', 'changing room', 'dressing room', 'umkleide', 'kleidung']),
-    IconOption('laundry_room', Icons.local_laundry_service, 'Waschküche', searchTerms: ['laundry room', 'laundry', 'washing room', 'waschküche', 'waschraum']),
-    IconOption('study', Icons.business_center, 'Arbeitszimmer', searchTerms: ['study', 'office', 'desk', 'work room', 'arbeitszimmer']),
-    IconOption('stairwell', Icons.stairs, 'Treppenhaus', searchTerms: ['stairwell', 'stairs', 'staircase', 'treppe', 'treppenhaus']),
-    IconOption('party_room', Icons.nightlife, 'Partyraum', searchTerms: ['party room', 'nightlife', 'party', 'feier']),
-    IconOption('bar', Icons.local_bar, 'Bar', searchTerms: ['bar', 'pub', 'kneipe', 'theke']),
-    IconOption('library', Icons.local_library, 'Bibliothek', searchTerms: ['library', 'books', 'bücher', 'lesen', 'bibliothek']),
-    IconOption('studio', Icons.palette, 'Atelier', searchTerms: ['studio', 'atelier', 'palette', 'kunst', 'malzimmer']),
-    IconOption('music_room', Icons.library_music, 'Musikzimmer', searchTerms: ['music room', 'music', 'musikzimmer', 'musik']),
-    IconOption('tech_room', Icons.electrical_services, 'Technikraum', searchTerms: ['tech room', 'technology', 'electrical', 'technik', 'server']),
-    IconOption('storage_room', Icons.inventory_2, 'Abstellraum', searchTerms: ['storage room', 'storage', 'inventory', 'lager', 'abstellraum']),
-    IconOption('entrance', Icons.door_sliding, 'Eingang', searchTerms: ['entrance', 'door', 'eingangshalle', 'eingang']),
-    IconOption('pool', Icons.pool, 'Poolhaus', searchTerms: ['pool house', 'pool', 'swimming', 'poolhaus', 'schwimmbad']),
-    IconOption('holiday_home', Icons.cottage, 'Ferienhaus', searchTerms: ['holiday home', 'cottage', 'vacation', 'ferienhaus', 'ferienwohnung']),
-    IconOption('hut', Icons.cabin, 'Hütte', searchTerms: ['hut', 'cabin', 'hütte']),
-    IconOption('apartment', Icons.apartment, 'Wohnung', searchTerms: ['apartment', 'flat', 'wohnung']),
-    IconOption('house', Icons.house, 'Haus', searchTerms: ['house', 'home', 'zuhause', 'haus', 'eigenheim']),
-    IconOption('fireplace_room', Icons.fireplace, 'Kaminzimmer', searchTerms: ['fireplace room', 'fireplace', 'kaminzimmer', 'kamin', 'feuer']),
-    IconOption('pantry', Icons.inventory, 'Vorratskammer', searchTerms: ['pantry', 'storage', 'inventory', 'vorratskammer', 'speisekammer']),
-    IconOption('hobby_room', Icons.brush, 'Hobbyraum', searchTerms: ['hobby room', 'hobby', 'brush', 'basteln', 'hobbyraum']),
-    IconOption('baby_room', Icons.baby_changing_station, 'Babyzimmer', searchTerms: ['baby room', 'baby', 'changing station', 'babyzimmer']),
-    IconOption('bike_room', Icons.directions_bike, 'Fahrradraum', searchTerms: ['bike room', 'bicycle', 'bike', 'fahrradraum', 'fahrrad']),
-    IconOption('wine_cellar', Icons.wine_bar, 'Weinkeller', searchTerms: ['wine cellar', 'wine bar', 'wine', 'weinkeller', 'wein']),
-    IconOption('courtyard', Icons.park, 'Innenhof', searchTerms: ['courtyard', 'park', 'inner courtyard', 'innenhof', 'hof']),
-    IconOption('parents_bedroom', Icons.king_bed, 'Elternschlafzimmer', searchTerms: ['parents bedroom', 'king bed', 'bedroom', 'elternschlafzimmer']),
-    IconOption('winter_garden', Icons.sunny, 'Wintergarten', searchTerms: ['winter garden', 'conservatory', 'sunny', 'wintergarten', 'sonne', 'sun']),
+    IconOption(
+      'hallway',
+      Icons.door_front_door,
+      'Flur',
+      searchTerms: ['hallway', 'corridor', 'entrance hall', 'flur'],
+    ),
+    IconOption(
+      'other',
+      Icons.meeting_room,
+      'Sonstiges',
+      searchTerms: ['other', 'miscellaneous', 'room', 'allgemein'],
+    ),
+    IconOption(
+      'wc',
+      Icons.wc,
+      'WC',
+      searchTerms: ['wc', 'toilet', 'toilette', 'klo'],
+    ),
+    IconOption(
+      'attic',
+      Icons.roofing,
+      'Dachboden',
+      searchTerms: ['attic', 'loft', 'roof', 'dachboden', 'dach'],
+    ),
+    IconOption(
+      'workshop',
+      Icons.handyman,
+      'Werkstatt',
+      searchTerms: ['workshop', 'handyman', 'werkzeug', 'bastelraum'],
+    ),
+    IconOption(
+      'terrace',
+      Icons.deck,
+      'Terrasse',
+      searchTerms: ['terrace', 'deck', 'patio'],
+    ),
+    IconOption(
+      'sauna',
+      Icons.hot_tub,
+      'Sauna',
+      searchTerms: ['sauna', 'hot tub', 'whirlpool', 'wellness'],
+    ),
+    IconOption(
+      'fitness_room',
+      Icons.fitness_center,
+      'Fitnessraum',
+      searchTerms: [
+        'fitness room',
+        'gym',
+        'fitness center',
+        'training',
+        'sport',
+      ],
+    ),
+    IconOption(
+      'playroom',
+      Icons.toys,
+      'Spielzimmer',
+      searchTerms: ['playroom', 'toys', 'play', 'spiele', 'spielzeug'],
+    ),
+    IconOption(
+      'guest_room',
+      Icons.single_bed,
+      'Gästezimmer',
+      searchTerms: ['guest room', 'guest bed', 'single bed', 'gästezimmer'],
+    ),
+    IconOption(
+      'wardrobe',
+      Icons.checkroom,
+      'Ankleide',
+      searchTerms: [
+        'wardrobe',
+        'changing room',
+        'dressing room',
+        'umkleide',
+        'kleidung',
+      ],
+    ),
+    IconOption(
+      'laundry_room',
+      Icons.local_laundry_service,
+      'Waschküche',
+      searchTerms: [
+        'laundry room',
+        'laundry',
+        'washing room',
+        'waschküche',
+        'waschraum',
+      ],
+    ),
+    IconOption(
+      'study',
+      Icons.business_center,
+      'Arbeitszimmer',
+      searchTerms: ['study', 'office', 'desk', 'work room', 'arbeitszimmer'],
+    ),
+    IconOption(
+      'stairwell',
+      Icons.stairs,
+      'Treppenhaus',
+      searchTerms: [
+        'stairwell',
+        'stairs',
+        'staircase',
+        'treppe',
+        'treppenhaus',
+      ],
+    ),
+    IconOption(
+      'party_room',
+      Icons.nightlife,
+      'Partyraum',
+      searchTerms: ['party room', 'nightlife', 'party', 'feier'],
+    ),
+    IconOption(
+      'bar',
+      Icons.local_bar,
+      'Bar',
+      searchTerms: ['bar', 'pub', 'kneipe', 'theke'],
+    ),
+    IconOption(
+      'library',
+      Icons.local_library,
+      'Bibliothek',
+      searchTerms: ['library', 'books', 'bücher', 'lesen', 'bibliothek'],
+    ),
+    IconOption(
+      'studio',
+      Icons.palette,
+      'Atelier',
+      searchTerms: ['studio', 'atelier', 'palette', 'kunst', 'malzimmer'],
+    ),
+    IconOption(
+      'music_room',
+      Icons.library_music,
+      'Musikzimmer',
+      searchTerms: ['music room', 'music', 'musikzimmer', 'musik'],
+    ),
+    IconOption(
+      'tech_room',
+      Icons.electrical_services,
+      'Technikraum',
+      searchTerms: [
+        'tech room',
+        'technology',
+        'electrical',
+        'technik',
+        'server',
+      ],
+    ),
+    IconOption(
+      'storage_room',
+      Icons.inventory_2,
+      'Abstellraum',
+      searchTerms: [
+        'storage room',
+        'storage',
+        'inventory',
+        'lager',
+        'abstellraum',
+      ],
+    ),
+    IconOption(
+      'entrance',
+      Icons.door_sliding,
+      'Eingang',
+      searchTerms: ['entrance', 'door', 'eingangshalle', 'eingang'],
+    ),
+    IconOption(
+      'pool',
+      Icons.pool,
+      'Poolhaus',
+      searchTerms: ['pool house', 'pool', 'swimming', 'poolhaus', 'schwimmbad'],
+    ),
+    IconOption(
+      'holiday_home',
+      Icons.cottage,
+      'Ferienhaus',
+      searchTerms: [
+        'holiday home',
+        'cottage',
+        'vacation',
+        'ferienhaus',
+        'ferienwohnung',
+      ],
+    ),
+    IconOption(
+      'hut',
+      Icons.cabin,
+      'Hütte',
+      searchTerms: ['hut', 'cabin', 'hütte'],
+    ),
+    IconOption(
+      'apartment',
+      Icons.apartment,
+      'Wohnung',
+      searchTerms: ['apartment', 'flat', 'wohnung'],
+    ),
+    IconOption(
+      'house',
+      Icons.house,
+      'Haus',
+      searchTerms: ['house', 'home', 'zuhause', 'haus', 'eigenheim'],
+    ),
+    IconOption(
+      'fireplace_room',
+      Icons.fireplace,
+      'Kaminzimmer',
+      searchTerms: [
+        'fireplace room',
+        'fireplace',
+        'kaminzimmer',
+        'kamin',
+        'feuer',
+      ],
+    ),
+    IconOption(
+      'pantry',
+      Icons.inventory,
+      'Vorratskammer',
+      searchTerms: [
+        'pantry',
+        'storage',
+        'inventory',
+        'vorratskammer',
+        'speisekammer',
+      ],
+    ),
+    IconOption(
+      'hobby_room',
+      Icons.brush,
+      'Hobbyraum',
+      searchTerms: ['hobby room', 'hobby', 'brush', 'basteln', 'hobbyraum'],
+    ),
+    IconOption(
+      'baby_room',
+      Icons.baby_changing_station,
+      'Babyzimmer',
+      searchTerms: ['baby room', 'baby', 'changing station', 'babyzimmer'],
+    ),
+    IconOption(
+      'bike_room',
+      Icons.directions_bike,
+      'Fahrradraum',
+      searchTerms: ['bike room', 'bicycle', 'bike', 'fahrradraum', 'fahrrad'],
+    ),
+    IconOption(
+      'wine_cellar',
+      Icons.wine_bar,
+      'Weinkeller',
+      searchTerms: ['wine cellar', 'wine bar', 'wine', 'weinkeller', 'wein'],
+    ),
+    IconOption(
+      'courtyard',
+      Icons.park,
+      'Innenhof',
+      searchTerms: ['courtyard', 'park', 'inner courtyard', 'innenhof', 'hof'],
+    ),
+    IconOption(
+      'parents_bedroom',
+      Icons.king_bed,
+      'Elternschlafzimmer',
+      searchTerms: [
+        'parents bedroom',
+        'king bed',
+        'bedroom',
+        'elternschlafzimmer',
+      ],
+    ),
+    IconOption(
+      'winter_garden',
+      Icons.sunny,
+      'Wintergarten',
+      searchTerms: [
+        'winter garden',
+        'conservatory',
+        'sunny',
+        'wintergarten',
+        'sonne',
+        'sun',
+      ],
+    ),
   ];
 
   static const List<IconOption> deviceIcons = <IconOption>[
-    IconOption('tv', Icons.tv, 'Fernseher', searchTerms: ['tv', 'television', 'fernseher', 'fernsehgerät']),
-    IconOption('speaker', Icons.speaker, 'Lautsprecher', searchTerms: ['speaker', 'loudspeaker', 'audio', 'sound', 'box', 'lautsprecher']),
-    IconOption('receiver', Icons.surround_sound, 'Receiver', searchTerms: ['receiver', 'surround sound', 'av receiver', 'verstärker']),
-    IconOption('projector', Icons.videocam, 'Projektor', searchTerms: ['projector', 'beamer', 'videocam', 'video camera', 'leinwand', 'projektor']),
-    IconOption('ac', Icons.ac_unit, 'Klimagerät', searchTerms: ['air conditioning', 'air conditioner', 'ac unit', 'klimagerät', 'klima', 'cooling']),
-    IconOption('streaming', Icons.live_tv, 'Streaming', searchTerms: ['streaming', 'live tv', 'stream']),
-    IconOption('fan', Icons.wind_power, 'Ventilator', searchTerms: ['fan', 'ventilator', 'wind', 'wind power', 'lüfter']),
-    IconOption('light', Icons.lightbulb, 'Licht', searchTerms: ['light', 'lamp', 'lightbulb', 'lampe', 'licht']),
-    IconOption('remote', Icons.settings_remote, 'Fernbedienung', searchTerms: ['remote', 'remote control', 'fernbedienung']),
-    IconOption('soundbar', Icons.speaker_group, 'Soundbar', searchTerms: ['soundbar', 'speaker group', 'sound bar', 'speaker']),
-    IconOption('cd_player', Icons.album, 'CD-Player', searchTerms: ['cd player', 'cd', 'album', 'disc']),
-    IconOption('dvd_player', Icons.disc_full, 'Blu-ray-/DVD-Player', searchTerms: ['dvd player', 'blu-ray player', 'bluray', 'dvd', 'disc', 'blu ray']),
-    IconOption('headphones', Icons.headphones, 'Kopfhörer', searchTerms: ['headphones', 'earphones', 'audio', 'kopfhörer']),
-    IconOption('radio', Icons.radio, 'Radio', searchTerms: ['radio', 'tuner', 'audio']),
-    IconOption('camera', Icons.photo_camera, 'Kamera', searchTerms: ['camera', 'photo camera', 'webcam', 'kamera', 'foto']),
-    IconOption('console', Icons.videogame_asset, 'Spielkonsole', searchTerms: ['console', 'game console', 'videogame', 'gaming', 'spielkonsole']),
-    IconOption('monitor', Icons.monitor, 'Monitor', searchTerms: ['monitor', 'screen', 'display', 'bildschirm']),
-    IconOption('computer', Icons.computer, 'Computer', searchTerms: ['computer', 'pc', 'rechner']),
-    IconOption('printer', Icons.print, 'Drucker', searchTerms: ['printer', 'print', 'drucker']),
-    IconOption('smart_hub', Icons.hub, 'Smart-Home-Hub', searchTerms: ['smart hub', 'smart home hub', 'hub', 'home automation']),
-    IconOption('thermostat', Icons.thermostat, 'Thermostat', searchTerms: ['thermostat', 'heating control', 'temperatur', 'heizungsthermostat']),
-    IconOption('heater', Icons.heat_pump, 'Heizung', searchTerms: ['heater', 'heating', 'heat pump', 'heizung', 'warm']),
-    IconOption('air_purifier', Icons.air, 'Luftreiniger', searchTerms: ['air purifier', 'air cleaner', 'purifier', 'luftreiniger']),
-    IconOption('humidifier', Icons.water_drop, 'Luftbefeuchter', searchTerms: ['humidifier', 'water drop', 'befeuchter', 'luftbefeuchter']),
-    IconOption('vacuum', Icons.cleaning_services, 'Staubsauger', searchTerms: ['vacuum', 'vacuum cleaner', 'cleaning', 'staubsauger', 'sauger']),
-    IconOption('washing_machine', Icons.wash, 'Waschmaschine', searchTerms: ['washing machine', 'washer', 'wash', 'waschmaschine']),
-    IconOption('dryer', Icons.dry, 'Trockner', searchTerms: ['dryer', 'tumble dryer', 'dry', 'trockner']),
-    IconOption('stove', Icons.countertops, 'Herd', searchTerms: ['stove', 'cooker', 'oven', 'herd', 'kochen']),
-    IconOption('microwave', Icons.microwave, 'Mikrowelle', searchTerms: ['microwave', 'mikrowelle']),
-    IconOption('doorbell', Icons.doorbell, 'Türklingel', searchTerms: ['doorbell', 'bell', 'klingel', 'türklingel']),
-    IconOption('smart_lock', Icons.fingerprint, 'Türschloss', searchTerms: ['smart lock', 'door lock', 'fingerprint', 'lock', 'türschloss']),
-    IconOption('blinds', Icons.blinds_closed, 'Jalousie', searchTerms: ['blinds', 'blind', 'jalousie', 'rollo', 'shutter']),
-    IconOption('headset', Icons.headset, 'Headset', searchTerms: ['headset', 'headphones', 'microphone', 'audio']),
-    IconOption('microphone', Icons.mic, 'Mikrofon', searchTerms: ['microphone', 'mic', 'mikrofon']),
-    IconOption('smartphone', Icons.smartphone, 'Handy', searchTerms: ['smartphone', 'phone', 'mobile', 'handy', 'mobiltelefon']),
-    IconOption('tablet', Icons.tablet, 'Tablet', searchTerms: ['tablet', 'ipad']),
-    IconOption('smartwatch', Icons.watch, 'Smartwatch', searchTerms: ['smartwatch', 'watch', 'uhr', 'smartwatch uhr']),
-    IconOption('charger', Icons.battery_charging_full, 'Ladegerät', searchTerms: ['charger', 'charging', 'battery charging', 'ladegerät', 'akku']),
-    IconOption('antenna', Icons.cell_tower, 'Antenne', searchTerms: ['antenna', 'cell tower', 'antenne', 'empfang']),
-    IconOption('satellite_receiver', Icons.satellite_alt, 'Sat-Empfänger', searchTerms: ['satellite receiver', 'satellite', 'sat', 'receiver', 'sat-empfänger', 'empfänger']),
-    IconOption('router', Icons.router, 'Router', searchTerms: ['router', 'wifi router', 'wlan', 'netzwerk']),
-    IconOption('coffee_machine', Icons.coffee_maker, 'Kaffeemaschine', searchTerms: ['coffee machine', 'coffee maker', 'coffee', 'kaffeemaschine', 'espresso']),
+    IconOption(
+      'tv',
+      Icons.tv,
+      'Fernseher',
+      searchTerms: ['tv', 'television', 'fernseher', 'fernsehgerät'],
+    ),
+    IconOption(
+      'speaker',
+      Icons.speaker,
+      'Lautsprecher',
+      searchTerms: [
+        'speaker',
+        'loudspeaker',
+        'audio',
+        'sound',
+        'box',
+        'lautsprecher',
+      ],
+    ),
+    IconOption(
+      'receiver',
+      Icons.surround_sound,
+      'Receiver',
+      searchTerms: ['receiver', 'surround sound', 'av receiver', 'verstärker'],
+    ),
+    IconOption(
+      'projector',
+      Icons.videocam,
+      'Projektor',
+      searchTerms: [
+        'projector',
+        'beamer',
+        'videocam',
+        'video camera',
+        'leinwand',
+        'projektor',
+      ],
+    ),
+    IconOption(
+      'ac',
+      Icons.ac_unit,
+      'Klimagerät',
+      searchTerms: [
+        'air conditioning',
+        'air conditioner',
+        'ac unit',
+        'klimagerät',
+        'klima',
+        'cooling',
+      ],
+    ),
+    IconOption(
+      'streaming',
+      Icons.live_tv,
+      'Streaming',
+      searchTerms: ['streaming', 'live tv', 'stream'],
+    ),
+    IconOption(
+      'fan',
+      Icons.wind_power,
+      'Ventilator',
+      searchTerms: ['fan', 'ventilator', 'wind', 'wind power', 'lüfter'],
+    ),
+    IconOption(
+      'light',
+      Icons.lightbulb,
+      'Licht',
+      searchTerms: ['light', 'lamp', 'lightbulb', 'lampe', 'licht'],
+    ),
+    IconOption(
+      'remote',
+      Icons.settings_remote,
+      'Fernbedienung',
+      searchTerms: ['remote', 'remote control', 'fernbedienung'],
+    ),
+    IconOption(
+      'soundbar',
+      Icons.speaker_group,
+      'Soundbar',
+      searchTerms: ['soundbar', 'speaker group', 'sound bar', 'speaker'],
+    ),
+    IconOption(
+      'cd_player',
+      Icons.album,
+      'CD-Player',
+      searchTerms: ['cd player', 'cd', 'album', 'disc'],
+    ),
+    IconOption(
+      'dvd_player',
+      Icons.disc_full,
+      'Blu-ray-/DVD-Player',
+      searchTerms: [
+        'dvd player',
+        'blu-ray player',
+        'bluray',
+        'dvd',
+        'disc',
+        'blu ray',
+      ],
+    ),
+    IconOption(
+      'headphones',
+      Icons.headphones,
+      'Kopfhörer',
+      searchTerms: ['headphones', 'earphones', 'audio', 'kopfhörer'],
+    ),
+    IconOption(
+      'radio',
+      Icons.radio,
+      'Radio',
+      searchTerms: ['radio', 'tuner', 'audio'],
+    ),
+    IconOption(
+      'camera',
+      Icons.photo_camera,
+      'Kamera',
+      searchTerms: ['camera', 'photo camera', 'webcam', 'kamera', 'foto'],
+    ),
+    IconOption(
+      'console',
+      Icons.videogame_asset,
+      'Spielkonsole',
+      searchTerms: [
+        'console',
+        'game console',
+        'videogame',
+        'gaming',
+        'spielkonsole',
+      ],
+    ),
+    IconOption(
+      'monitor',
+      Icons.monitor,
+      'Monitor',
+      searchTerms: ['monitor', 'screen', 'display', 'bildschirm'],
+    ),
+    IconOption(
+      'computer',
+      Icons.computer,
+      'Computer',
+      searchTerms: ['computer', 'pc', 'rechner'],
+    ),
+    IconOption(
+      'printer',
+      Icons.print,
+      'Drucker',
+      searchTerms: ['printer', 'print', 'drucker'],
+    ),
+    IconOption(
+      'smart_hub',
+      Icons.hub,
+      'Smart-Home-Hub',
+      searchTerms: ['smart hub', 'smart home hub', 'hub', 'home automation'],
+    ),
+    IconOption(
+      'thermostat',
+      Icons.thermostat,
+      'Thermostat',
+      searchTerms: [
+        'thermostat',
+        'heating control',
+        'temperatur',
+        'heizungsthermostat',
+      ],
+    ),
+    IconOption(
+      'heater',
+      Icons.heat_pump,
+      'Heizung',
+      searchTerms: ['heater', 'heating', 'heat pump', 'heizung', 'warm'],
+    ),
+    IconOption(
+      'air_purifier',
+      Icons.air,
+      'Luftreiniger',
+      searchTerms: ['air purifier', 'air cleaner', 'purifier', 'luftreiniger'],
+    ),
+    IconOption(
+      'humidifier',
+      Icons.water_drop,
+      'Luftbefeuchter',
+      searchTerms: ['humidifier', 'water drop', 'befeuchter', 'luftbefeuchter'],
+    ),
+    IconOption(
+      'vacuum',
+      Icons.cleaning_services,
+      'Staubsauger',
+      searchTerms: [
+        'vacuum',
+        'vacuum cleaner',
+        'cleaning',
+        'staubsauger',
+        'sauger',
+      ],
+    ),
+    IconOption(
+      'washing_machine',
+      Icons.wash,
+      'Waschmaschine',
+      searchTerms: ['washing machine', 'washer', 'wash', 'waschmaschine'],
+    ),
+    IconOption(
+      'dryer',
+      Icons.dry,
+      'Trockner',
+      searchTerms: ['dryer', 'tumble dryer', 'dry', 'trockner'],
+    ),
+    IconOption(
+      'stove',
+      Icons.countertops,
+      'Herd',
+      searchTerms: ['stove', 'cooker', 'oven', 'herd', 'kochen'],
+    ),
+    IconOption(
+      'microwave',
+      Icons.microwave,
+      'Mikrowelle',
+      searchTerms: ['microwave', 'mikrowelle'],
+    ),
+    IconOption(
+      'doorbell',
+      Icons.doorbell,
+      'Türklingel',
+      searchTerms: ['doorbell', 'bell', 'klingel', 'türklingel'],
+    ),
+    IconOption(
+      'smart_lock',
+      Icons.fingerprint,
+      'Türschloss',
+      searchTerms: [
+        'smart lock',
+        'door lock',
+        'fingerprint',
+        'lock',
+        'türschloss',
+      ],
+    ),
+    IconOption(
+      'blinds',
+      Icons.blinds_closed,
+      'Jalousie',
+      searchTerms: ['blinds', 'blind', 'jalousie', 'rollo', 'shutter'],
+    ),
+    IconOption(
+      'headset',
+      Icons.headset,
+      'Headset',
+      searchTerms: ['headset', 'headphones', 'microphone', 'audio'],
+    ),
+    IconOption(
+      'microphone',
+      Icons.mic,
+      'Mikrofon',
+      searchTerms: ['microphone', 'mic', 'mikrofon'],
+    ),
+    IconOption(
+      'smartphone',
+      Icons.smartphone,
+      'Handy',
+      searchTerms: ['smartphone', 'phone', 'mobile', 'handy', 'mobiltelefon'],
+    ),
+    IconOption(
+      'tablet',
+      Icons.tablet,
+      'Tablet',
+      searchTerms: ['tablet', 'ipad'],
+    ),
+    IconOption(
+      'smartwatch',
+      Icons.watch,
+      'Smartwatch',
+      searchTerms: ['smartwatch', 'watch', 'uhr', 'smartwatch uhr'],
+    ),
+    IconOption(
+      'charger',
+      Icons.battery_charging_full,
+      'Ladegerät',
+      searchTerms: [
+        'charger',
+        'charging',
+        'battery charging',
+        'ladegerät',
+        'akku',
+      ],
+    ),
+    IconOption(
+      'antenna',
+      Icons.cell_tower,
+      'Antenne',
+      searchTerms: ['antenna', 'cell tower', 'antenne', 'empfang'],
+    ),
+    IconOption(
+      'satellite_receiver',
+      Icons.satellite_alt,
+      'Sat-Empfänger',
+      searchTerms: [
+        'satellite receiver',
+        'satellite',
+        'sat',
+        'receiver',
+        'sat-empfänger',
+        'empfänger',
+      ],
+    ),
+    IconOption(
+      'router',
+      Icons.router,
+      'Router',
+      searchTerms: ['router', 'wifi router', 'wlan', 'netzwerk'],
+    ),
+    IconOption(
+      'coffee_machine',
+      Icons.coffee_maker,
+      'Kaffeemaschine',
+      searchTerms: [
+        'coffee machine',
+        'coffee maker',
+        'coffee',
+        'kaffeemaschine',
+        'espresso',
+      ],
+    ),
   ];
 
   static const List<IconOption> keyIcons = <IconOption>[
-    IconOption('power', Icons.power_settings_new, 'Ein/Aus', searchTerms: ['power', 'power settings', 'on', 'off', 'einschalten', 'ausschalten', 'ein', 'aus']),
-    IconOption('vol_up', Icons.volume_up, 'Lauter', searchTerms: ['volume up', 'volume', 'vol', 'lauter', 'louder', 'loud']),
-    IconOption('vol_dn', Icons.volume_down, 'Leiser', searchTerms: ['volume down', 'volume', 'vol', 'leiser', 'quieter', 'soft']),
-    IconOption('mute', Icons.volume_off, 'Stumm', searchTerms: ['mute', 'muted', 'volume off', 'silent', 'stumm', 'ton aus']),
-    IconOption('ch_up', Icons.keyboard_double_arrow_up, 'Sender +', searchTerms: ['channel up', 'channel', 'sender plus', 'kanal hoch']),
-    IconOption('ch_dn', Icons.keyboard_double_arrow_down, 'Sender −', searchTerms: ['channel down', 'channel', 'sender minus', 'kanal runter']),
-    IconOption('up', Icons.keyboard_arrow_up, 'Hoch', searchTerms: ['up', 'arrow up', 'hoch', 'nach oben']),
-    IconOption('down', Icons.keyboard_arrow_down, 'Runter', searchTerms: ['down', 'arrow down', 'runter', 'nach unten']),
-    IconOption('left', Icons.keyboard_arrow_left, 'Links', searchTerms: ['left', 'arrow left', 'links']),
-    IconOption('right', Icons.keyboard_arrow_right, 'Rechts', searchTerms: ['right', 'arrow right', 'rechts']),
-    IconOption('ok', Icons.check_circle_outline, 'OK', searchTerms: ['ok', 'confirm', 'check', 'bestätigen', 'haken']),
-    IconOption('home', Icons.home, 'Start', searchTerms: ['home', 'start', 'house', 'haus', 'startseite']),
-    IconOption('back', Icons.arrow_back, 'Zurück', searchTerms: ['back', 'arrow back', 'return', 'zurück']),
-    IconOption('menu', Icons.menu, 'Menü', searchTerms: ['menu', 'navigation', 'menü', 'liste']),
-    IconOption('exit', Icons.logout, 'Beenden', searchTerms: ['exit', 'logout', 'quit', 'beenden', 'verlassen']),
-    IconOption('info', Icons.info_outline, 'Info', searchTerms: ['info', 'information', 'details', 'informationen']),
-    IconOption('input', Icons.input, 'Quelle', searchTerms: ['input', 'source', 'quelle', 'eingang', 'anschluss']),
-    IconOption('settings', Icons.settings, 'Einstellungen', searchTerms: ['settings', 'setting', 'einstellungen', 'tune', 'konfigurieren']),
-    IconOption('play', Icons.play_arrow, 'Wiedergabe', searchTerms: ['play', 'playback', 'wiedergabe', 'abspielen']),
-    IconOption('pause', Icons.pause, 'Pause', searchTerms: ['pause', 'pausieren', 'unterbrechen']),
-    IconOption('stop', Icons.stop, 'Stopp', searchTerms: ['stop', 'stopp', 'anhalten']),
-    IconOption('rewind', Icons.fast_rewind, 'Zurückspulen', searchTerms: ['rewind', 'fast rewind', 'backwards', 'zurückspulen']),
-    IconOption('forward', Icons.fast_forward, 'Vorspulen', searchTerms: ['forward', 'fast forward', 'vorspulen']),
-    IconOption('record', Icons.fiber_manual_record, 'Aufnahme', searchTerms: ['record', 'recording', 'aufnahme', 'aufnehmen']),
-    IconOption('guide', Icons.event_note, 'Programmführer', searchTerms: ['guide', 'programme guide', 'program guide', 'epg', 'programmführer']),
-    IconOption('text', Icons.text_fields, 'Teletext', searchTerms: ['text', 'teletext', 'text fields', 'videotext']),
-    IconOption('subtitle', Icons.closed_caption, 'Untertitel', searchTerms: ['subtitle', 'subtitles', 'closed caption', 'caption', 'untertitel']),
-    IconOption('key', Icons.touch_app, 'Taste', searchTerms: ['key', 'button', 'taste', 'touch', 'knopf']),
+    IconOption(
+      'power',
+      Icons.power_settings_new,
+      'Ein/Aus',
+      searchTerms: [
+        'power',
+        'power settings',
+        'on',
+        'off',
+        'einschalten',
+        'ausschalten',
+        'ein',
+        'aus',
+      ],
+    ),
+    IconOption(
+      'vol_up',
+      Icons.volume_up,
+      'Lauter',
+      searchTerms: ['volume up', 'volume', 'vol', 'lauter', 'louder', 'loud'],
+    ),
+    IconOption(
+      'vol_dn',
+      Icons.volume_down,
+      'Leiser',
+      searchTerms: [
+        'volume down',
+        'volume',
+        'vol',
+        'leiser',
+        'quieter',
+        'soft',
+      ],
+    ),
+    IconOption(
+      'mute',
+      Icons.volume_off,
+      'Stumm',
+      searchTerms: [
+        'mute',
+        'muted',
+        'volume off',
+        'silent',
+        'stumm',
+        'ton aus',
+      ],
+    ),
+    IconOption(
+      'ch_up',
+      Icons.keyboard_double_arrow_up,
+      'Sender +',
+      searchTerms: ['channel up', 'channel', 'sender plus', 'kanal hoch'],
+    ),
+    IconOption(
+      'ch_dn',
+      Icons.keyboard_double_arrow_down,
+      'Sender −',
+      searchTerms: ['channel down', 'channel', 'sender minus', 'kanal runter'],
+    ),
+    IconOption(
+      'up',
+      Icons.keyboard_arrow_up,
+      'Hoch',
+      searchTerms: ['up', 'arrow up', 'hoch', 'nach oben'],
+    ),
+    IconOption(
+      'down',
+      Icons.keyboard_arrow_down,
+      'Runter',
+      searchTerms: ['down', 'arrow down', 'runter', 'nach unten'],
+    ),
+    IconOption(
+      'left',
+      Icons.keyboard_arrow_left,
+      'Links',
+      searchTerms: ['left', 'arrow left', 'links'],
+    ),
+    IconOption(
+      'right',
+      Icons.keyboard_arrow_right,
+      'Rechts',
+      searchTerms: ['right', 'arrow right', 'rechts'],
+    ),
+    IconOption(
+      'ok',
+      Icons.check_circle_outline,
+      'OK',
+      searchTerms: ['ok', 'confirm', 'check', 'bestätigen', 'haken'],
+    ),
+    IconOption(
+      'home',
+      Icons.home,
+      'Start',
+      searchTerms: ['home', 'start', 'house', 'haus', 'startseite'],
+    ),
+    IconOption(
+      'back',
+      Icons.arrow_back,
+      'Zurück',
+      searchTerms: ['back', 'arrow back', 'return', 'zurück'],
+    ),
+    IconOption(
+      'menu',
+      Icons.menu,
+      'Menü',
+      searchTerms: ['menu', 'navigation', 'menü', 'liste'],
+    ),
+    IconOption(
+      'exit',
+      Icons.logout,
+      'Beenden',
+      searchTerms: ['exit', 'logout', 'quit', 'beenden', 'verlassen'],
+    ),
+    IconOption(
+      'info',
+      Icons.info_outline,
+      'Info',
+      searchTerms: ['info', 'information', 'details', 'informationen'],
+    ),
+    IconOption(
+      'input',
+      Icons.input,
+      'Quelle',
+      searchTerms: ['input', 'source', 'quelle', 'eingang', 'anschluss'],
+    ),
+    IconOption(
+      'settings',
+      Icons.settings,
+      'Einstellungen',
+      searchTerms: [
+        'settings',
+        'setting',
+        'einstellungen',
+        'tune',
+        'konfigurieren',
+      ],
+    ),
+    IconOption(
+      'play',
+      Icons.play_arrow,
+      'Wiedergabe',
+      searchTerms: ['play', 'playback', 'wiedergabe', 'abspielen'],
+    ),
+    IconOption(
+      'pause',
+      Icons.pause,
+      'Pause',
+      searchTerms: ['pause', 'pausieren', 'unterbrechen'],
+    ),
+    IconOption(
+      'stop',
+      Icons.stop,
+      'Stopp',
+      searchTerms: ['stop', 'stopp', 'anhalten'],
+    ),
+    IconOption(
+      'rewind',
+      Icons.fast_rewind,
+      'Zurückspulen',
+      searchTerms: ['rewind', 'fast rewind', 'backwards', 'zurückspulen'],
+    ),
+    IconOption(
+      'forward',
+      Icons.fast_forward,
+      'Vorspulen',
+      searchTerms: ['forward', 'fast forward', 'vorspulen'],
+    ),
+    IconOption(
+      'record',
+      Icons.fiber_manual_record,
+      'Aufnahme',
+      searchTerms: ['record', 'recording', 'aufnahme', 'aufnehmen'],
+    ),
+    IconOption(
+      'guide',
+      Icons.event_note,
+      'Programmführer',
+      searchTerms: [
+        'guide',
+        'programme guide',
+        'program guide',
+        'epg',
+        'programmführer',
+      ],
+    ),
+    IconOption(
+      'text',
+      Icons.text_fields,
+      'Teletext',
+      searchTerms: ['text', 'teletext', 'text fields', 'videotext'],
+    ),
+    IconOption(
+      'subtitle',
+      Icons.closed_caption,
+      'Untertitel',
+      searchTerms: [
+        'subtitle',
+        'subtitles',
+        'closed caption',
+        'caption',
+        'untertitel',
+      ],
+    ),
+    IconOption(
+      'key',
+      Icons.touch_app,
+      'Taste',
+      searchTerms: ['key', 'button', 'taste', 'touch', 'knopf'],
+    ),
     // Ziffern: Tasten funktionieren auch ohne Symbol nur mit der Beschriftung.
-    IconOption('num_1', Icons.looks_one, 'Ziffer 1', searchTerms: ['number 1', 'digit 1', 'one', 'ziffer eins', '1']),
-    IconOption('num_2', Icons.looks_two, 'Ziffer 2', searchTerms: ['number 2', 'digit 2', 'two', 'ziffer zwei', '2']),
-    IconOption('num_3', Icons.looks_3, 'Ziffer 3', searchTerms: ['number 3', 'digit 3', 'three', 'ziffer drei', '3']),
-    IconOption('num_4', Icons.looks_4, 'Ziffer 4', searchTerms: ['number 4', 'digit 4', 'four', 'ziffer vier', '4']),
-    IconOption('num_5', Icons.looks_5, 'Ziffer 5', searchTerms: ['number 5', 'digit 5', 'five', 'ziffer fünf', '5']),
-    IconOption('num_6', Icons.looks_6, 'Ziffer 6', searchTerms: ['number 6', 'digit 6', 'six', 'ziffer sechs', '6']),
-    IconOption('num_7', Icons.filter_7, 'Ziffer 7', searchTerms: ['number 7', 'digit 7', 'seven', 'ziffer sieben', '7']),
-    IconOption('num_8', Icons.filter_8, 'Ziffer 8', searchTerms: ['number 8', 'digit 8', 'eight', 'ziffer acht', '8']),
-    IconOption('num_9', Icons.filter_9, 'Ziffer 9', searchTerms: ['number 9', 'digit 9', 'nine', 'ziffer neun', '9']),
-    IconOption('numpad', Icons.numbers, 'Ziffernblock', searchTerms: ['numpad', 'number pad', 'numbers', 'ziffernblock', 'tastatur']),
-    IconOption('voice_control', Icons.mic_none, 'Sprachsteuerung', searchTerms: ['voice control', 'voice', 'speech', 'sprachsteuerung', 'stimme']),
-    IconOption('mic_off', Icons.mic_off, 'Mikrofon aus', searchTerms: ['mic off', 'microphone off', 'mute mic', 'mikrofon aus', 'stummschalten']),
-    IconOption('audiotrack', Icons.audiotrack, 'Audiospur', searchTerms: ['audiotrack', 'audio track', 'audio', 'soundtrack', 'audiospur']),
-    IconOption('language', Icons.language, 'Sprache', searchTerms: ['language', 'sprache', 'audio language', 'landessprache']),
-    IconOption('zoom_in', Icons.zoom_in, 'Vergrößern', searchTerms: ['zoom in', 'zoom', 'enlarge', 'vergrößern']),
-    IconOption('zoom_out', Icons.zoom_out, 'Verkleinern', searchTerms: ['zoom out', 'zoom', 'shrink', 'verkleinern']),
-    IconOption('page_up', Icons.expand_less, 'Seite hoch', searchTerms: ['page up', 'page', 'expand less', 'seite hoch']),
-    IconOption('page_down', Icons.expand_more, 'Seite runter', searchTerms: ['page down', 'page', 'expand more', 'seite runter']),
-    IconOption('skip_next', Icons.skip_next, 'Nächster Titel', searchTerms: ['skip next', 'next track', 'next song', 'nächster titel', 'weiter']),
-    IconOption('skip_prev', Icons.skip_previous, 'Vorheriger Titel', searchTerms: ['skip previous', 'previous track', 'previous', 'vorheriger titel', 'zurück']),
-    IconOption('next', Icons.arrow_forward, 'Weiter', searchTerms: ['next', 'arrow forward', 'forward', 'weiter']),
-    IconOption('search', Icons.search, 'Suchen', searchTerms: ['search', 'suchen', 'find', 'lookup']),
-    IconOption('adjust', Icons.tune, 'Anpassen', searchTerms: ['adjust', 'tune', 'anpassen', 'einstellen', 'feinabstimmung']),
-    IconOption('epg', Icons.list, 'Senderliste', searchTerms: ['epg', 'programme guide', 'channel list', 'senderliste', 'guide']),
-    IconOption('article', Icons.article, 'Textanzeige', searchTerms: ['article', 'text display', 'textanzeige', 'artikel']),
-    IconOption('favorite', Icons.favorite, 'Favorit', searchTerms: ['favorite', 'favourite', 'heart', 'star', 'favorit', 'liebling']),
-    IconOption('bookmark', Icons.bookmark, 'Merkliste', searchTerms: ['bookmark', 'saved', 'lesezeichen', 'merkliste']),
-    IconOption('timer', Icons.timer, 'Timer', searchTerms: ['timer', 'zeitmesser', 'uhr', 'schedule']),
-    IconOption('clock', Icons.access_time, 'Uhrzeit', searchTerms: ['clock', 'time', 'uhrzeit', 'uhr', 'access time']),
-    IconOption('brightness_up', Icons.brightness_high, 'Heller', searchTerms: ['brightness up', 'brightness high', 'brighter', 'more light', 'heller']),
-    IconOption('brightness_down', Icons.brightness_low, 'Dunkler', searchTerms: ['brightness down', 'brightness low', 'dimmer', 'less light', 'dunkler']),
-    IconOption('contrast', Icons.contrast, 'Kontrast', searchTerms: ['contrast', 'kontrast']),
-    IconOption('dark_mode', Icons.dark_mode, 'Nachtmodus', searchTerms: ['dark mode', 'night mode', 'nachtmodus', 'dunkel', 'nightmode']),
-    IconOption('light_mode', Icons.light_mode, 'Tagmodus', searchTerms: ['light mode', 'day mode', 'tagmodus', 'hell']),
-    IconOption('fullscreen', Icons.fullscreen, 'Vollbild', searchTerms: ['fullscreen', 'full screen', 'vollbild']),
-    IconOption('screenshot', Icons.screenshot, 'Bildschirmfoto', searchTerms: ['screenshot', 'screen capture', 'bildschirmfoto', 'foto']),
+    IconOption(
+      'num_1',
+      Icons.looks_one,
+      'Ziffer 1',
+      searchTerms: ['number 1', 'digit 1', 'one', 'ziffer eins', '1'],
+    ),
+    IconOption(
+      'num_2',
+      Icons.looks_two,
+      'Ziffer 2',
+      searchTerms: ['number 2', 'digit 2', 'two', 'ziffer zwei', '2'],
+    ),
+    IconOption(
+      'num_3',
+      Icons.looks_3,
+      'Ziffer 3',
+      searchTerms: ['number 3', 'digit 3', 'three', 'ziffer drei', '3'],
+    ),
+    IconOption(
+      'num_4',
+      Icons.looks_4,
+      'Ziffer 4',
+      searchTerms: ['number 4', 'digit 4', 'four', 'ziffer vier', '4'],
+    ),
+    IconOption(
+      'num_5',
+      Icons.looks_5,
+      'Ziffer 5',
+      searchTerms: ['number 5', 'digit 5', 'five', 'ziffer fünf', '5'],
+    ),
+    IconOption(
+      'num_6',
+      Icons.looks_6,
+      'Ziffer 6',
+      searchTerms: ['number 6', 'digit 6', 'six', 'ziffer sechs', '6'],
+    ),
+    IconOption(
+      'num_7',
+      Icons.filter_7,
+      'Ziffer 7',
+      searchTerms: ['number 7', 'digit 7', 'seven', 'ziffer sieben', '7'],
+    ),
+    IconOption(
+      'num_8',
+      Icons.filter_8,
+      'Ziffer 8',
+      searchTerms: ['number 8', 'digit 8', 'eight', 'ziffer acht', '8'],
+    ),
+    IconOption(
+      'num_9',
+      Icons.filter_9,
+      'Ziffer 9',
+      searchTerms: ['number 9', 'digit 9', 'nine', 'ziffer neun', '9'],
+    ),
+    IconOption(
+      'numpad',
+      Icons.numbers,
+      'Ziffernblock',
+      searchTerms: [
+        'numpad',
+        'number pad',
+        'numbers',
+        'ziffernblock',
+        'tastatur',
+      ],
+    ),
+    IconOption(
+      'voice_control',
+      Icons.mic_none,
+      'Sprachsteuerung',
+      searchTerms: [
+        'voice control',
+        'voice',
+        'speech',
+        'sprachsteuerung',
+        'stimme',
+      ],
+    ),
+    IconOption(
+      'mic_off',
+      Icons.mic_off,
+      'Mikrofon aus',
+      searchTerms: [
+        'mic off',
+        'microphone off',
+        'mute mic',
+        'mikrofon aus',
+        'stummschalten',
+      ],
+    ),
+    IconOption(
+      'audiotrack',
+      Icons.audiotrack,
+      'Audiospur',
+      searchTerms: [
+        'audiotrack',
+        'audio track',
+        'audio',
+        'soundtrack',
+        'audiospur',
+      ],
+    ),
+    IconOption(
+      'language',
+      Icons.language,
+      'Sprache',
+      searchTerms: ['language', 'sprache', 'audio language', 'landessprache'],
+    ),
+    IconOption(
+      'zoom_in',
+      Icons.zoom_in,
+      'Vergrößern',
+      searchTerms: ['zoom in', 'zoom', 'enlarge', 'vergrößern'],
+    ),
+    IconOption(
+      'zoom_out',
+      Icons.zoom_out,
+      'Verkleinern',
+      searchTerms: ['zoom out', 'zoom', 'shrink', 'verkleinern'],
+    ),
+    IconOption(
+      'page_up',
+      Icons.expand_less,
+      'Seite hoch',
+      searchTerms: ['page up', 'page', 'expand less', 'seite hoch'],
+    ),
+    IconOption(
+      'page_down',
+      Icons.expand_more,
+      'Seite runter',
+      searchTerms: ['page down', 'page', 'expand more', 'seite runter'],
+    ),
+    IconOption(
+      'skip_next',
+      Icons.skip_next,
+      'Nächster Titel',
+      searchTerms: [
+        'skip next',
+        'next track',
+        'next song',
+        'nächster titel',
+        'weiter',
+      ],
+    ),
+    IconOption(
+      'skip_prev',
+      Icons.skip_previous,
+      'Vorheriger Titel',
+      searchTerms: [
+        'skip previous',
+        'previous track',
+        'previous',
+        'vorheriger titel',
+        'zurück',
+      ],
+    ),
+    IconOption(
+      'next',
+      Icons.arrow_forward,
+      'Weiter',
+      searchTerms: ['next', 'arrow forward', 'forward', 'weiter'],
+    ),
+    IconOption(
+      'search',
+      Icons.search,
+      'Suchen',
+      searchTerms: ['search', 'suchen', 'find', 'lookup'],
+    ),
+    IconOption(
+      'adjust',
+      Icons.tune,
+      'Anpassen',
+      searchTerms: [
+        'adjust',
+        'tune',
+        'anpassen',
+        'einstellen',
+        'feinabstimmung',
+      ],
+    ),
+    IconOption(
+      'epg',
+      Icons.list,
+      'Senderliste',
+      searchTerms: [
+        'epg',
+        'programme guide',
+        'channel list',
+        'senderliste',
+        'guide',
+      ],
+    ),
+    IconOption(
+      'article',
+      Icons.article,
+      'Textanzeige',
+      searchTerms: ['article', 'text display', 'textanzeige', 'artikel'],
+    ),
+    IconOption(
+      'favorite',
+      Icons.favorite,
+      'Favorit',
+      searchTerms: [
+        'favorite',
+        'favourite',
+        'heart',
+        'star',
+        'favorit',
+        'liebling',
+      ],
+    ),
+    IconOption(
+      'bookmark',
+      Icons.bookmark,
+      'Merkliste',
+      searchTerms: ['bookmark', 'saved', 'lesezeichen', 'merkliste'],
+    ),
+    IconOption(
+      'timer',
+      Icons.timer,
+      'Timer',
+      searchTerms: ['timer', 'zeitmesser', 'uhr', 'schedule'],
+    ),
+    IconOption(
+      'clock',
+      Icons.access_time,
+      'Uhrzeit',
+      searchTerms: ['clock', 'time', 'uhrzeit', 'uhr', 'access time'],
+    ),
+    IconOption(
+      'brightness_up',
+      Icons.brightness_high,
+      'Heller',
+      searchTerms: [
+        'brightness up',
+        'brightness high',
+        'brighter',
+        'more light',
+        'heller',
+      ],
+    ),
+    IconOption(
+      'brightness_down',
+      Icons.brightness_low,
+      'Dunkler',
+      searchTerms: [
+        'brightness down',
+        'brightness low',
+        'dimmer',
+        'less light',
+        'dunkler',
+      ],
+    ),
+    IconOption(
+      'contrast',
+      Icons.contrast,
+      'Kontrast',
+      searchTerms: ['contrast', 'kontrast'],
+    ),
+    IconOption(
+      'dark_mode',
+      Icons.dark_mode,
+      'Nachtmodus',
+      searchTerms: [
+        'dark mode',
+        'night mode',
+        'nachtmodus',
+        'dunkel',
+        'nightmode',
+      ],
+    ),
+    IconOption(
+      'light_mode',
+      Icons.light_mode,
+      'Tagmodus',
+      searchTerms: ['light mode', 'day mode', 'tagmodus', 'hell'],
+    ),
+    IconOption(
+      'fullscreen',
+      Icons.fullscreen,
+      'Vollbild',
+      searchTerms: ['fullscreen', 'full screen', 'vollbild'],
+    ),
+    IconOption(
+      'screenshot',
+      Icons.screenshot,
+      'Bildschirmfoto',
+      searchTerms: ['screenshot', 'screen capture', 'bildschirmfoto', 'foto'],
+    ),
     // Farbkreise: gleiches Symbol, die Bezeichnung unterscheidet die Taste.
-    IconOption('red', Icons.circle, 'Rot', searchTerms: ['red', 'rot', 'circle', 'kreis']),
-    IconOption('green', Icons.circle, 'Grün', searchTerms: ['green', 'grün', 'circle', 'kreis']),
-    IconOption('yellow', Icons.circle, 'Gelb', searchTerms: ['yellow', 'gelb', 'circle', 'kreis']),
-    IconOption('blue', Icons.circle, 'Blau', searchTerms: ['blue', 'blau', 'circle', 'kreis']),
-    IconOption('help', Icons.help, 'Hilfe', searchTerms: ['help', 'hilfe', 'support', 'fragezeichen']),
-    IconOption('bluetooth', Icons.bluetooth, 'Bluetooth', searchTerms: ['bluetooth', 'funk', 'drahtlos']),
-    IconOption('wifi', Icons.wifi, 'WLAN', searchTerms: ['wifi', 'wlan', 'wireless', 'funknetzwerk']),
-    IconOption('battery', Icons.battery_full, 'Akku', searchTerms: ['battery', 'akku', 'battery full', 'akkustand']),
-    IconOption('lock_closed', Icons.lock_outline, 'Sperren', searchTerms: ['lock', 'locked', 'sperren', 'sichern', 'schließen']),
-    IconOption('lock_open', Icons.lock_open, 'Entsperren', searchTerms: ['unlock', 'lock open', 'entsperren', 'öffnen']),
-    IconOption('repeat', Icons.repeat, 'Wiederholen', searchTerms: ['repeat', 'wiederholen', 'loop', 'wiederholung']),
-    IconOption('more', Icons.more_horiz, 'Weitere Optionen', searchTerms: ['more', 'more options', 'additional', 'weitere optionen']),
-    IconOption('subtitle_off', Icons.closed_caption_off, 'Untertitel aus', searchTerms: ['subtitle off', 'subtitles off', 'closed caption off', 'untertitel aus']),
-    IconOption('play_pause', Icons.play_circle_outline, 'Wiedergabe/Pause', searchTerms: ['play pause', 'play', 'pause', 'toggle play', 'wiedergabe und pause']),
-    IconOption('quiet', Icons.volume_mute, 'Leise', searchTerms: ['quiet', 'volume mute', 'leise', 'silent', 'low volume']),
+    IconOption(
+      'red',
+      Icons.circle,
+      'Rot',
+      searchTerms: ['red', 'rot', 'circle', 'kreis'],
+    ),
+    IconOption(
+      'green',
+      Icons.circle,
+      'Grün',
+      searchTerms: ['green', 'grün', 'circle', 'kreis'],
+    ),
+    IconOption(
+      'yellow',
+      Icons.circle,
+      'Gelb',
+      searchTerms: ['yellow', 'gelb', 'circle', 'kreis'],
+    ),
+    IconOption(
+      'blue',
+      Icons.circle,
+      'Blau',
+      searchTerms: ['blue', 'blau', 'circle', 'kreis'],
+    ),
+    IconOption(
+      'help',
+      Icons.help,
+      'Hilfe',
+      searchTerms: ['help', 'hilfe', 'support', 'fragezeichen'],
+    ),
+    IconOption(
+      'bluetooth',
+      Icons.bluetooth,
+      'Bluetooth',
+      searchTerms: ['bluetooth', 'funk', 'drahtlos'],
+    ),
+    IconOption(
+      'wifi',
+      Icons.wifi,
+      'WLAN',
+      searchTerms: ['wifi', 'wlan', 'wireless', 'funknetzwerk'],
+    ),
+    IconOption(
+      'battery',
+      Icons.battery_full,
+      'Akku',
+      searchTerms: ['battery', 'akku', 'battery full', 'akkustand'],
+    ),
+    IconOption(
+      'lock_closed',
+      Icons.lock_outline,
+      'Sperren',
+      searchTerms: ['lock', 'locked', 'sperren', 'sichern', 'schließen'],
+    ),
+    IconOption(
+      'lock_open',
+      Icons.lock_open,
+      'Entsperren',
+      searchTerms: ['unlock', 'lock open', 'entsperren', 'öffnen'],
+    ),
+    IconOption(
+      'repeat',
+      Icons.repeat,
+      'Wiederholen',
+      searchTerms: ['repeat', 'wiederholen', 'loop', 'wiederholung'],
+    ),
+    IconOption(
+      'more',
+      Icons.more_horiz,
+      'Weitere Optionen',
+      searchTerms: ['more', 'more options', 'additional', 'weitere optionen'],
+    ),
+    IconOption(
+      'subtitle_off',
+      Icons.closed_caption_off,
+      'Untertitel aus',
+      searchTerms: [
+        'subtitle off',
+        'subtitles off',
+        'closed caption off',
+        'untertitel aus',
+      ],
+    ),
+    IconOption(
+      'play_pause',
+      Icons.play_circle_outline,
+      'Wiedergabe/Pause',
+      searchTerms: [
+        'play pause',
+        'play',
+        'pause',
+        'toggle play',
+        'wiedergabe und pause',
+      ],
+    ),
+    IconOption(
+      'quiet',
+      Icons.volume_mute,
+      'Leise',
+      searchTerms: ['quiet', 'volume mute', 'leise', 'silent', 'low volume'],
+    ),
     // Beleuchtung: Farbtemperatur, Warm-/Kaltweiß und Schlaflicht.
     // Eigene Glyphen wie auf einer Lampen-Fernbedienung: Sonne mit +/−
     // für die Helligkeit und K+/K−-Pillen für die Farbtemperatur. Als
     // `IconData` steht hier nur ein Platzhalter, die eigentliche
     // Darstellung zeichnet `customIconWidget` als Widget.
-    IconOption('sun_plus', Icons.wb_sunny, 'Sonne + (Helligkeit)', searchTerms: ['sun plus', 'brightness plus', 'sonne plus', 'helligkeit plus', 'plus']),
-    IconOption('sun_minus', Icons.wb_sunny, 'Sonne − (Helligkeit)', searchTerms: ['sun minus', 'brightness minus', 'sonne minus', 'helligkeit minus', 'minus']),
-    IconOption('kelvin_plus', Icons.wb_sunny, 'Farbtemperatur K+', searchTerms: ['k+', 'kelvin plus', 'color temperature up', 'farbtemperatur plus']),
-    IconOption('kelvin_minus', Icons.ac_unit_outlined, 'Farbtemperatur K−', searchTerms: ['k-', 'kelvin minus', 'color temperature down', 'farbtemperatur minus']),
-    IconOption('color_temp_warmer', Icons.wb_sunny, 'Farbtemperatur wärmer (K+)', searchTerms: ['color temperature warmer', 'colour temperature warmer', 'color temp warmer', 'warmer', 'warm', 'kelvin plus', 'farbtemperatur wärmer']),
-    IconOption('color_temp_colder', Icons.ac_unit_outlined, 'Farbtemperatur kälter (K−)', searchTerms: ['color temperature colder', 'colour temperature colder', 'color temp colder', 'colder', 'cold', 'kelvin minus', 'farbtemperatur kälter']),
-    IconOption('warmer', Icons.device_thermostat_outlined, 'Wärmer', searchTerms: ['warmer', 'warm', 'thermostat', 'higher temperature', 'wärmer']),
-    IconOption('cooler', Icons.snowing, 'Kälter', searchTerms: ['cooler', 'cold', 'colder', 'snowing', 'lower temperature', 'kälter']),
-    IconOption('warm_white', Icons.wb_incandescent_outlined, 'Warmweiß', searchTerms: ['warm white', 'incandescent', 'warmweiß', 'lampe']),
-    IconOption('cold_white', Icons.sunny_snowing, 'Kaltweiß', searchTerms: ['cold white', 'kaltweiß', 'cold light', 'tageslicht']),
-    IconOption('night_light', Icons.nightlight_round_outlined, 'Nachtlicht', searchTerms: ['night light', 'nightlight', 'nachtlicht', 'schlaflicht']),
-    IconOption('sleep_light', Icons.bedtime_outlined, 'Schlaflicht', searchTerms: ['sleep light', 'bedtime', 'sleep', 'schlaflicht', 'schlafen']),
-    IconOption('flashlight', Icons.flashlight_on_outlined, 'Taschenlampe', searchTerms: ['flashlight', 'torch', 'taschenlampe', 'lampe']),
-    IconOption('bulb', Icons.lightbulb_outline, 'Glühbirne', searchTerms: ['bulb', 'lightbulb', 'lamp', 'glühbirne', 'birne']),
-    IconOption('color_tone', Icons.color_lens_outlined, 'Farbton', searchTerms: ['color tone', 'colour tone', 'color lens', 'colour', 'farbton', 'farbe']),
-    IconOption('color_gradient', Icons.gradient_outlined, 'Farbverlauf', searchTerms: ['color gradient', 'colour gradient', 'gradient', 'farbverlauf', 'verlauf']),
+    IconOption(
+      'sun_plus',
+      Icons.wb_sunny,
+      'Sonne + (Helligkeit)',
+      searchTerms: [
+        'sun plus',
+        'brightness plus',
+        'sonne plus',
+        'helligkeit plus',
+        'plus',
+      ],
+    ),
+    IconOption(
+      'sun_minus',
+      Icons.wb_sunny,
+      'Sonne − (Helligkeit)',
+      searchTerms: [
+        'sun minus',
+        'brightness minus',
+        'sonne minus',
+        'helligkeit minus',
+        'minus',
+      ],
+    ),
+    IconOption(
+      'kelvin_plus',
+      Icons.wb_sunny,
+      'Farbtemperatur K+',
+      searchTerms: [
+        'k+',
+        'kelvin plus',
+        'color temperature up',
+        'farbtemperatur plus',
+      ],
+    ),
+    IconOption(
+      'kelvin_minus',
+      Icons.ac_unit_outlined,
+      'Farbtemperatur K−',
+      searchTerms: [
+        'k-',
+        'kelvin minus',
+        'color temperature down',
+        'farbtemperatur minus',
+      ],
+    ),
+    IconOption(
+      'color_temp_warmer',
+      Icons.wb_sunny,
+      'Farbtemperatur wärmer (K+)',
+      searchTerms: [
+        'color temperature warmer',
+        'colour temperature warmer',
+        'color temp warmer',
+        'warmer',
+        'warm',
+        'kelvin plus',
+        'farbtemperatur wärmer',
+      ],
+    ),
+    IconOption(
+      'color_temp_colder',
+      Icons.ac_unit_outlined,
+      'Farbtemperatur kälter (K−)',
+      searchTerms: [
+        'color temperature colder',
+        'colour temperature colder',
+        'color temp colder',
+        'colder',
+        'cold',
+        'kelvin minus',
+        'farbtemperatur kälter',
+      ],
+    ),
+    IconOption(
+      'warmer',
+      Icons.device_thermostat_outlined,
+      'Wärmer',
+      searchTerms: [
+        'warmer',
+        'warm',
+        'thermostat',
+        'higher temperature',
+        'wärmer',
+      ],
+    ),
+    IconOption(
+      'cooler',
+      Icons.snowing,
+      'Kälter',
+      searchTerms: [
+        'cooler',
+        'cold',
+        'colder',
+        'snowing',
+        'lower temperature',
+        'kälter',
+      ],
+    ),
+    IconOption(
+      'warm_white',
+      Icons.wb_incandescent_outlined,
+      'Warmweiß',
+      searchTerms: ['warm white', 'incandescent', 'warmweiß', 'lampe'],
+    ),
+    IconOption(
+      'cold_white',
+      Icons.sunny_snowing,
+      'Kaltweiß',
+      searchTerms: ['cold white', 'kaltweiß', 'cold light', 'tageslicht'],
+    ),
+    IconOption(
+      'night_light',
+      Icons.nightlight_round_outlined,
+      'Nachtlicht',
+      searchTerms: ['night light', 'nightlight', 'nachtlicht', 'schlaflicht'],
+    ),
+    IconOption(
+      'sleep_light',
+      Icons.bedtime_outlined,
+      'Schlaflicht',
+      searchTerms: [
+        'sleep light',
+        'bedtime',
+        'sleep',
+        'schlaflicht',
+        'schlafen',
+      ],
+    ),
+    IconOption(
+      'flashlight',
+      Icons.flashlight_on_outlined,
+      'Taschenlampe',
+      searchTerms: ['flashlight', 'torch', 'taschenlampe', 'lampe'],
+    ),
+    IconOption(
+      'bulb',
+      Icons.lightbulb_outline,
+      'Glühbirne',
+      searchTerms: ['bulb', 'lightbulb', 'lamp', 'glühbirne', 'birne'],
+    ),
+    IconOption(
+      'color_tone',
+      Icons.color_lens_outlined,
+      'Farbton',
+      searchTerms: [
+        'color tone',
+        'colour tone',
+        'color lens',
+        'colour',
+        'farbton',
+        'farbe',
+      ],
+    ),
+    IconOption(
+      'color_gradient',
+      Icons.gradient_outlined,
+      'Farbverlauf',
+      searchTerms: [
+        'color gradient',
+        'colour gradient',
+        'gradient',
+        'farbverlauf',
+        'verlauf',
+      ],
+    ),
+    // Schlaf-Timer-Badges wie auf echten Fernbedienungen: runder
+    // Uhr-Ring mit Strichen und Kurzlabel in der Mitte (eigene
+    // Glyphe, siehe `customIconWidget`).
+    IconOption(
+      'timer_15m',
+      Icons.timer_outlined,
+      'Timer 15 Min.',
+      searchTerms: [
+        'timer 15',
+        '15m',
+        '15 min',
+        'sleep timer',
+        'schlaf timer',
+        'timer',
+        'zeit',
+      ],
+    ),
+    IconOption(
+      'timer_30m',
+      Icons.timer_outlined,
+      'Timer 30 Min.',
+      searchTerms: [
+        'timer 30',
+        '30m',
+        '30 min',
+        'sleep timer',
+        'schlaf timer',
+        'timer',
+        'zeit',
+      ],
+    ),
+    IconOption(
+      'timer_60m',
+      Icons.timer_outlined,
+      'Timer 60 Min.',
+      searchTerms: [
+        'timer 60',
+        '60m',
+        '60 min',
+        '1h',
+        'sleep timer',
+        'schlaf timer',
+        'timer',
+        'zeit',
+      ],
+    ),
+    IconOption(
+      'timer_90m',
+      Icons.timer_outlined,
+      'Timer 90 Min.',
+      searchTerms: [
+        'timer 90',
+        '90m',
+        '90 min',
+        'sleep timer',
+        'schlaf timer',
+        'timer',
+        'zeit',
+      ],
+    ),
+    IconOption(
+      'timer_2h',
+      Icons.timer_outlined,
+      'Timer 2 Std.',
+      searchTerms: [
+        'timer 2h',
+        '2h',
+        '2 stunden',
+        'sleep timer',
+        'schlaf timer',
+        'timer',
+        'zeit',
+      ],
+    ),
+    IconOption(
+      'timer_4h',
+      Icons.timer_outlined,
+      'Timer 4 Std.',
+      searchTerms: [
+        'timer 4h',
+        '4h',
+        '4 stunden',
+        'sleep timer',
+        'schlaf timer',
+        'timer',
+        'zeit',
+      ],
+    ),
+    IconOption(
+      'timer_6h',
+      Icons.timer_outlined,
+      'Timer 6 Std.',
+      searchTerms: [
+        'timer 6h',
+        '6h',
+        '6 stunden',
+        'sleep timer',
+        'schlaf timer',
+        'timer',
+        'zeit',
+      ],
+    ),
+    IconOption(
+      'timer_8h',
+      Icons.timer_outlined,
+      'Timer 8 Std.',
+      searchTerms: [
+        'timer 8h',
+        '8h',
+        '8 stunden',
+        'sleep timer',
+        'schlaf timer',
+        'timer',
+        'zeit',
+      ],
+    ),
   ];
 
   static const List<IconOption> macroIcons = <IconOption>[
-    IconOption('movie', Icons.movie, 'Filmabend', searchTerms: ['movie', 'film', 'movie night', 'filmabend', 'cinema', 'video']),
-    IconOption('night', Icons.nightlight, 'Gute Nacht', searchTerms: ['night', 'good night', 'nightlight', 'sleep', 'schlafen', 'gute nacht']),
-    IconOption('music', Icons.music_note, 'Musik', searchTerms: ['music', 'musik', 'music note', 'audio', 'song', 'lied']),
-    IconOption('game', Icons.sports_esports, 'Spielen', searchTerms: ['game', 'gaming', 'play', 'spielen', 'esports', 'sport']),
-    IconOption('coffee', Icons.coffee, 'Morgen', searchTerms: ['coffee', 'kaffee', 'morning coffee', 'breakfast coffee']),
-    IconOption('bedtime', Icons.bedtime, 'Schlafen', searchTerms: ['bedtime', 'sleep', 'schlafen', 'going to bed', 'night']),
-    IconOption('celebration', Icons.celebration, 'Party', searchTerms: ['celebration', 'party', 'feier', 'celebrate']),
-    IconOption('bolt', Icons.bolt, 'Schnellstart', searchTerms: ['bolt', 'quick start', 'fast start', 'schnellstart', 'blitz', 'schnell']),
-    IconOption('star', Icons.star, 'Favorit', searchTerms: ['star', 'favorite', 'stern', 'favorit', 'preferred']),
-    IconOption('energy', Icons.eco, 'Energie sparen', searchTerms: ['energy', 'eco', 'energy saving', 'energie sparen', 'umwelt', 'sparen']),
-    IconOption('heart', Icons.favorite_border, 'Herz', searchTerms: ['heart', 'favorite', 'herz', 'love', 'liebe']),
-    IconOption('reading', Icons.menu_book, 'Lesen', searchTerms: ['reading', 'read', 'book', 'lesen', 'buch']),
-    IconOption('work', Icons.work, 'Arbeiten', searchTerms: ['work', 'working', 'arbeiten', 'office', 'job', 'arbeit']),
-    IconOption('relax', Icons.spa, 'Entspannen', searchTerms: ['relax', 'relaxing', 'spa', 'entspannen', 'wellness', 'ruhe']),
-    IconOption('travel', Icons.flight, 'Reisen', searchTerms: ['travel', 'flight', 'reisen', 'journey', 'reise', 'urlaub']),
-    IconOption('car', Icons.directions_car, 'Auto', searchTerms: ['car', 'driving', 'auto', 'directions car', 'fahren']),
-    IconOption('meditation', Icons.self_improvement, 'Meditation', searchTerms: ['meditation', 'self improvement', 'yoga', 'achtsamkeit', 'entspannen']),
-    IconOption('alarm_clock', Icons.alarm, 'Wecker', searchTerms: ['alarm clock', 'alarm', 'wecker', 'morning alarm', 'aufwachen']),
-    IconOption('rocket', Icons.rocket_launch, 'Rakete', searchTerms: ['rocket', 'rocket launch', 'rakete', 'start']),
-    IconOption('podcast', Icons.podcasts, 'Podcast', searchTerms: ['podcast', 'podcasts', 'audio show']),
-    IconOption('photo', Icons.image, 'Foto', searchTerms: ['photo', 'image', 'foto', 'picture', 'bild']),
-    IconOption('cooking', Icons.restaurant, 'Kochen', searchTerms: ['cooking', 'restaurant', 'cook', 'kochen', 'essen', 'food']),
-    IconOption('shower', Icons.shower, 'Duschen', searchTerms: ['shower', 'duschen', 'baden', 'bath']),
-    IconOption('sport', Icons.sports, 'Sport', searchTerms: ['sports', 'exercise', 'training', 'sport treiben']),
-    IconOption('weather', Icons.cloud, 'Wetter', searchTerms: ['weather', 'cloud', 'wetter', 'cloudy', 'sunny']),
-    IconOption('focus', Icons.gps_fixed, 'Fokus', searchTerms: ['focus', 'focused', 'concentration', 'fokus', 'konzentration', 'ziel']),
-    IconOption('shopping', Icons.shopping_cart, 'Einkaufen', searchTerms: ['shopping', 'shopping cart', 'buy', 'einkaufen']),
-    IconOption('learn', Icons.school, 'Lernen', searchTerms: ['learn', 'learning', 'school', 'lernen', 'schule', 'study']),
-    IconOption('pets', Icons.pets, 'Haustiere', searchTerms: ['pets', 'pet', 'haustiere', 'animals', 'tiere']),
-    IconOption('health', Icons.healing, 'Gesundheit', searchTerms: ['health', 'healing', 'gesundheit', 'wellbeing', 'medical']),
-    IconOption('sunrise', Icons.wb_sunny, 'Aufwachen', searchTerms: ['sunrise', 'wake up', 'aufwachen', 'morning', 'sonnenaufgang', 'sunny']),
-    IconOption('laptop', Icons.laptop, 'Computerarbeit', searchTerms: ['laptop', 'computer work', 'notebook', 'computerarbeit', 'arbeit']),
-    IconOption('friends', Icons.people, 'Freunde', searchTerms: ['friends', 'people', 'freunde', 'social', 'familie']),
-    IconOption('ambience', Icons.auto_awesome, 'Lichtstimmung', searchTerms: ['ambience', 'atmosphere', 'light mood', 'lichtstimmung', 'stimmung']),
-    IconOption('call', Icons.call, 'Telefonieren', searchTerms: ['call', 'calling', 'telefonieren', 'phone', 'anruf', 'telefon']),
-    IconOption('welcome_home', Icons.home_work, 'Zuhause', searchTerms: ['welcome home', 'home', 'zuhause', 'coming home', 'home work']),
+    IconOption(
+      'movie',
+      Icons.movie,
+      'Filmabend',
+      searchTerms: [
+        'movie',
+        'film',
+        'movie night',
+        'filmabend',
+        'cinema',
+        'video',
+      ],
+    ),
+    IconOption(
+      'night',
+      Icons.nightlight,
+      'Gute Nacht',
+      searchTerms: [
+        'night',
+        'good night',
+        'nightlight',
+        'sleep',
+        'schlafen',
+        'gute nacht',
+      ],
+    ),
+    IconOption(
+      'music',
+      Icons.music_note,
+      'Musik',
+      searchTerms: ['music', 'musik', 'music note', 'audio', 'song', 'lied'],
+    ),
+    IconOption(
+      'game',
+      Icons.sports_esports,
+      'Spielen',
+      searchTerms: ['game', 'gaming', 'play', 'spielen', 'esports', 'sport'],
+    ),
+    IconOption(
+      'coffee',
+      Icons.coffee,
+      'Morgen',
+      searchTerms: ['coffee', 'kaffee', 'morning coffee', 'breakfast coffee'],
+    ),
+    IconOption(
+      'bedtime',
+      Icons.bedtime,
+      'Schlafen',
+      searchTerms: ['bedtime', 'sleep', 'schlafen', 'going to bed', 'night'],
+    ),
+    IconOption(
+      'celebration',
+      Icons.celebration,
+      'Party',
+      searchTerms: ['celebration', 'party', 'feier', 'celebrate'],
+    ),
+    IconOption(
+      'bolt',
+      Icons.bolt,
+      'Schnellstart',
+      searchTerms: [
+        'bolt',
+        'quick start',
+        'fast start',
+        'schnellstart',
+        'blitz',
+        'schnell',
+      ],
+    ),
+    IconOption(
+      'star',
+      Icons.star,
+      'Favorit',
+      searchTerms: ['star', 'favorite', 'stern', 'favorit', 'preferred'],
+    ),
+    IconOption(
+      'energy',
+      Icons.eco,
+      'Energie sparen',
+      searchTerms: [
+        'energy',
+        'eco',
+        'energy saving',
+        'energie sparen',
+        'umwelt',
+        'sparen',
+      ],
+    ),
+    IconOption(
+      'heart',
+      Icons.favorite_border,
+      'Herz',
+      searchTerms: ['heart', 'favorite', 'herz', 'love', 'liebe'],
+    ),
+    IconOption(
+      'reading',
+      Icons.menu_book,
+      'Lesen',
+      searchTerms: ['reading', 'read', 'book', 'lesen', 'buch'],
+    ),
+    IconOption(
+      'work',
+      Icons.work,
+      'Arbeiten',
+      searchTerms: ['work', 'working', 'arbeiten', 'office', 'job', 'arbeit'],
+    ),
+    IconOption(
+      'relax',
+      Icons.spa,
+      'Entspannen',
+      searchTerms: [
+        'relax',
+        'relaxing',
+        'spa',
+        'entspannen',
+        'wellness',
+        'ruhe',
+      ],
+    ),
+    IconOption(
+      'travel',
+      Icons.flight,
+      'Reisen',
+      searchTerms: ['travel', 'flight', 'reisen', 'journey', 'reise', 'urlaub'],
+    ),
+    IconOption(
+      'car',
+      Icons.directions_car,
+      'Auto',
+      searchTerms: ['car', 'driving', 'auto', 'directions car', 'fahren'],
+    ),
+    IconOption(
+      'meditation',
+      Icons.self_improvement,
+      'Meditation',
+      searchTerms: [
+        'meditation',
+        'self improvement',
+        'yoga',
+        'achtsamkeit',
+        'entspannen',
+      ],
+    ),
+    IconOption(
+      'alarm_clock',
+      Icons.alarm,
+      'Wecker',
+      searchTerms: [
+        'alarm clock',
+        'alarm',
+        'wecker',
+        'morning alarm',
+        'aufwachen',
+      ],
+    ),
+    IconOption(
+      'rocket',
+      Icons.rocket_launch,
+      'Rakete',
+      searchTerms: ['rocket', 'rocket launch', 'rakete', 'start'],
+    ),
+    IconOption(
+      'podcast',
+      Icons.podcasts,
+      'Podcast',
+      searchTerms: ['podcast', 'podcasts', 'audio show'],
+    ),
+    IconOption(
+      'photo',
+      Icons.image,
+      'Foto',
+      searchTerms: ['photo', 'image', 'foto', 'picture', 'bild'],
+    ),
+    IconOption(
+      'cooking',
+      Icons.restaurant,
+      'Kochen',
+      searchTerms: ['cooking', 'restaurant', 'cook', 'kochen', 'essen', 'food'],
+    ),
+    IconOption(
+      'shower',
+      Icons.shower,
+      'Duschen',
+      searchTerms: ['shower', 'duschen', 'baden', 'bath'],
+    ),
+    IconOption(
+      'sport',
+      Icons.sports,
+      'Sport',
+      searchTerms: ['sports', 'exercise', 'training', 'sport treiben'],
+    ),
+    IconOption(
+      'weather',
+      Icons.cloud,
+      'Wetter',
+      searchTerms: ['weather', 'cloud', 'wetter', 'cloudy', 'sunny'],
+    ),
+    IconOption(
+      'focus',
+      Icons.gps_fixed,
+      'Fokus',
+      searchTerms: [
+        'focus',
+        'focused',
+        'concentration',
+        'fokus',
+        'konzentration',
+        'ziel',
+      ],
+    ),
+    IconOption(
+      'shopping',
+      Icons.shopping_cart,
+      'Einkaufen',
+      searchTerms: ['shopping', 'shopping cart', 'buy', 'einkaufen'],
+    ),
+    IconOption(
+      'learn',
+      Icons.school,
+      'Lernen',
+      searchTerms: ['learn', 'learning', 'school', 'lernen', 'schule', 'study'],
+    ),
+    IconOption(
+      'pets',
+      Icons.pets,
+      'Haustiere',
+      searchTerms: ['pets', 'pet', 'haustiere', 'animals', 'tiere'],
+    ),
+    IconOption(
+      'health',
+      Icons.healing,
+      'Gesundheit',
+      searchTerms: ['health', 'healing', 'gesundheit', 'wellbeing', 'medical'],
+    ),
+    IconOption(
+      'sunrise',
+      Icons.wb_sunny,
+      'Aufwachen',
+      searchTerms: [
+        'sunrise',
+        'wake up',
+        'aufwachen',
+        'morning',
+        'sonnenaufgang',
+        'sunny',
+      ],
+    ),
+    IconOption(
+      'laptop',
+      Icons.laptop,
+      'Computerarbeit',
+      searchTerms: [
+        'laptop',
+        'computer work',
+        'notebook',
+        'computerarbeit',
+        'arbeit',
+      ],
+    ),
+    IconOption(
+      'friends',
+      Icons.people,
+      'Freunde',
+      searchTerms: ['friends', 'people', 'freunde', 'social', 'familie'],
+    ),
+    IconOption(
+      'ambience',
+      Icons.auto_awesome,
+      'Lichtstimmung',
+      searchTerms: [
+        'ambience',
+        'atmosphere',
+        'light mood',
+        'lichtstimmung',
+        'stimmung',
+      ],
+    ),
+    IconOption(
+      'call',
+      Icons.call,
+      'Telefonieren',
+      searchTerms: [
+        'call',
+        'calling',
+        'telefonieren',
+        'phone',
+        'anruf',
+        'telefon',
+      ],
+    ),
+    IconOption(
+      'welcome_home',
+      Icons.home_work,
+      'Zuhause',
+      searchTerms: [
+        'welcome home',
+        'home',
+        'zuhause',
+        'coming home',
+        'home work',
+      ],
+    ),
   ];
 
   /// ID der Kategorie „Alle Symbole“ (kein Filter, immer sichtbar).
@@ -522,10 +2160,18 @@ class IconCatalog {
   /// aktuellen Optionen darin keine Treffer haben.
   static const List<IconCategory> iconCategories = <IconCategory>[
     IconCategory(id: allCategoryId, label: 'Alle Symbole', icon: Icons.apps),
-    IconCategory(id: 'beleuchtung', label: 'Beleuchtung', icon: Icons.lightbulb),
+    IconCategory(
+      id: 'beleuchtung',
+      label: 'Beleuchtung',
+      icon: Icons.lightbulb,
+    ),
     IconCategory(id: 'tv_media', label: 'TV & Media', icon: Icons.tv),
     IconCategory(id: 'haus', label: 'Haus & Räume', icon: Icons.house),
-    IconCategory(id: 'natur_wetter', label: 'Natur & Wetter', icon: Icons.wb_cloudy),
+    IconCategory(
+      id: 'natur_wetter',
+      label: 'Natur & Wetter',
+      icon: Icons.wb_cloudy,
+    ),
     IconCategory(id: 'zeit', label: 'Zeit & Datum', icon: Icons.schedule),
     IconCategory(id: 'essen', label: 'Essen & Trinken', icon: Icons.restaurant),
     IconCategory(id: 'verkehr', label: 'Verkehr', icon: Icons.directions_car),
@@ -610,7 +2256,19 @@ class IconCatalog {
         },
         // Alle Raum-Symbole gehören zur Haus-Kategorie.
         'haus': <String>{for (final option in roomIcons) option.key},
-        'zeit': <String>{'timer', 'clock', 'alarm_clock'},
+        'zeit': <String>{
+          'timer',
+          'clock',
+          'alarm_clock',
+          'timer_15m',
+          'timer_30m',
+          'timer_60m',
+          'timer_90m',
+          'timer_2h',
+          'timer_4h',
+          'timer_6h',
+          'timer_8h',
+        },
         'zahlen': <String>{
           'num_1',
           'num_2',
@@ -873,9 +2531,7 @@ class IconCatalog {
   /// Die Kategorien, die für [options] als Reiter angezeigt werden:
   /// „Alle Symbole“ immer, jede andere Kategorie nur mit mindestens
   /// einem Treffer in [options] (Reihenfolge wie [iconCategories]).
-  static List<IconCategory> categoriesForOptions(
-    List<IconOption> options,
-  ) {
+  static List<IconCategory> categoriesForOptions(List<IconOption> options) {
     return <IconCategory>[
       for (final category in iconCategories)
         if (category.id == allCategoryId ||
@@ -922,11 +2578,10 @@ class IconCatalog {
   /// Schlüsseln, damit gespeicherte Schlüssel ihr bisheriges Symbol
   /// behalten). Enthält dadurch auch Schlüssel, die nur in [_icons]
   /// vorkommen (z. B. 'living_room').
-  static final Map<String, IconData> _allIconsByKey =
-      <String, IconData>{
-        for (final option in _allIcons) option.key: option.icon,
-        ..._icons,
-      };
+  static final Map<String, IconData> _allIconsByKey = <String, IconData>{
+    for (final option in _allIcons) option.key: option.icon,
+    ..._icons,
+  };
 
   /// Liefert das Symbol zu einem Schlüssel oder [fallback].
   ///
@@ -962,16 +2617,33 @@ class IconCatalog {
   /// Symbol für eine Taste; `null`, wenn bewusst kein Symbol gewählt wurde.
   static IconData? keyIcon(String? key) => iconFor(key);
 
+  /// Kurzlabel der Timer-Badges (Schlaf-Timer-Symbole wie auf
+  /// echten Fernbedienungen, z. B. „2H“ im Uhr-Ring): Schlüssel →
+  /// im Badge angezeigtes Kurzlabel. Minuten-Badges zeigen nur
+  /// die Zahl, Stunden-Badges Zahl + `H` (wie aufgedruckt).
+  static const Map<String, String> timerBadgeLabels = <String, String>{
+    'timer_15m': '15',
+    'timer_30m': '30',
+    'timer_60m': '60',
+    'timer_90m': '90',
+    'timer_2h': '2H',
+    'timer_4h': '4H',
+    'timer_6h': '6H',
+    'timer_8h': '8H',
+  };
+
   /// Ob [key] eine eigene, als Widget gezeichnete Glyphe ist
-  /// (`sun_plus`, `sun_minus`, `kelvin_plus`, `kelvin_minus`) – Symbole
-  /// wie Sonne mit +/− oder die K+/K−-Pille gibt es nicht als
-  /// Material-Icons. Alle anderen Schlüssel nutzen ein `IconData` aus
-  /// [iconFor].
+  /// (`sun_plus`, `sun_minus`, `kelvin_plus`, `kelvin_minus`,
+  /// Timer-Badges aus [timerBadgeLabels]) – Symbole wie Sonne mit
+  /// +/−, die K+/K−-Pille oder Timer-Badges gibt es nicht als
+  /// Material-Icons. Alle anderen Schlüssel nutzen ein `IconData`
+  /// aus [iconFor].
   static bool isCustomDrawnIcon(String key) =>
       key == 'sun_plus' ||
       key == 'sun_minus' ||
       key == 'kelvin_plus' ||
-      key == 'kelvin_minus';
+      key == 'kelvin_minus' ||
+      timerBadgeLabels.containsKey(key);
 
   /// Zeichnet die eigene Glyphe zu [key] als Widget in der Größe [size]
   /// und Farbe [color]; `null`, wenn [key] keine eigene Glyphe ist
@@ -991,6 +2663,10 @@ class IconCatalog {
       case 'kelvin_minus':
         return _KelvinPillGlyph(size: size, color: color, label: 'K−');
       default:
+        final badgeLabel = timerBadgeLabels[key];
+        if (badgeLabel != null) {
+          return _TimerBadgeGlyph(size: size, color: color, label: badgeLabel);
+        }
         return null;
     }
   }
@@ -1103,4 +2779,93 @@ class _KelvinPillGlyph extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Eigene Glyphe „Timer-Badge“ (Schlaf-Timer wie auf echten
+/// Fernbedienungen, z. B. „2H“): Uhr-Ring mit Strichmarkierungen
+/// und Kurzlabel in der Mitte, monochrom in [color]. Der Ring
+/// bleibt innerhalb der vorgegebenen [size] × [size]-Fläche.
+class _TimerBadgeGlyph extends StatelessWidget {
+  final double size;
+  final Color color;
+
+  /// Angezeigtes Kurzlabel, z. B. `30` oder `2H`.
+  final String label;
+
+  const _TimerBadgeGlyph({
+    required this.size,
+    required this.color,
+    required this.label,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TimerBadgePainter(color: color, label: label),
+      ),
+    );
+  }
+}
+
+/// Malt das Timer-Badge: dicker Außenring, zwölf kurze Striche
+/// an der Innenseite des Rings (wie Stundenmarken) und das
+/// Kurzlabel zentriert.
+class _TimerBadgePainter extends CustomPainter {
+  final Color color;
+  final String label;
+
+  const _TimerBadgePainter({required this.color, required this.label});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.shortestSide / 2;
+    final ringPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = radius * 0.24
+      ..color = color;
+    canvas.drawCircle(center, radius - ringPaint.strokeWidth / 2, ringPaint);
+
+    final tickPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = radius * 0.09
+      ..strokeCap = StrokeCap.round
+      ..color = color;
+    final innerR = radius * 0.72;
+    final outerR = radius * 0.86;
+    for (var i = 0; i < 12; i++) {
+      final angle = i * (3.141592653589793 / 6);
+      final dx = math.cos(angle);
+      final dy = math.sin(angle);
+      canvas.drawLine(
+        center + Offset(dx * innerR, dy * innerR),
+        center + Offset(dx * outerR, dy * outerR),
+        tickPaint,
+      );
+    }
+
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: TextStyle(
+          fontSize: radius * (label.length > 2 ? 0.62 : 0.78),
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    textPainter.paint(
+      canvas,
+      center - Offset(textPainter.width / 2, textPainter.height / 2),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TimerBadgePainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.label != label;
 }
