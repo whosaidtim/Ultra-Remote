@@ -16,6 +16,7 @@ import '../../providers/finder_providers.dart';
 import '../../providers/tv_killer_providers.dart';
 import '../../utils/feedback.dart';
 import '../../utils/haptics.dart';
+import '../../widgets/brand_mark.dart';
 import '../../widgets/ir_hardware_banner.dart';
 import '../../widgets/source_badge.dart';
 import '../../widgets/empty_state.dart';
@@ -803,19 +804,7 @@ class _BrandSelectionViewState extends ConsumerState<_BrandSelectionView> {
                               horizontal: 12,
                               vertical: 8,
                             ),
-                            leading: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: scheme.secondaryContainer,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                categoryIcon,
-                                size: 18,
-                                color: scheme.onSecondaryContainer,
-                              ),
-                            ),
+                            leading: BrandMark(brandName: brand.name),
                             title: Text(
                               brand.name,
                               maxLines: 1,
