@@ -7,26 +7,29 @@ class SectionHeader extends StatelessWidget {
   final int? count;
   final Widget? trailing;
 
+  /// Oberer Abstand zur vorherigen Sektion/Bereich (Standard 18;
+  /// für die erste Sektion unter der AppBar kleiner).
+  final double topPadding;
+
   const SectionHeader({
     super.key,
     required this.title,
     this.count,
     this.trailing,
+    this.topPadding = 18,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 12, 6),
+      padding: EdgeInsets.fromLTRB(20, topPadding, 12, 6),
       child: Row(
         children: <Widget>[
           Text(
             title,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.1,
-                ),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.1),
           ),
           if (count != null) ...<Widget>[
             const SizedBox(width: 8),

@@ -191,6 +191,7 @@ class HomeScreen extends ConsumerWidget {
               child: SectionHeader(
                 title: 'Fernbedienungen',
                 count: homeList.length,
+                topPadding: 6,
               ),
             ),
             SliverToBoxAdapter(
@@ -198,15 +199,15 @@ class HomeScreen extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    // Obergrenze: höchstens 4 Zeilen sichtbar (die
-                    // Liste scrollt erst ab dem 5. Eintrag) und die
-                    // Räume beginnen spätestens auf halber
-                    // Bildschirmhöhe (echter Vorlauf oben abgezogen).
+                    // Obergrenze: volle 4 Zeilen sichtbar (die Liste
+                    // scrollt erst ab dem 5. Eintrag); auf sehr
+                    // kurzen Bildschirmen bleibt unten noch Platz
+                    // für die Räume-Kopfzeile.
                     maxHeight: math.min(
                       4 * 74.0,
                       math.max(
                         160.0,
-                        MediaQuery.sizeOf(context).height * 0.5 - topOverhead,
+                        MediaQuery.sizeOf(context).height - topOverhead - 140,
                       ),
                     ),
                   ),
