@@ -236,7 +236,7 @@ class HomeScreen extends ConsumerWidget {
                                       .setFavorite(remote.id, false);
                                   showAppSnackBar(
                                     context,
-                                    'Anheftung von „${remote.name}“ gelöst.',
+                                    '„${remote.name}“ aus Favoriten entfernt.',
                                   );
                                 },
                                 onTap: () => openRemote(remote),
@@ -278,7 +278,7 @@ class HomeScreen extends ConsumerWidget {
                                       .setFavorite(remote.id, false);
                                   showAppSnackBar(
                                     context,
-                                    'Anheftung von „${remote.name}“ gelöst.',
+                                    '„${remote.name}“ aus Favoriten entfernt.',
                                   );
                                 },
                                 onTap: () => openRemote(remote),

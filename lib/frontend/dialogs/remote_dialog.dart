@@ -302,7 +302,7 @@ class _RemoteDialogState extends State<_RemoteDialog> {
                     const SizedBox(height: 6),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Oben anheften'),
+                      title: const Text('Favorit'),
                       subtitle: const Text(
                         'Als Favorit auf dem Startbildschirm anzeigen',
                       ),

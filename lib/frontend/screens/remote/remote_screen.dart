@@ -346,7 +346,9 @@ class RemoteScreen extends ConsumerWidget {
                       .setFavorite(device.id, !device.isFavorite);
                 },
                 child: Text(
-                  device.isFavorite ? 'Anheftung lösen' : 'Oben anheften',
+                  device.isFavorite
+                      ? 'Favorit entfernen'
+                      : 'Zu Favoriten hinzufügen',
                 ),
               ),
               MenuItemButton(

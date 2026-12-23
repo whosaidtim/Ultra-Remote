@@ -12,7 +12,7 @@ class RemoteTile extends ConsumerWidget {
   final VoidCallback onTap;
 
   /// Wenn gesetzt, erscheint rechts ein Favoriten-Stern als
-  /// Schalter (gefüllt = angeheftet, Kontur = nicht).
+  /// Schalter (gefüllt = Favorit, Kontur = nicht).
   final VoidCallback? onToggleFavorite;
 
   /// Wenn gesetzt, erscheint rechts ein Menü-Knopf.
@@ -125,7 +125,7 @@ class RemoteTile extends ConsumerWidget {
                 ),
                 // Favoriten-Stern als Schalter (ersetzt den früheren
                 // Pin-Knopf): gefüllt gelb-orange = Favorit,
-                // Kontur = nicht angeheftet. Antippen schaltet um.
+                // Kontur = kein Favorit. Antippen schaltet um.
                 // Mit gesetztem [showFavoriteStar] (Startlisten-
                 // Markierung) erscheint der Stern nur bei Favoriten;
                 // sonst (z. B. Räume) bei jeder Kachel mit Toggle.
@@ -133,8 +133,8 @@ class RemoteTile extends ConsumerWidget {
                     (!showFavoriteStar || remote.isFavorite))
                   IconButton(
                     tooltip: remote.isFavorite
-                        ? 'Anheftung lösen'
-                        : 'Oben anheften',
+                        ? 'Favorit entfernen'
+                        : 'Zu Favoriten hinzufügen',
                     visualDensity: VisualDensity.compact,
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(
