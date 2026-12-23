@@ -487,8 +487,9 @@ class HomeScreen extends ConsumerWidget {
                     onDelete: () => deleteRoomFlow(context, ref, room),
                   );
                   if (!roomsEditing) return card;
-                  // Bearbeiten-Modus im Grid: lange drücken und auf
-                  // eine andere Karte ziehen tauscht die Position.
+                  // Bearbeiten-Modus im Grid: Ziehen am Griff (unten
+                  // rechts auf der Karte) tauscht die Position beim
+                  // Überfahren einer anderen Karte.
                   return DragTarget<String>(
                     onMove: (details) {
                       if (details.data == room.id) return;
@@ -501,24 +502,15 @@ class HomeScreen extends ConsumerWidget {
                       unawaited(sortRepo.saveCustomOrder(roomsScope, ids));
                     },
                     builder: (context, candidateData, rejectedData) {
-                      return LongPressDraggable<String>(
-                        data: room.id,
-                        feedback: Material(
-                          color: Colors.transparent,
-                          child: Opacity(
-                            opacity: 0.9,
-                            child: SizedBox(
-                              width:
-                                  (MediaQuery.sizeOf(context).width -
-                                      32 -
-                                      (roomColumns - 1) * 12) /
-                                  roomColumns,
-                              child: card,
-                            ),
-                          ),
-                        ),
-                        childWhenDragging: Opacity(opacity: 0.35, child: card),
-                        child: card,
+                      return _DraggableRoomCard(
+                        roomId: room.id,
+                        cellWidth:
+                            (MediaQuery.sizeOf(context).width -
+                                32 -
+                                (roomColumns - 1) * 12) /
+                            roomColumns,
+                        isCandidate: candidateData.isNotEmpty,
+                        card: card,
                       );
                     },
                   );
@@ -526,6 +518,87 @@ class HomeScreen extends ConsumerWidget {
               ),
             ),
           const SliverToBoxAdapter(child: SizedBox(height: 120)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Raum-Karte mit sichtbarem Drag-Griff (nur im Bearbeiten-Modus
+/// des Räume-Grids): Ziehen am Griff startet sofort (kein
+/// Langdruck nötig, keine Kollision mit dem Seiten-Scrollen),
+/// die Karte wird währenddessen blass und die Ziel-Kachel beim
+/// Überfahren markiert.
+class _DraggableRoomCard extends StatefulWidget {
+  final String roomId;
+  final double cellWidth;
+  final bool isCandidate;
+  final Widget card;
+
+  const _DraggableRoomCard({
+    required this.roomId,
+    required this.cellWidth,
+    required this.isCandidate,
+    required this.card,
+  });
+
+  @override
+  State<_DraggableRoomCard> createState() => _DraggableRoomCardState();
+}
+
+class _DraggableRoomCardState extends State<_DraggableRoomCard> {
+  bool _dragging = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        border: widget.isCandidate
+            ? Border.all(color: scheme.primary, width: 2)
+            : null,
+      ),
+      child: Stack(
+        children: <Widget>[
+          Opacity(opacity: _dragging ? 0.35 : 1, child: widget.card),
+          Positioned(
+            right: 8,
+            bottom: 8,
+            child: Draggable<String>(
+              data: widget.roomId,
+              onDragStarted: () {
+                Haptics.press();
+                setState(() => _dragging = true);
+              },
+              onDraggableCanceled: (_, _) => setState(() => _dragging = false),
+              onDragEnd: (_) => setState(() => _dragging = false),
+              feedback: Material(
+                color: Colors.transparent,
+                child: Opacity(
+                  opacity: 0.9,
+                  child: SizedBox(width: widget.cellWidth, child: widget.card),
+                ),
+              ),
+              childWhenDragging: const SizedBox.shrink(),
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.6),
+                  ),
+                ),
+                child: Icon(
+                  Icons.drag_handle,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
