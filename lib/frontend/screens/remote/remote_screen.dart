@@ -283,18 +283,41 @@ class RemoteScreen extends ConsumerWidget {
           ],
         ),
         actions: <Widget>[
-          IconButton(
-            tooltip: device.isFavorite ? 'Anheftung lösen' : 'Oben anheften',
-            onPressed: () {
-              Haptics.tap();
-              ref
-                  .read(remoteRepositoryProvider)
-                  .setFavorite(device.id, !device.isFavorite);
+          // Stift-Button: Popup zur Auswahl, ob die Details der
+          // Fernbedienung oder ihre Tasten bearbeitet werden.
+          MenuAnchor(
+            style: const MenuStyle(alignment: AlignmentDirectional.bottomEnd),
+            builder: (context, controller, child) {
+              return IconButton(
+                tooltip: 'Bearbeiten',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () {
+                  if (controller.isOpen) {
+                    controller.close();
+                  } else {
+                    controller.open();
+                  }
+                },
+              );
             },
-            icon: Icon(
-              device.isFavorite ? Icons.push_pin : Icons.push_pin_outlined,
-              color: device.isFavorite ? scheme.primary : null,
-            ),
+            menuChildren: <Widget>[
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.info_outline),
+                onPressed: () async {
+                  Haptics.tap();
+                  await editRemoteFlow(context, ref, device);
+                },
+                child: const Text('Details bearbeiten'),
+              ),
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.tune),
+                onPressed: () {
+                  Haptics.tap();
+                  if (context.mounted) context.push('/remote-editor/$remoteId');
+                },
+                child: const Text('Tasten bearbeiten'),
+              ),
+            ],
           ),
           MenuAnchor(
             style: const MenuStyle(alignment: AlignmentDirectional.bottomEnd),
@@ -313,20 +336,19 @@ class RemoteScreen extends ConsumerWidget {
             },
             menuChildren: <Widget>[
               MenuItemButton(
-                leadingIcon: const Icon(Icons.edit_outlined),
-                onPressed: () async {
-                  Haptics.tap();
-                  await editRemoteFlow(context, ref, device);
-                },
-                child: const Text('Details bearbeiten'),
-              ),
-              MenuItemButton(
-                leadingIcon: const Icon(Icons.tune),
+                leadingIcon: Icon(
+                  device.isFavorite ? Icons.push_pin : Icons.push_pin_outlined,
+                  color: device.isFavorite ? scheme.primary : null,
+                ),
                 onPressed: () {
                   Haptics.tap();
-                  if (context.mounted) context.push('/remote-editor/$remoteId');
+                  ref
+                      .read(remoteRepositoryProvider)
+                      .setFavorite(device.id, !device.isFavorite);
                 },
-                child: const Text('Tasten verwalten'),
+                child: Text(
+                  device.isFavorite ? 'Anheftung lösen' : 'Oben anheften',
+                ),
               ),
               MenuItemButton(
                 leadingIcon: const Icon(Icons.drive_file_move_outlined),
@@ -361,22 +383,6 @@ class RemoteScreen extends ConsumerWidget {
             ],
           ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'fab_add_key',
-        // Neue Taste über den geteilten Flow anlegen (eigenes Signal,
-        // eigene Fernbedienung oder Datenbank); der Bearbeiten-Pfad
-        // für bestehende Tasten bleibt [_openSignalEditor].
-        onPressed: () {
-          showAddKeySourceFlow(
-            context,
-            ref,
-            remoteId: remoteId,
-            openManual: () => _openSignalEditor(context, ref),
-          );
-        },
-        icon: const Icon(Icons.add),
-        label: const Text('Taste'),
       ),
       body: Column(
         children: <Widget>[
@@ -413,11 +419,11 @@ class RemoteScreen extends ConsumerWidget {
                   // Padding-Entscheidung: Links/rechts/oben liefert das
                   // _WysiwygGridDelegate selbst den Außenrand (= Abstand
                   // aus dem Modell) – ein zusätzliches SliverPadding
-                  // würde den Rand verdoppeln. Nur unten bleibt der
-                  // 110-dp-Freiraum für den schwebenden „Taste“-Button
-                  // als Scrollbereich unterhalb der letzten Zeile.
+                  // würde den Rand verdoppeln. Unten bleibt nur der
+                  // Abstand als Abschluss (kein schwebender Button
+                  // mehr, der Platz bräuchte).
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(0, 0, 0, 110),
+                    padding: EdgeInsets.fromLTRB(0, 0, 0, keySpacing),
                     sliver: SliverGrid.builder(
                       gridDelegate: _WysiwygGridDelegate(
                         placements: placements,
