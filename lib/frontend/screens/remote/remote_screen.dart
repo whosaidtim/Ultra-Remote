@@ -358,18 +358,30 @@ class RemoteScreen extends ConsumerWidget {
                 },
                 child: const Text('In Raum verschieben'),
               ),
-              MenuItemButton(
-                leadingIcon: const Icon(Icons.share_outlined),
-                onPressed: () async {
-                  Haptics.tap();
-                  await shareRemoteFlow(context, ref, device);
-                },
-                child: const Text('Teilen (.ultraremote)'),
-              ),
-              MenuItemButton(
-                leadingIcon: const Icon(Icons.memory),
-                onPressed: () => _exportFlipper(context, data),
-                child: const Text('Als Flipper-.ir exportieren'),
+              // Exportieren: ein Eintrag mit Untermenü zur
+              // Formatwahl (.ultraremote der App oder .ir des
+              // Flipper Zero) statt zweier getrennter Einträge.
+              SubmenuButton(
+                leadingIcon: const Icon(Icons.upload_outlined),
+                menuChildren: <Widget>[
+                  MenuItemButton(
+                    leadingIcon: const Icon(Icons.share_outlined),
+                    onPressed: () async {
+                      Haptics.tap();
+                      await shareRemoteFlow(context, ref, device);
+                    },
+                    child: const Text('Ultra Remote (.ultraremote)'),
+                  ),
+                  MenuItemButton(
+                    leadingIcon: const Icon(Icons.memory),
+                    onPressed: () {
+                      Haptics.tap();
+                      _exportFlipper(context, data);
+                    },
+                    child: const Text('Flipper Zero (.ir)'),
+                  ),
+                ],
+                child: const Text('Exportieren'),
               ),
               MenuItemButton(
                 leadingIcon: Icon(Icons.delete_outline, color: scheme.error),
@@ -394,7 +406,7 @@ class RemoteScreen extends ConsumerWidget {
                 title: 'Noch keine Tasten',
                 message: 'Lege die erste Taste an – per Protokoll (z. B. NEC), Pronto-HEX oder Raw-Timings. Du kannst jedes Signal vor dem Speichern testen.',
                 action: FilledButton.icon(
-                  // Wie der FAB: erste Taste über den geteilten Flow.
+                  // Erste Taste über den geteilten Flow anlegen.
                   onPressed: () {
                     showAddKeySourceFlow(
                       context,
