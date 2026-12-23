@@ -221,7 +221,7 @@ class SettingsScreen extends ConsumerWidget {
                 minTileHeight: 52,
                 leading: Icon(Icons.settings_remote),
                 title: Text('Ultra Remote'),
-                subtitle: Text('Version 1.0'),
+                subtitle: Text('Version 1.1'),
               ),
               // Gleichmäßiges Raster: 12 dp um jeden Divider, Blöcke ohne
               // eigenes Außenpadding (siehe _DataSourcesBlock/_HardwareOverview).

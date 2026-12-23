@@ -1,7 +1,7 @@
 name: ultra_remote
 description: "Ultra Remote – universelle IR-Blaster-Fernbedienung für Android."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.14.3

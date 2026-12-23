@@ -40,10 +40,10 @@ android {
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
         // flag during build.
         versionCode = flutter.versionCode
-        // Anzeige-Version bewusst zweistellig ("1.0"): Die pubspec
-        // verlangt SemVer mit Patch ("1.0.0+1"), ausgeliefert wird
-        // aber Version 1.0 (keine dreistellige Versionsnummer).
-        versionName = "1.0"
+        // Anzeige-Version bewusst zweistellig ("1.1"): Die pubspec
+        // verlangt SemVer mit Patch ("1.1.0+2"), ausgeliefert wird
+        // aber Version 1.1 (keine dreistellige Versionsnummer).
+        versionName = "1.1"
     }
 
     signingConfigs {

@@ -240,9 +240,9 @@ $env:JAVA_HOME = "C:\Users\whosaidtim\jdk21"
 - [x] Signal-Finder mit Pflicht-Testtasten, Übernahme als Fernbedienung, kompaktem Geräteart-Feld (Default: Alle Kategorien, Favoriten oben), übersetzten Kategorien, zusammengeführten Marken (u. a. Amazon/AmazonBasics) und Sortierung nach Herstellergröße/A–Z/Z–A/Anzahl
 - [x] Import/Export/Teilen (`.ultraremote`, IR-Blaster-Backup und Flipper-`.ir` über einen Smart-Import-Button mit Geräteauswahl; Export über einen Button mit Auswahl komplett/einzelne Geräte)
 - [x] TV-Killer-Modus (Universal/Marken, Intervall, Wiederholung, Fortschritt, Stopp)
-- [x] Einstellungen: Darstellung (Theme, Dynamic Colors, Akzentfarben, Haptik), Daten & Backup (nur Import/Export/Teilen) und Über (Version 1.0.0, Datenquellen mit Anzahl je Zeile, IR-Hardware mit IR-Blaster/IR-Empfänger-Status und Sendefrequenz-Chips); Cards kompakt mit symmetrischen, gleichmäßigen Abständen (Padding 16/12, Listen mit minTileHeight 52/minVerticalPadding 4, Divider gleichmäßig mit 12 dp)
-- [x] Tests: 106 Tests (Backend, Plattform, Formatierung, 8 Widget-Tests) grün; `flutter analyze` ohne Befunde
-- [x] Debug-APK erfolgreich gebaut (`flutter build apk --debug`)
+- [x] Einstellungen: Darstellung (Theme, Dynamic Colors, Akzentfarben, Haptik), Daten & Backup (nur Import/Export/Teilen) und Über (Version 1.1, Datenquellen mit Anzahl je Zeile, IR-Hardware mit IR-Blaster/IR-Empfänger-Status und Sendefrequenz-Chips); Cards kompakt mit symmetrischen, gleichmäßigen Abständen (Padding 16/12, Listen mit minTileHeight 52/minVerticalPadding 4, Divider gleichmäßig mit 12 dp)
+- [x] Tests: 143 Tests (Backend, Plattform, Formatierung, Widget-Tests) grün; `flutter analyze` ohne Befunde
+- [x] Debug-APK erfolgreich gebaut (`flutter build apk --debug`); Release 1.1 als signierte Release-APK gebaut und als GitHub-Release veröffentlicht
 
 ### Mögliche nächste Schritte
 
