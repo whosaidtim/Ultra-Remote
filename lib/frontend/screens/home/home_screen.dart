@@ -513,13 +513,13 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-/// Umsortierbares Räume-Grid (nur im Bearbeiten-Modus bei
-/// benutzerdefinierter Sortierung): Die Reihenfolge wird während
-/// des Ziehens nur lokal umsortiert (kein DB-Schreiben pro
-/// Überfahrt – sonst schaukelt sich das Grid per Stream-Update
-/// selbst auf und hängt). Gespeichert wird einmal beim Loslassen.
-/// Eine Hysterese (250 ms pro Paar) verhindert Hin-und-Her-
-/// Tauschen an Zellgrenzen.
+/// Räume-Grid im Bearbeiten-Modus (Stift an, benutzerdefinierte
+/// Sortierung): Antippen-und-Tauschen statt Ziehen – eine Karte
+/// antippen (markiert), dann die Ziel-Karte antippen, die
+/// Positionen tauschen sich und werden sofort gespeichert.
+/// (Echtes Drag&Drop im Grid wurde verworfen: Umbauten während
+/// des Ziehens schaukelten sich per Stream-Update selbst auf
+/// und froren die App ein.)
 class _ReorderableRoomGrid extends StatefulWidget {
   final List<Room> rooms;
   final Map<String, int> counts;
@@ -545,8 +545,7 @@ class _ReorderableRoomGrid extends StatefulWidget {
 
 class _ReorderableRoomGridState extends State<_ReorderableRoomGrid> {
   late List<Room> _order;
-  String? _lastSwapKey;
-  DateTime? _lastSwapAt;
+  String? _selectedId;
 
   @override
   void initState() {
@@ -558,167 +557,104 @@ class _ReorderableRoomGridState extends State<_ReorderableRoomGrid> {
   void didUpdateWidget(_ReorderableRoomGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
     // Nur bei echter Mengenänderung (Raum hinzu/entfernt) aus dem
-    // Provider übernehmen; reine Umordnungen (eigene Saves) nicht,
-    // sonst kämpft der Stream gegen das laufende Ziehen.
+    // Provider übernehmen; reine Umordnungen (eigene Saves) nicht.
     final oldIds = oldWidget.rooms.map((r) => r.id).toSet();
     final newIds = widget.rooms.map((r) => r.id).toSet();
     if (oldIds.length != newIds.length || !oldIds.containsAll(newIds)) {
       _order = List<Room>.of(widget.rooms);
+      _selectedId = null;
     }
   }
 
-  void _swapTo(String draggedId, String targetId) {
-    if (draggedId == targetId) return;
-    final now = DateTime.now();
-    final pairKey = '$draggedId|$targetId';
-    final reverseKey = '$targetId|$draggedId';
-    if (_lastSwapAt != null &&
-        now.difference(_lastSwapAt!) < const Duration(milliseconds: 250) &&
-        (_lastSwapKey == pairKey || _lastSwapKey == reverseKey)) {
-      return;
-    }
+  void _onCardTap(Room room) {
+    Haptics.tap();
     setState(() {
-      final from = _order.indexWhere((r) => r.id == draggedId);
-      final to = _order.indexWhere((r) => r.id == targetId);
-      if (from < 0 || to < 0 || from == to) return;
+      if (_selectedId == null) {
+        _selectedId = room.id;
+        return;
+      }
+      if (_selectedId == room.id) {
+        _selectedId = null;
+        return;
+      }
+      final from = _order.indexWhere((r) => r.id == _selectedId);
+      final to = _order.indexWhere((r) => r.id == room.id);
+      if (from < 0 || to < 0) {
+        _selectedId = null;
+        return;
+      }
       final item = _order.removeAt(from);
       _order.insert(to, item);
-      _lastSwapKey = pairKey;
-      _lastSwapAt = now;
+      _selectedId = null;
     });
+    widget.onReorder(<String>[for (final r in _order) r.id]);
   }
-
-  void _persistOrder() {
-    widget.onReorder(<String>[for (final room in _order) room.id]);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cellWidth =
-        (MediaQuery.sizeOf(context).width - 32 - (widget.columns - 1) * 12) /
-        widget.columns;
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: widget.columns,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        mainAxisExtent: 132,
-      ),
-      itemCount: _order.length,
-      itemBuilder: (context, index) {
-        final room = _order[index];
-        final card = RoomCard(
-          key: ValueKey<String>('room-card-${room.id}'),
-          room: room,
-          remoteCount: widget.counts[room.id] ?? 0,
-          onTap: () => widget.onTapRoom(room),
-          onEdit: () => widget.onEditRoom(room),
-          onDelete: () => widget.onDeleteRoom(room),
-        );
-        return DragTarget<String>(
-          onMove: (details) => _swapTo(details.data, room.id),
-          builder: (context, candidateData, rejectedData) {
-            return _DraggableRoomCard(
-              roomId: room.id,
-              cellWidth: cellWidth,
-              isCandidate:
-                  candidateData.isNotEmpty && candidateData.first != room.id,
-              card: card,
-              onDragEnd: _persistOrder,
-            );
-          },
-        );
-      },
-    );
-  }
-}
-
-/// Raum-Karte mit sichtbarem Drag-Griff (nur im Bearbeiten-Modus
-/// des Räume-Grids): Ziehen am Griff startet sofort (kein
-/// Langdruck nötig, keine Kollision mit dem Seiten-Scrollen),
-/// die Karte wird währenddessen blass und die Ziel-Kachel beim
-/// Überfahren markiert.
-class _DraggableRoomCard extends StatefulWidget {
-  final String roomId;
-  final double cellWidth;
-  final bool isCandidate;
-  final Widget card;
-
-  /// Wird am Ende eines Ziehens gerufen (Reihenfolge speichern).
-  final VoidCallback? onDragEnd;
-
-  const _DraggableRoomCard({
-    required this.roomId,
-    required this.cellWidth,
-    required this.isCandidate,
-    required this.card,
-    this.onDragEnd,
-  });
-
-  @override
-  State<_DraggableRoomCard> createState() => _DraggableRoomCardState();
-}
-
-class _DraggableRoomCardState extends State<_DraggableRoomCard> {
-  bool _dragging = false;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        border: widget.isCandidate
-            ? Border.all(color: scheme.primary, width: 2)
-            : null,
-      ),
-      child: Stack(
-        children: <Widget>[
-          Opacity(opacity: _dragging ? 0.35 : 1, child: widget.card),
-          Positioned(
-            right: 8,
-            bottom: 8,
-            child: Draggable<String>(
-              data: widget.roomId,
-              onDragStarted: () {
-                Haptics.press();
-                setState(() => _dragging = true);
-              },
-              onDraggableCanceled: (_, _) => setState(() => _dragging = false),
-              onDragEnd: (_) {
-                setState(() => _dragging = false);
-                widget.onDragEnd?.call();
-              },
-              feedback: Material(
-                color: Colors.transparent,
-                child: Opacity(
-                  opacity: 0.9,
-                  child: SizedBox(width: widget.cellWidth, child: widget.card),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            _selectedId == null
+                ? 'Kachel antippen, dann Ziel-Kachel antippen zum Tauschen.'
+                : 'Jetzt Ziel-Kachel antippen (erneut antippen hebt die Auswahl auf).',
+            style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+          ),
+        ),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: widget.columns,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            mainAxisExtent: 132,
+          ),
+          itemCount: _order.length,
+          itemBuilder: (context, index) {
+            final room = _order[index];
+            final selected = room.id == _selectedId;
+            final card = RoomCard(
+              key: ValueKey<String>('room-card-${room.id}'),
+              room: room,
+              remoteCount: widget.counts[room.id] ?? 0,
+              onTap: () => _onCardTap(room),
+              onEdit: () => widget.onEditRoom(room),
+              onDelete: () => widget.onDeleteRoom(room),
+            );
+            if (!selected) return card;
+            return Stack(
+              children: <Widget>[
+                Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: scheme.primary, width: 2),
+                  ),
+                  child: card,
                 ),
-              ),
-              childWhenDragging: const SizedBox.shrink(),
-              child: Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: scheme.outlineVariant.withValues(alpha: 0.6),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.check, size: 15, color: scheme.onPrimary),
                   ),
                 ),
-                child: Icon(
-                  Icons.drag_handle,
-                  size: 18,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 }
