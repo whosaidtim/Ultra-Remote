@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../backend/models/app_settings.dart';
 import '../../../backend/models/remote_device.dart';
 import '../../../backend/models/room.dart';
 import '../../../backend/models/sort_mode.dart';
@@ -57,6 +59,23 @@ class HomeScreen extends ConsumerWidget {
     final roomsSetting =
         ref.watch(sortSettingProvider(roomsScope)).value ??
         const SortSetting(scopeKey: roomsScope);
+    // Darstellungsart der Räume (Grid/Liste) – gespeicherte Wahl,
+    // unabhängig von der Sortierung (wechselt nie von allein).
+    final roomsLayout = ref.watch(effectiveSettingsProvider).roomsLayout;
+    final roomColumns = (MediaQuery.sizeOf(context).width / 180).floor().clamp(
+      2,
+      5,
+    );
+    // Sortier-Bearbeitungsmodus je Sektion (nur bei
+    // benutzerdefinierter Sortierung wirksam): Drag-Griffe bzw.
+    // Ziehen erscheinen erst nach Antippen des Stifts in der
+    // Kopfzeile; die Checkmark schaltet ihn wieder aus.
+    final remotesEditing =
+        remotesSetting.mode == SortMode.custom &&
+        ref.watch(remotesEditModeProvider);
+    final roomsEditing =
+        roomsSetting.mode == SortMode.custom &&
+        ref.watch(roomsEditModeProvider);
 
     // Gemeinsame Startliste: Fernbedienungen ohne Raum plus
     // Favoriten aus Räumen (dedupliziert per ID), sortiert nach
@@ -192,6 +211,18 @@ class HomeScreen extends ConsumerWidget {
                 title: 'Fernbedienungen',
                 count: homeList.length,
                 topPadding: 6,
+                trailing: remotesSetting.mode == SortMode.custom
+                    ? IconButton(
+                        tooltip: remotesEditing ? 'Fertig' : 'Bearbeiten',
+                        onPressed: () {
+                          Haptics.tap();
+                          ref.read(remotesEditModeProvider.notifier).toggle();
+                        },
+                        icon: Icon(
+                          remotesEditing ? Icons.check : Icons.edit_outlined,
+                        ),
+                      )
+                    : null,
               ),
             ),
             SliverToBoxAdapter(
@@ -215,7 +246,7 @@ class HomeScreen extends ConsumerWidget {
                   // shrinkWrap: Die Liste nimmt nur bei wenigen
                   // Einträgen deren Höhe ein (keine Leerfläche
                   // darunter); über dem Deckel scrollt sie intern.
-                  child: remotesSetting.mode == SortMode.custom
+                  child: remotesEditing
                       ? ReorderableListView.builder(
                           shrinkWrap: true,
                           buildDefaultDragHandles: false,
@@ -303,9 +334,49 @@ class HomeScreen extends ConsumerWidget {
             child: SectionHeader(
               title: 'Räume',
               count: rooms.length,
-              trailing: SortMenuButton(
-                scopeKey: roomsScope,
-                currentOrder: () => rooms.map((r) => r.id).toList(),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  IconButton(
+                    tooltip: roomsLayout == RoomsLayout.grid
+                        ? 'Als Liste anzeigen'
+                        : 'Als Grid anzeigen',
+                    onPressed: () {
+                      Haptics.tap();
+                      unawaited(
+                        ref
+                            .read(settingsProvider.notifier)
+                            .apply(
+                              (s) => s.copyWith(
+                                roomsLayout: roomsLayout == RoomsLayout.grid
+                                    ? RoomsLayout.list
+                                    : RoomsLayout.grid,
+                              ),
+                            ),
+                      );
+                    },
+                    icon: Icon(
+                      roomsLayout == RoomsLayout.grid
+                          ? Icons.view_list_outlined
+                          : Icons.grid_view_outlined,
+                    ),
+                  ),
+                  if (roomsSetting.mode == SortMode.custom)
+                    IconButton(
+                      tooltip: roomsEditing ? 'Fertig' : 'Bearbeiten',
+                      onPressed: () {
+                        Haptics.tap();
+                        ref.read(roomsEditModeProvider.notifier).toggle();
+                      },
+                      icon: Icon(
+                        roomsEditing ? Icons.check : Icons.edit_outlined,
+                      ),
+                    ),
+                  SortMenuButton(
+                    scopeKey: roomsScope,
+                    currentOrder: () => rooms.map((r) => r.id).toList(),
+                  ),
+                ],
               ),
             ),
           ),
@@ -337,7 +408,7 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
             )
-          else if (roomsSetting.mode == SortMode.custom)
+          else if (roomsLayout == RoomsLayout.list && roomsEditing)
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               sliver: SliverToBoxAdapter(
@@ -374,22 +445,39 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
             )
+          else if (roomsLayout == RoomsLayout.list)
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverList.builder(
+                itemCount: rooms.length,
+                itemBuilder: (context, index) {
+                  final room = rooms[index];
+                  return RoomTile(
+                    key: ValueKey<String>('room-${room.id}'),
+                    room: room,
+                    remoteCount: counts[room.id] ?? 0,
+                    onTap: () => openRoom(room),
+                    onEdit: () =>
+                        createOrEditRoomFlow(context, ref, existing: room),
+                    onDelete: () => deleteRoomFlow(context, ref, room),
+                  );
+                },
+              ),
+            )
           else
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               sliver: SliverGrid.builder(
                 itemCount: rooms.length,
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: (MediaQuery.sizeOf(context).width / 180)
-                      .floor()
-                      .clamp(2, 5),
+                  crossAxisCount: roomColumns,
                   mainAxisSpacing: 12,
                   crossAxisSpacing: 12,
                   mainAxisExtent: 132,
                 ),
                 itemBuilder: (context, index) {
                   final room = rooms[index];
-                  return RoomCard(
+                  final card = RoomCard(
                     key: ValueKey<String>('room-card-${room.id}'),
                     room: room,
                     remoteCount: counts[room.id] ?? 0,
@@ -397,6 +485,42 @@ class HomeScreen extends ConsumerWidget {
                     onEdit: () =>
                         createOrEditRoomFlow(context, ref, existing: room),
                     onDelete: () => deleteRoomFlow(context, ref, room),
+                  );
+                  if (!roomsEditing) return card;
+                  // Bearbeiten-Modus im Grid: lange drücken und auf
+                  // eine andere Karte ziehen tauscht die Position.
+                  return DragTarget<String>(
+                    onMove: (details) {
+                      if (details.data == room.id) return;
+                      final ids = rooms.map((r) => r.id).toList();
+                      final from = ids.indexOf(details.data);
+                      final to = ids.indexOf(room.id);
+                      if (from < 0 || to < 0 || from == to) return;
+                      ids.removeAt(from);
+                      ids.insert(to, details.data);
+                      unawaited(sortRepo.saveCustomOrder(roomsScope, ids));
+                    },
+                    builder: (context, candidateData, rejectedData) {
+                      return LongPressDraggable<String>(
+                        data: room.id,
+                        feedback: Material(
+                          color: Colors.transparent,
+                          child: Opacity(
+                            opacity: 0.9,
+                            child: SizedBox(
+                              width:
+                                  (MediaQuery.sizeOf(context).width -
+                                      32 -
+                                      (roomColumns - 1) * 12) /
+                                  roomColumns,
+                              child: card,
+                            ),
+                          ),
+                        ),
+                        childWhenDragging: Opacity(opacity: 0.35, child: card),
+                        child: card,
+                      );
+                    },
                   );
                 },
               ),

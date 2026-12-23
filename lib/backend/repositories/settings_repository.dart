@@ -10,6 +10,7 @@ class SettingsRepository {
   static const String _hapticsKey = 'haptics_enabled';
   static const String _tvKillerIntervalKey = 'tv_killer_interval_ms';
   static const String _tvKillerRepeatKey = 'tv_killer_repeat';
+  static const String _roomsLayoutKey = 'rooms_layout';
 
   final SharedPreferences _prefs;
 
@@ -20,10 +21,13 @@ class SettingsRepository {
       SettingsRepository(await SharedPreferences.getInstance());
 
   AppSettings load() {
-    final interval = _prefs.getInt(_tvKillerIntervalKey) ??
+    final interval =
+        _prefs.getInt(_tvKillerIntervalKey) ??
         const AppSettings().tvKillerIntervalMs;
     return AppSettings(
-      themePreference: AppThemePreference.fromId(_prefs.getString(_themeModeKey)),
+      themePreference: AppThemePreference.fromId(
+        _prefs.getString(_themeModeKey),
+      ),
       dynamicColorEnabled: _prefs.getBool(_dynamicColorKey) ?? true,
       seedColorIndex: (_prefs.getInt(_seedColorKey) ?? 0).clamp(0, 32),
       hapticsEnabled: _prefs.getBool(_hapticsKey) ?? true,
@@ -32,6 +36,7 @@ class SettingsRepository {
         AppSettings.maxTvKillerIntervalMs,
       ),
       tvKillerRepeat: _prefs.getBool(_tvKillerRepeatKey) ?? false,
+      roomsLayout: RoomsLayout.fromId(_prefs.getString(_roomsLayoutKey)),
     );
   }
 
@@ -42,5 +47,6 @@ class SettingsRepository {
     await _prefs.setBool(_hapticsKey, settings.hapticsEnabled);
     await _prefs.setInt(_tvKillerIntervalKey, settings.tvKillerIntervalMs);
     await _prefs.setBool(_tvKillerRepeatKey, settings.tvKillerRepeat);
+    await _prefs.setString(_roomsLayoutKey, settings.roomsLayout.id);
   }
 }

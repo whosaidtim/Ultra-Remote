@@ -17,6 +17,25 @@ enum AppThemePreference {
   }
 }
 
+/// Darstellungsart der Räume auf dem Startbildschirm (Grid mit
+/// Karten oder Liste mit Zeilen) – unabhängig von der Sortierung.
+enum RoomsLayout {
+  grid('grid', 'Grid'),
+  list('list', 'Liste');
+
+  final String id;
+  final String label;
+
+  const RoomsLayout(this.id, this.label);
+
+  static RoomsLayout fromId(String? id) {
+    for (final value in RoomsLayout.values) {
+      if (value.id == id) return value;
+    }
+    return RoomsLayout.grid;
+  }
+}
+
 /// Lokal gespeicherte App-Einstellungen (`shared_preferences`).
 class AppSettings {
   final AppThemePreference themePreference;
@@ -34,6 +53,10 @@ class AppSettings {
   /// Wiederholungsmodus des TV-Killers.
   final bool tvKillerRepeat;
 
+  /// Darstellung der Räume auf dem Startbildschirm (Grid/Liste),
+  /// unabhängig von der Sortierart.
+  final RoomsLayout roomsLayout;
+
   const AppSettings({
     this.themePreference = AppThemePreference.system,
     this.dynamicColorEnabled = true,
@@ -41,6 +64,7 @@ class AppSettings {
     this.hapticsEnabled = true,
     this.tvKillerIntervalMs = minTvKillerIntervalMs,
     this.tvKillerRepeat = false,
+    this.roomsLayout = RoomsLayout.grid,
   });
 
   static const int minTvKillerIntervalMs = 200;
@@ -53,18 +77,19 @@ class AppSettings {
     bool? hapticsEnabled,
     int? tvKillerIntervalMs,
     bool? tvKillerRepeat,
+    RoomsLayout? roomsLayout,
   }) {
     return AppSettings(
       themePreference: themePreference ?? this.themePreference,
       dynamicColorEnabled: dynamicColorEnabled ?? this.dynamicColorEnabled,
       seedColorIndex: seedColorIndex ?? this.seedColorIndex,
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
-      tvKillerIntervalMs:
-          (tvKillerIntervalMs ?? this.tvKillerIntervalMs).clamp(
+      tvKillerIntervalMs: (tvKillerIntervalMs ?? this.tvKillerIntervalMs).clamp(
         minTvKillerIntervalMs,
         maxTvKillerIntervalMs,
       ),
       tvKillerRepeat: tvKillerRepeat ?? this.tvKillerRepeat,
+      roomsLayout: roomsLayout ?? this.roomsLayout,
     );
   }
 }
