@@ -53,3 +53,9 @@ app.*.map.json
 # Erzeugte Zusatzdatenbanken (nur lokal, liegen im Repo-Ordner
 # ultradb/, werden nicht committet)
 /ultradb/
+
+# Release-Signierung: Schlüssel und Passwörter NIEMALS
+# einchecken (Repo ist öffentlich!) – lokal gesichert aufbewahren
+*.jks
+*.keystore
+key.properties
