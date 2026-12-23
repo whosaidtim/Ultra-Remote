@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -383,16 +384,16 @@ class _IrButtonTileState extends State<IrButtonTile> {
     return Stack(
       clipBehavior: Clip.none,
       children: <Widget>[
-        // Schatten mit 16 dp Freiraum um die Kachel, damit der
+        // Schatten mit 20 dp Freiraum um die Kachel, damit der
         // Blur an runden Tasten und Sektoren nicht abgeschnitten
         // wird (der Pfad wird im Painter um den Freiraum versetzt).
         Positioned(
-          left: -16,
-          top: -16,
-          right: -16,
-          bottom: -16,
+          left: -20,
+          top: -20,
+          right: -20,
+          bottom: -20,
           child: CustomPaint(
-            painter: _TileSoftShadowPainter(shapeBorder, inset: 16),
+            painter: _TileSoftShadowPainter(shapeBorder, inset: 20),
           ),
         ),
         RepaintBoundary(child: result),
@@ -455,9 +456,16 @@ class _IrButtonShapeBorder extends ShapeBorder {
 /// die Silhouette der Form wird mit 16 % Schwarz, Blur ≈ 11 und
 /// Versatz (0, 3) als Schatten gezeichnet, damit alle Tasten –
 /// auch sehr helle Eigenfarben – klar und einheitlich vom
-/// Hintergrund abheben. `drawShadow` mit Elevation 11 ≈
-/// Blur-Radius 11 (Sigma 5,5). [inset] ist der Freiraum der
-/// Zeichenfläche um die Kachel (siehe Aufrufer).
+/// Hintergrund abheben. Bewusst wird die Silhouette zweimal
+/// explizit geblurrt gefüllt statt `drawShadow` zu nutzen: Dessen
+/// Schattenberechnung ist engineabhängig und hat bei den
+/// zusammengesetzten, konkaven Sektor-Pfaden (`wedge*`, per
+/// `Path.combine` mit dem Kachel-Rechteck geschnitten) auf
+/// Geräten versetzte, abgesetzte Schattenbilder erzeugt (z. B.
+/// am Segment rechts neben dem Mittelkreis). Die geblurrte
+/// Füllung folgt exakt der Form und ist überall gleich.
+/// [inset] ist der Freiraum der Zeichenfläche um die Kachel
+/// (siehe Aufrufer).
 class _TileSoftShadowPainter extends CustomPainter {
   const _TileSoftShadowPainter(this.border, {required this.inset});
 
@@ -478,12 +486,19 @@ class _TileSoftShadowPainter extends CustomPainter {
     if (rect.isEmpty) return;
     canvas.save();
     canvas.translate(0, 3);
-    canvas.drawShadow(
-      border.getOuterPath(rect),
-      const Color(0x29000000),
-      11.0,
-      true,
-    );
+    // Zweimal dieselbe geblurrte Füllung übereinander: Die
+    // Einzel-Füllung erreicht an der Formkante nur die halbe
+    // Deckkraft (Blur-Abfall nach innen), zweimal gestapelt
+    // ergibt an der Kante wieder ≈ 16 % Schwarz – wie ein
+    // klassischer Elevation-Schatten (Umbra an der Kante,
+    // weicher Abfall nach außen). Der Innenbereich liegt unter
+    // der deckenden Kachel und bleibt unsichtbar.
+    final shadowPaint = Paint()
+      ..color = const Color(0x29000000)
+      ..imageFilter = ui.ImageFilter.blur(sigmaX: 5.5, sigmaY: 5.5);
+    final silhouette = border.getOuterPath(rect);
+    canvas.drawPath(silhouette, shadowPaint);
+    canvas.drawPath(silhouette, shadowPaint);
     canvas.restore();
   }
 
