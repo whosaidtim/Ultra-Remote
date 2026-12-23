@@ -260,16 +260,21 @@ class BrandMark extends StatelessWidget {
               : const Color(0xffffffff))
         : scheme.onSecondaryContainer;
 
+    // Alle Logos nutzen dieselbe Außenbox (72 % der Box):
+    // Der Abstand zum Rand ist dadurch an jeder Seite
+    // mindestens gleich; breite oder hohe Logos werden
+    // proportional eingepasst statt am Rand anzustoßen.
+    final logoExtent = size * 0.72;
     final Widget child;
     if (glyph != null) {
-      child = Icon(glyph, size: size * 0.58, color: foreground);
+      child = Icon(glyph, size: logoExtent, color: foreground);
     } else if (asset != null) {
       final grayscale = _grayscaleBrandKeys.contains(key);
       child = asset.endsWith('.png')
           ? Image.asset(
               asset,
-              width: size * 0.76,
-              height: size * 0.76,
+              width: logoExtent,
+              height: logoExtent,
               fit: BoxFit.contain,
               color: grayscale ? null : foreground,
               frameBuilder: (context, child, frame, synchronousCall) =>
@@ -279,8 +284,8 @@ class BrandMark extends StatelessWidget {
             )
           : SvgPicture.asset(
               asset,
-              width: size * 0.76,
-              height: size * 0.76,
+              width: logoExtent,
+              height: logoExtent,
               fit: BoxFit.contain,
               colorFilter: grayscale
                   ? null
