@@ -153,7 +153,9 @@ void main() {
   ) async {
     await runAppTest(tester, (harness) async {
       expect(find.text('Ultra Remote'), findsOneWidget);
-      expect(find.text('Noch keine Fernbedienungen hier'), findsOneWidget);
+      // Leere Fernbedienungen-Sektion ist komplett ausgeblendet.
+      expect(find.text('Noch keine Fernbedienungen hier'), findsNothing);
+      expect(find.text('Fernbedienungen'), findsNothing);
       expect(find.text('Noch keine Räume'), findsOneWidget);
       expect(find.textContaining('Kein IR-Blaster gefunden'), findsOneWidget);
       expect(find.textContaining('Demo'), findsNothing);
