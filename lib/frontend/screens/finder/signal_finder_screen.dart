@@ -911,6 +911,96 @@ class _TestRemoteViewState extends ConsumerState<_TestRemoteView> {
       await SignalFinderScreen._send(context, ref, signal);
     }
 
+    // Geräte-Auswahl als Bottom-Sheet statt Dropdown-Menü:
+    // Die Höhe folgt der Anzahl (wenige Geräte = kleines
+    // Blatt) und ist auf drei Viertel der Bildschirmhöhe
+    // begrenzt – immer unterhalb der Statusleiste
+    // (SafeArea); bei vielen Geräten scrollt die Liste und
+    // startet an der aktuell gewählten Position.
+    Future<void> openDevicePicker() async {
+      final selectedIndex = devices.indexWhere(
+        (item) => item.id == device.id,
+      );
+      final sheetScrollController = ScrollController(
+        initialScrollOffset: ((selectedIndex * 56 - 112)
+                .clamp(0, devices.length * 56))
+            .toDouble(),
+      );
+      final mediaQuery = MediaQuery.of(context);
+      var maxSheetHeight = mediaQuery.size.height * 0.75;
+      final safeMaxHeight =
+          mediaQuery.size.height - mediaQuery.padding.top - 16;
+      if (safeMaxHeight < maxSheetHeight) maxSheetHeight = safeMaxHeight;
+      try {
+        final selectedId = await showModalBottomSheet<int>(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          showDragHandle: true,
+          constraints: BoxConstraints(maxHeight: maxSheetHeight),
+          builder: (sheetContext) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                  child: Text(
+                    'Modell wählen',
+                    style: Theme.of(sheetContext).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    controller: sheetScrollController,
+                    itemCount: devices.length,
+                    itemExtent: 56,
+                    itemBuilder: (context, index) {
+                      final item = devices[index];
+                      final selected = item.id == device.id;
+                      return ListTile(
+                        key: ValueKey<String>(
+                          'finder-device-option-${item.id}',
+                        ),
+                        minTileHeight: 56,
+                        selected: selected,
+                        leading: SizedBox(
+                          width: 24,
+                          child: selected
+                              ? Icon(Icons.check, color: scheme.primary)
+                              : null,
+                        ),
+                        title: Text(
+                          item.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: selected
+                              ? const TextStyle(fontWeight: FontWeight.w700)
+                              : null,
+                        ),
+                        trailing: item.sourceLabel.trim().isNotEmpty
+                            ? SourceBadge(label: item.sourceLabel)
+                            : null,
+                        onTap: () =>
+                            Navigator.of(sheetContext).pop(item.id),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+        if (selectedId == null) return;
+        Haptics.tap();
+        controller.selectDevice(selectedId);
+      } finally {
+        sheetScrollController.dispose();
+      }
+    }
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
       children: <Widget>[
@@ -996,44 +1086,22 @@ class _TestRemoteViewState extends ConsumerState<_TestRemoteView> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      DropdownMenu<int>(
-                        key: ValueKey<String>('finder-device-${device.id}'),
-                        initialSelection: device.id,
-                        // Volle Breite wie bisheriges `isExpanded: true`.
-                        expandedInsets: EdgeInsets.zero,
-                        enableFilter: false,
-                        label: const Text('Modell'),
-                        dropdownMenuEntries: <DropdownMenuEntry<int>>[
-                          for (final item in devices)
-                            DropdownMenuEntry<int>(
-                              value: item.id,
-                              label: item.name,
-                              // Geräte-Zeile im Menü: Name links (kürzt
-                              // mit Ellipsis), Quellen-Badge rechts
-                              // daneben – nur, wenn das Gerät eine
-                              // Herkunft hat.
-                              labelWidget: Row(
-                                children: <Widget>[
-                                  Expanded(
-                                    child: Text(
-                                      item.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  if (item.sourceLabel.trim().isNotEmpty) ...<Widget>[
-                                    const SizedBox(width: 8),
-                                    SourceBadge(label: item.sourceLabel),
-                                  ],
-                                ],
-                              ),
-                            ),
-                        ],
-                        onSelected: (value) {
-                          if (value == null) return;
-                          Haptics.tap();
-                          controller.selectDevice(value);
-                        },
+                      InkWell(
+                        key: const ValueKey<String>('finder-device-field'),
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: openDevicePicker,
+                        child: InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'Modell',
+                            border: OutlineInputBorder(),
+                            suffixIcon: Icon(Icons.arrow_drop_down),
+                          ),
+                          child: Text(
+                            device.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ),
                       const SizedBox(height: 10),
                       Row(
