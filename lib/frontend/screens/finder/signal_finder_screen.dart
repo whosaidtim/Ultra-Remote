@@ -751,7 +751,21 @@ class _BrandSelectionViewState extends ConsumerState<_BrandSelectionView> {
               itemCount: brands.length,
               itemBuilder: (context, index) {
                 final brand = brands[index];
+                final isFirst = index == 0;
                 final isLast = index == brands.length - 1;
+                // Eine große zusammenhängende Karte statt Einzel-
+                // karten: nahtlose Zeilen mit Trennlinien, nur die
+                // oberste Zeile oben und die unterste unten
+                // abgerundet (Umriss aus Segmenten zusammengesetzt).
+                final groupRadius = BorderRadius.only(
+                  topLeft: Radius.circular(isFirst ? 20 : 0),
+                  topRight: Radius.circular(isFirst ? 20 : 0),
+                  bottomLeft: Radius.circular(isLast ? 20 : 0),
+                  bottomRight: Radius.circular(isLast ? 20 : 0),
+                );
+                final groupBorderSide = BorderSide(
+                  color: scheme.outlineVariant.withValues(alpha: 0.6),
+                );
                 // Kompakte zweizeilige Zeile (~56 dp): Icon-Box
                 // (36 dp) mit dem Kategorie-Symbol der aktuellen
                 // Geräteart, Markenname fett in Zeile 1 und die
@@ -760,57 +774,85 @@ class _BrandSelectionViewState extends ConsumerState<_BrandSelectionView> {
                 // (auch in der Ahem-Testschrift) nicht überlaufen.
                 return RepaintBoundary(
                   key: ValueKey<String>('finder-brand-${brand.id}'),
-                  child: Card(
-                    margin: EdgeInsets.only(bottom: isLast ? 0 : 2),
-                    child: ListTile(
-                      minTileHeight: 56,
-                      minVerticalPadding: 8,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: groupRadius,
+                      border: Border(
+                        top: isFirst ? groupBorderSide : BorderSide.none,
+                        bottom: isLast ? groupBorderSide : BorderSide.none,
+                        left: groupBorderSide,
+                        right: groupBorderSide,
                       ),
-                      leading: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: scheme.secondaryContainer,
-                          borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        InkWell(
+                          customBorder: RoundedRectangleBorder(
+                            borderRadius: groupRadius,
+                          ),
+                          onTap: () {
+                            Haptics.tap();
+                            controller.selectBrand(brand);
+                          },
+                          child: ListTile(
+                            minTileHeight: 56,
+                            minVerticalPadding: 8,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            leading: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: scheme.secondaryContainer,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                categoryIcon,
+                                size: 18,
+                                color: scheme.onSecondaryContainer,
+                              ),
+                            ),
+                            title: Text(
+                              brand.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: Text(
+                              brand.deviceCount == 1
+                                  ? '1 Gerät'
+                                  : '${brand.deviceCount} Geräte',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            trailing: Icon(
+                              Icons.chevron_right,
+                              size: 20,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
                         ),
-                        child: Icon(
-                          categoryIcon,
-                          size: 18,
-                          color: scheme.onSecondaryContainer,
-                        ),
-                      ),
-                      title: Text(
-                        brand.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      subtitle: Text(
-                        brand.deviceCount == 1
-                            ? '1 Gerät'
-                            : '${brand.deviceCount} Geräte',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      trailing: Icon(
-                        Icons.chevron_right,
-                        size: 20,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                      onTap: () {
-                        Haptics.tap();
-                        controller.selectBrand(brand);
-                      },
+                        if (!isLast)
+                          Divider(
+                            height: 1,
+                            indent: 60,
+                            endIndent: 16,
+                            color: scheme.outlineVariant.withValues(
+                              alpha: 0.5,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 );
