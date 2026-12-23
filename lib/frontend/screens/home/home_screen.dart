@@ -464,6 +464,23 @@ class HomeScreen extends ConsumerWidget {
                 },
               ),
             )
+          else if (roomsEditing)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _ReorderableRoomGrid(
+                  rooms: rooms,
+                  counts: counts,
+                  columns: roomColumns,
+                  onTapRoom: openRoom,
+                  onEditRoom: (room) =>
+                      createOrEditRoomFlow(context, ref, existing: room),
+                  onDeleteRoom: (room) => deleteRoomFlow(context, ref, room),
+                  onReorder: (ids) =>
+                      unawaited(sortRepo.saveCustomOrder(roomsScope, ids)),
+                ),
+              ),
+            )
           else
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -477,7 +494,7 @@ class HomeScreen extends ConsumerWidget {
                 ),
                 itemBuilder: (context, index) {
                   final room = rooms[index];
-                  final card = RoomCard(
+                  return RoomCard(
                     key: ValueKey<String>('room-card-${room.id}'),
                     room: room,
                     remoteCount: counts[room.id] ?? 0,
@@ -486,40 +503,134 @@ class HomeScreen extends ConsumerWidget {
                         createOrEditRoomFlow(context, ref, existing: room),
                     onDelete: () => deleteRoomFlow(context, ref, room),
                   );
-                  if (!roomsEditing) return card;
-                  // Bearbeiten-Modus im Grid: Ziehen am Griff (unten
-                  // rechts auf der Karte) tauscht die Position beim
-                  // Überfahren einer anderen Karte.
-                  return DragTarget<String>(
-                    onMove: (details) {
-                      if (details.data == room.id) return;
-                      final ids = rooms.map((r) => r.id).toList();
-                      final from = ids.indexOf(details.data);
-                      final to = ids.indexOf(room.id);
-                      if (from < 0 || to < 0 || from == to) return;
-                      ids.removeAt(from);
-                      ids.insert(to, details.data);
-                      unawaited(sortRepo.saveCustomOrder(roomsScope, ids));
-                    },
-                    builder: (context, candidateData, rejectedData) {
-                      return _DraggableRoomCard(
-                        roomId: room.id,
-                        cellWidth:
-                            (MediaQuery.sizeOf(context).width -
-                                32 -
-                                (roomColumns - 1) * 12) /
-                            roomColumns,
-                        isCandidate: candidateData.isNotEmpty,
-                        card: card,
-                      );
-                    },
-                  );
                 },
               ),
             ),
           const SliverToBoxAdapter(child: SizedBox(height: 120)),
         ],
       ),
+    );
+  }
+}
+
+/// Umsortierbares Räume-Grid (nur im Bearbeiten-Modus bei
+/// benutzerdefinierter Sortierung): Die Reihenfolge wird während
+/// des Ziehens nur lokal umsortiert (kein DB-Schreiben pro
+/// Überfahrt – sonst schaukelt sich das Grid per Stream-Update
+/// selbst auf und hängt). Gespeichert wird einmal beim Loslassen.
+/// Eine Hysterese (250 ms pro Paar) verhindert Hin-und-Her-
+/// Tauschen an Zellgrenzen.
+class _ReorderableRoomGrid extends StatefulWidget {
+  final List<Room> rooms;
+  final Map<String, int> counts;
+  final int columns;
+  final ValueChanged<Room> onTapRoom;
+  final ValueChanged<Room> onEditRoom;
+  final ValueChanged<Room> onDeleteRoom;
+  final ValueChanged<List<String>> onReorder;
+
+  const _ReorderableRoomGrid({
+    required this.rooms,
+    required this.counts,
+    required this.columns,
+    required this.onTapRoom,
+    required this.onEditRoom,
+    required this.onDeleteRoom,
+    required this.onReorder,
+  });
+
+  @override
+  State<_ReorderableRoomGrid> createState() => _ReorderableRoomGridState();
+}
+
+class _ReorderableRoomGridState extends State<_ReorderableRoomGrid> {
+  late List<Room> _order;
+  String? _lastSwapKey;
+  DateTime? _lastSwapAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _order = List<Room>.of(widget.rooms);
+  }
+
+  @override
+  void didUpdateWidget(_ReorderableRoomGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Nur bei echter Mengenänderung (Raum hinzu/entfernt) aus dem
+    // Provider übernehmen; reine Umordnungen (eigene Saves) nicht,
+    // sonst kämpft der Stream gegen das laufende Ziehen.
+    final oldIds = oldWidget.rooms.map((r) => r.id).toSet();
+    final newIds = widget.rooms.map((r) => r.id).toSet();
+    if (oldIds.length != newIds.length || !oldIds.containsAll(newIds)) {
+      _order = List<Room>.of(widget.rooms);
+    }
+  }
+
+  void _swapTo(String draggedId, String targetId) {
+    if (draggedId == targetId) return;
+    final now = DateTime.now();
+    final pairKey = '$draggedId|$targetId';
+    final reverseKey = '$targetId|$draggedId';
+    if (_lastSwapAt != null &&
+        now.difference(_lastSwapAt!) < const Duration(milliseconds: 250) &&
+        (_lastSwapKey == pairKey || _lastSwapKey == reverseKey)) {
+      return;
+    }
+    setState(() {
+      final from = _order.indexWhere((r) => r.id == draggedId);
+      final to = _order.indexWhere((r) => r.id == targetId);
+      if (from < 0 || to < 0 || from == to) return;
+      final item = _order.removeAt(from);
+      _order.insert(to, item);
+      _lastSwapKey = pairKey;
+      _lastSwapAt = now;
+    });
+  }
+
+  void _persistOrder() {
+    widget.onReorder(<String>[for (final room in _order) room.id]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cellWidth =
+        (MediaQuery.sizeOf(context).width - 32 - (widget.columns - 1) * 12) /
+        widget.columns;
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: widget.columns,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        mainAxisExtent: 132,
+      ),
+      itemCount: _order.length,
+      itemBuilder: (context, index) {
+        final room = _order[index];
+        final card = RoomCard(
+          key: ValueKey<String>('room-card-${room.id}'),
+          room: room,
+          remoteCount: widget.counts[room.id] ?? 0,
+          onTap: () => widget.onTapRoom(room),
+          onEdit: () => widget.onEditRoom(room),
+          onDelete: () => widget.onDeleteRoom(room),
+        );
+        return DragTarget<String>(
+          onMove: (details) => _swapTo(details.data, room.id),
+          builder: (context, candidateData, rejectedData) {
+            return _DraggableRoomCard(
+              roomId: room.id,
+              cellWidth: cellWidth,
+              isCandidate:
+                  candidateData.isNotEmpty && candidateData.first != room.id,
+              card: card,
+              onDragEnd: _persistOrder,
+            );
+          },
+        );
+      },
     );
   }
 }
@@ -535,11 +646,15 @@ class _DraggableRoomCard extends StatefulWidget {
   final bool isCandidate;
   final Widget card;
 
+  /// Wird am Ende eines Ziehens gerufen (Reihenfolge speichern).
+  final VoidCallback? onDragEnd;
+
   const _DraggableRoomCard({
     required this.roomId,
     required this.cellWidth,
     required this.isCandidate,
     required this.card,
+    this.onDragEnd,
   });
 
   @override
@@ -572,7 +687,10 @@ class _DraggableRoomCardState extends State<_DraggableRoomCard> {
                 setState(() => _dragging = true);
               },
               onDraggableCanceled: (_, _) => setState(() => _dragging = false),
-              onDragEnd: (_) => setState(() => _dragging = false),
+              onDragEnd: (_) {
+                setState(() => _dragging = false);
+                widget.onDragEnd?.call();
+              },
               feedback: Material(
                 color: Colors.transparent,
                 child: Opacity(
