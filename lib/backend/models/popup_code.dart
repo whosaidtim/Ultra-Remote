@@ -255,6 +255,25 @@ List<PopupEntry> popupEntriesOf(IrCode code) {
   return result;
 }
 
+/// Liest eine Eintragsliste aus beliebigem JSON (z. B. der Spalte
+/// `popup_entries_json` einer Fernbedienung).
+///
+/// Wirft nie: Ist [raw] keine Liste, wird eine leere Liste
+/// zurückgegeben; fehlerhafte Einträge werden übersprungen.
+List<PopupEntry> popupEntriesFromJsonList(Object? raw) {
+  if (raw is! List) return const <PopupEntry>[];
+  final result = <PopupEntry>[];
+  for (final item in raw) {
+    if (item is! Map) continue;
+    try {
+      result.add(PopupEntry.fromJson(Map<String, dynamic>.from(item)));
+    } catch (_) {
+      continue;
+    }
+  }
+  return result;
+}
+
 /// Ziffernblock-Voreinstellung: die Einträge `'1'` bis `'9'` und
 /// `'0'` in dieser Reihenfolge.
 ///

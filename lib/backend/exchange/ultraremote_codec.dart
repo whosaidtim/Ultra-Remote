@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../models/ir_code.dart';
 import '../models/ir_key.dart';
+import '../models/popup_code.dart';
 import '../models/macro.dart';
 import '../models/remote_device.dart';
 import '../models/room.dart';
@@ -207,6 +208,12 @@ class UltraRemoteCodec {
       if (includeLayout) 'gridColumns': d.gridColumns,
       if (includeLayout && keySpacing != RemoteDevice.defaultKeySpacing)
         'keySpacing': keySpacing,
+      // Popup-Tasten sind Inhalt (kein Layout) und werden immer
+      // mitgeschrieben, wenn vorhanden.
+      if (d.popupEntries.isNotEmpty)
+        'popupEntries': <Map<String, dynamic>>[
+          for (final entry in d.popupEntries) entry.toJson(),
+        ],
       'createdAt': d.createdAt.toUtc().toIso8601String(),
       'updatedAt': d.updatedAt.toUtc().toIso8601String(),
       'keys': <Map<String, dynamic>>[
@@ -437,6 +444,8 @@ class UltraRemoteCodec {
       isFavorite: json['isFavorite'] == true,
       gridColumns: gridColumns,
       keySpacing: keySpacing,
+      // Popup-Tasten: fehlend/kaputt → leer (tolerant).
+      popupEntries: popupEntriesFromJsonList(json['popupEntries']),
       createdAt: _readDate(json, 'createdAt', now),
       updatedAt: _readDate(json, 'updatedAt', now),
     );

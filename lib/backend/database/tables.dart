@@ -44,6 +44,12 @@ class Remotes extends Table {
   /// Papierkorb-Zeitpunkt (Soft-Delete); `null` = aktiv.
   DateTimeColumn get deletedAt => dateTime().nullable()();
 
+  /// Popup-Tasten dieser Fernbedienung als JSON-Liste
+  /// (`PopupEntry`-Objekte, siehe `popup_code.dart`); `null`/fehlt =
+  /// kein Popup. Die Einträge erscheinen nicht im Tastenraster,
+  /// sondern nur im Popup (Ziffernblock oder freie Belegung).
+  TextColumn get popupEntriesJson => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }

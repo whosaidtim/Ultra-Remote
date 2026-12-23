@@ -1,4 +1,5 @@
 import 'ir_key.dart';
+import 'popup_code.dart';
 
 /// Gerätekategorie einer Fernbedienung (beeinflusst Symbol und Filter).
 enum DeviceCategory {
@@ -77,6 +78,12 @@ class RemoteDevice {
   /// des Repository nicht mehr, sind aber wiederherstellbar.
   final DateTime? deletedAt;
 
+  /// Popup-Tasten dieser Fernbedienung (frei belegbarer
+  /// Ziffernblock/Allgemein-Popup, geöffnet über den
+  /// schwebenden Button in der Remote-Ansicht). Leer = kein
+  /// Popup; die Einträge sind keine Raster-Tasten.
+  final List<PopupEntry> popupEntries;
+
   /// Sentinel für [RemoteDevice.copyWith]: „Parameter nicht übergeben“
   /// von „explizit `null` übergeben“ unterscheiden zu können.
   static const Object _deletedAtUnchanged = Object();
@@ -95,6 +102,7 @@ class RemoteDevice {
     this.gridColumns = 4,
     this.keySpacing = defaultKeySpacing,
     this.deletedAt,
+    this.popupEntries = const <PopupEntry>[],
   });
 
   RemoteDevice copyWith({
@@ -110,6 +118,7 @@ class RemoteDevice {
     bool? isFavorite,
     int? gridColumns,
     double? keySpacing,
+    List<PopupEntry>? popupEntries,
     DateTime? updatedAt,
     // `deletedAt` explizit auf `null` setzen ist möglich: Aufruf mit
     // `clearDeletedAt: true` (Muster wie `clearRoom`) ODER mit
@@ -128,6 +137,7 @@ class RemoteDevice {
       isFavorite: isFavorite ?? this.isFavorite,
       gridColumns: gridColumns ?? this.gridColumns,
       keySpacing: keySpacing ?? this.keySpacing,
+      popupEntries: popupEntries ?? this.popupEntries,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: clearDeletedAt

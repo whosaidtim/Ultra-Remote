@@ -568,6 +568,17 @@ class $RemotesTable extends Remotes with TableInfo<$RemotesTable, RemoteRow> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _popupEntriesJsonMeta = const VerificationMeta(
+    'popupEntriesJson',
+  );
+  @override
+  late final GeneratedColumn<String> popupEntriesJson = GeneratedColumn<String>(
+    'popup_entries_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -583,6 +594,7 @@ class $RemotesTable extends Remotes with TableInfo<$RemotesTable, RemoteRow> {
     createdAt,
     updatedAt,
     deletedAt,
+    popupEntriesJson,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -682,6 +694,15 @@ class $RemotesTable extends Remotes with TableInfo<$RemotesTable, RemoteRow> {
         deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
       );
     }
+    if (data.containsKey('popup_entries_json')) {
+      context.handle(
+        _popupEntriesJsonMeta,
+        popupEntriesJson.isAcceptableOrUnknown(
+          data['popup_entries_json']!,
+          _popupEntriesJsonMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -743,6 +764,10 @@ class $RemotesTable extends Remotes with TableInfo<$RemotesTable, RemoteRow> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}deleted_at'],
       ),
+      popupEntriesJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}popup_entries_json'],
+      ),
     );
   }
 
@@ -772,6 +797,12 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
 
   /// Papierkorb-Zeitpunkt (Soft-Delete); `null` = aktiv.
   final DateTime? deletedAt;
+
+  /// Popup-Tasten dieser Fernbedienung als JSON-Liste
+  /// (`PopupEntry`-Objekte, siehe `popup_code.dart`); `null`/fehlt =
+  /// kein Popup. Die Einträge erscheinen nicht im Tastenraster,
+  /// sondern nur im Popup (Ziffernblock oder freie Belegung).
+  final String? popupEntriesJson;
   const RemoteRow({
     required this.id,
     required this.name,
@@ -786,6 +817,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     required this.createdAt,
     required this.updatedAt,
     this.deletedAt,
+    this.popupEntriesJson,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -810,6 +842,9 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     map['updated_at'] = Variable<DateTime>(updatedAt);
     if (!nullToAbsent || deletedAt != null) {
       map['deleted_at'] = Variable<DateTime>(deletedAt);
+    }
+    if (!nullToAbsent || popupEntriesJson != null) {
+      map['popup_entries_json'] = Variable<String>(popupEntriesJson);
     }
     return map;
   }
@@ -837,6 +872,9 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
       deletedAt: deletedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(deletedAt),
+      popupEntriesJson: popupEntriesJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(popupEntriesJson),
     );
   }
 
@@ -859,6 +897,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
+      popupEntriesJson: serializer.fromJson<String?>(json['popupEntriesJson']),
     );
   }
   @override
@@ -878,6 +917,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
+      'popupEntriesJson': serializer.toJson<String?>(popupEntriesJson),
     };
   }
 
@@ -895,6 +935,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     DateTime? createdAt,
     DateTime? updatedAt,
     Value<DateTime?> deletedAt = const Value.absent(),
+    Value<String?> popupEntriesJson = const Value.absent(),
   }) => RemoteRow(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -909,6 +950,9 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    popupEntriesJson: popupEntriesJson.present
+        ? popupEntriesJson.value
+        : this.popupEntriesJson,
   );
   RemoteRow copyWithCompanion(RemotesCompanion data) {
     return RemoteRow(
@@ -931,6 +975,9 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      popupEntriesJson: data.popupEntriesJson.present
+          ? data.popupEntriesJson.value
+          : this.popupEntriesJson,
     );
   }
 
@@ -949,7 +996,8 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
           ..write('keySpacing: $keySpacing, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
-          ..write('deletedAt: $deletedAt')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('popupEntriesJson: $popupEntriesJson')
           ..write(')'))
         .toString();
   }
@@ -969,6 +1017,7 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
     createdAt,
     updatedAt,
     deletedAt,
+    popupEntriesJson,
   );
   @override
   bool operator ==(Object other) =>
@@ -986,7 +1035,8 @@ class RemoteRow extends DataClass implements Insertable<RemoteRow> {
           other.keySpacing == this.keySpacing &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
-          other.deletedAt == this.deletedAt);
+          other.deletedAt == this.deletedAt &&
+          other.popupEntriesJson == this.popupEntriesJson);
 }
 
 class RemotesCompanion extends UpdateCompanion<RemoteRow> {
@@ -1003,6 +1053,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<DateTime?> deletedAt;
+  final Value<String?> popupEntriesJson;
   final Value<int> rowid;
   const RemotesCompanion({
     this.id = const Value.absent(),
@@ -1018,6 +1069,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
+    this.popupEntriesJson = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   RemotesCompanion.insert({
@@ -1034,6 +1086,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     required DateTime createdAt,
     required DateTime updatedAt,
     this.deletedAt = const Value.absent(),
+    this.popupEntriesJson = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -1053,6 +1106,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<DateTime>? deletedAt,
+    Expression<String>? popupEntriesJson,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1069,6 +1123,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deletedAt != null) 'deleted_at': deletedAt,
+      if (popupEntriesJson != null) 'popup_entries_json': popupEntriesJson,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1087,6 +1142,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<DateTime?>? deletedAt,
+    Value<String?>? popupEntriesJson,
     Value<int>? rowid,
   }) {
     return RemotesCompanion(
@@ -1103,6 +1159,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
+      popupEntriesJson: popupEntriesJson ?? this.popupEntriesJson,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1149,6 +1206,9 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
     if (deletedAt.present) {
       map['deleted_at'] = Variable<DateTime>(deletedAt.value);
     }
+    if (popupEntriesJson.present) {
+      map['popup_entries_json'] = Variable<String>(popupEntriesJson.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1171,6 +1231,7 @@ class RemotesCompanion extends UpdateCompanion<RemoteRow> {
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
+          ..write('popupEntriesJson: $popupEntriesJson, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3653,6 +3714,7 @@ typedef $$RemotesTableCreateCompanionBuilder = RemotesCompanion Function({
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<DateTime?> deletedAt,
+  Value<String?> popupEntriesJson,
   Value<int> rowid,
 });
 typedef $$RemotesTableUpdateCompanionBuilder = RemotesCompanion Function({
@@ -3669,6 +3731,7 @@ typedef $$RemotesTableUpdateCompanionBuilder = RemotesCompanion Function({
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<DateTime?> deletedAt,
+  Value<String?> popupEntriesJson,
   Value<int> rowid,
 });
 
@@ -3779,6 +3842,11 @@ class $$RemotesTableFilterComposer
 
   ColumnFilters<DateTime> get deletedAt => $composableBuilder(
     column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get popupEntriesJson => $composableBuilder(
+    column: $table.popupEntriesJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3900,6 +3968,11 @@ class $$RemotesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get popupEntriesJson => $composableBuilder(
+    column: $table.popupEntriesJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$RoomsTableOrderingComposer get roomId {
     final $$RoomsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -3974,6 +4047,11 @@ class $$RemotesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get deletedAt =>
       $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get popupEntriesJson => $composableBuilder(
+    column: $table.popupEntriesJson,
+    builder: (column) => column,
+  );
 
   $$RoomsTableAnnotationComposer get roomId {
     final $$RoomsTableAnnotationComposer composer = $composerBuilder(
@@ -4065,6 +4143,7 @@ class $$RemotesTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
+                Value<String?> popupEntriesJson = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RemotesCompanion(
                 id: id,
@@ -4080,6 +4159,7 @@ class $$RemotesTableTableManager
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
+                popupEntriesJson: popupEntriesJson,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -4097,6 +4177,7 @@ class $$RemotesTableTableManager
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<DateTime?> deletedAt = const Value.absent(),
+                Value<String?> popupEntriesJson = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RemotesCompanion.insert(
                 id: id,
@@ -4112,6 +4193,7 @@ class $$RemotesTableTableManager
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
+                popupEntriesJson: popupEntriesJson,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

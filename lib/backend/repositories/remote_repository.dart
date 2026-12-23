@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../database/app_database.dart';
 import '../models/ir_code.dart';
 import '../models/ir_key.dart';
+import '../models/popup_code.dart';
 import '../models/remote_device.dart';
 
 /// Repository für Fernbedienungen und ihre Tasten.
@@ -53,12 +54,32 @@ class RemoteRepository {
         isFavorite: row.isFavorite,
         gridColumns: clampGridColumns(row.gridColumns),
         keySpacing: clampKeySpacing(row.keySpacing),
+        popupEntries: _parsePopupEntries(row.popupEntriesJson),
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
         // Papierkorb: `null` bei aktiven Fernbedienungen (auch für
         // Zeilen, die vor der Migration ohne `deleted_at` angelegt wurden).
         deletedAt: row.deletedAt,
       );
+
+  /// Popup-Einträge aus der JSON-Spalte lesen (tolerant: kaputtes
+  /// JSON oder fehlende Spalte → leere Liste).
+  static List<PopupEntry> _parsePopupEntries(String? json) {
+    if (json == null || json.isEmpty) return const <PopupEntry>[];
+    try {
+      return popupEntriesFromJsonList(jsonDecode(json));
+    } catch (_) {
+      return const <PopupEntry>[];
+    }
+  }
+
+  /// Popup-Einträge für die Spalte codieren (leer → null).
+  static String? _encodePopupEntries(List<PopupEntry> entries) =>
+      entries.isEmpty
+          ? null
+          : jsonEncode(<Map<String, dynamic>>[
+              for (final entry in entries) entry.toJson(),
+            ]);
 
   static IrKey mapKeyRow(IrKeyRow row) => IrKey(
         id: row.id,
@@ -275,6 +296,7 @@ class RemoteRepository {
     bool isFavorite = false,
     int gridColumns = 4,
     double keySpacing = RemoteDevice.defaultKeySpacing,
+    List<PopupEntry> popupEntries = const <PopupEntry>[],
     String? id,
   }) async {
     final now = DateTime.now();
@@ -289,6 +311,7 @@ class RemoteRepository {
       isFavorite: isFavorite,
       gridColumns: clampGridColumns(gridColumns),
       keySpacing: clampKeySpacing(keySpacing),
+      popupEntries: popupEntries,
       createdAt: now,
       updatedAt: now,
     );
@@ -304,6 +327,7 @@ class RemoteRepository {
             isFavorite: Value(device.isFavorite),
             gridColumns: Value(device.gridColumns),
             keySpacing: Value(device.keySpacing),
+            popupEntriesJson: Value(_encodePopupEntries(device.popupEntries)),
             createdAt: now,
             updatedAt: now,
             // Neue Fernbedienungen starten aktiv (nicht im Papierkorb).
@@ -327,6 +351,7 @@ class RemoteRepository {
         isFavorite: Value(device.isFavorite),
         gridColumns: Value(clampGridColumns(device.gridColumns)),
         keySpacing: Value(clampKeySpacing(device.keySpacing)),
+        popupEntriesJson: Value(_encodePopupEntries(device.popupEntries)),
         updatedAt: Value(DateTime.now()),
         // Papierkorb-Status aus dem Modell übernehmen, damit ein
         // Bearbeiten den Soft-Delete nicht versehentlich aufhebt/setzt.
@@ -358,6 +383,22 @@ class RemoteRepository {
     await (_db.update(_db.remotes)..where((t) => t.id.equals(remoteId))).write(
       RemotesCompanion(
         keySpacing: Value(clamped),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// Ersetzt die Popup-Tasten einer Fernbedienung (frei
+  /// belegbares Popup, siehe `popup_code.dart`). Eine leere
+  /// Liste entfernt das Popup (der schwebende Button in der
+  /// Remote-Ansicht verschwindet dann).
+  Future<void> setPopupEntries(
+    String remoteId,
+    List<PopupEntry> entries,
+  ) async {
+    await (_db.update(_db.remotes)..where((t) => t.id.equals(remoteId))).write(
+      RemotesCompanion(
+        popupEntriesJson: Value(_encodePopupEntries(entries)),
         updatedAt: Value(DateTime.now()),
       ),
     );
@@ -853,6 +894,9 @@ class RemoteRepository {
               isFavorite: Value(device.isFavorite),
               gridColumns: Value(clampGridColumns(device.gridColumns)),
               keySpacing: Value(clampKeySpacing(device.keySpacing)),
+              popupEntriesJson: Value(
+                _encodePopupEntries(device.popupEntries),
+              ),
               createdAt: device.createdAt,
               updatedAt: device.updatedAt,
               // Import holt eine im Papierkorb liegende Remote mit
