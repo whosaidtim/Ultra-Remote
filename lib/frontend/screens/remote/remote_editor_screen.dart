@@ -1846,11 +1846,15 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     );
   }
 
-  /// Form-Auswahl (alle Formen aus `IrButtonShape`) in festen
-  /// Familien-Zeilen übereinander: Basisformen, Halbkreis/Raute,
-  /// alle vier Dreiecke in einer Reihe, alle vier Sektoren in
-  /// einer Reihe – jede Form mit echter Silhouetten-Vorschau
-  /// (siehe [_ShapePreviewPainter]). Die Auswahl wird sofort per
+  /// Form-Auswahl in festen Familien-Zeilen übereinander (je vier
+  /// in einer Reihe): Basisformen (Abgerundet, Rechteck, Kreis,
+  /// Raute), alle vier Dreiecke, alle vier Sektoren – jede Form
+  /// mit echter Silhouetten-Vorschau (siehe
+  /// [_ShapePreviewPainter]). `Kapsel` (`pill`) und `Halbkreis`
+  /// (`semi`) werden nicht mehr angeboten (Kapsel sah wie Kreis
+  /// aus, Halbkreis wurde kaum genutzt); sie bleiben im
+  /// Datenmodell erhalten, damit bestehende Tasten mit diesen
+  /// Formen ihr Aussehen behalten. Die Auswahl wird sofort per
   /// `updateKey` gespeichert; die eigentliche Zeichen-Logik der
   /// Formen liegt in `IrButtonTile` (`buttonShape`) und wird hier
   /// nur ausgewählt.
@@ -1864,10 +1868,9 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
       <IrButtonShape>[
         IrButtonShape.rounded,
         IrButtonShape.rect,
-        IrButtonShape.pill,
         IrButtonShape.circle,
+        IrButtonShape.diamond,
       ],
-      <IrButtonShape>[IrButtonShape.semi, IrButtonShape.diamond],
       <IrButtonShape>[
         IrButtonShape.triUp,
         IrButtonShape.triDown,
