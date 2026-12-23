@@ -53,6 +53,21 @@ class IrButtonTile extends StatefulWidget {
   /// `'rounded'` zurück.
   final String buttonShape;
 
+  /// Gemeinsame Silhouette aller Tasten der Anordnung (nur Light
+  /// Mode, siehe [irButtonArrangementSilhouette]) samt der Position
+  /// dieser Taste darin ([shadowMaskOrigin] = obere linke Ecke der
+  /// Kachel in denselben Koordinaten). Der weiche Schatten wird damit
+  /// auf den Außenbereich der Gesamtanordnung begrenzt: Er liegt nie
+  /// auf einer Taste (auch nicht auf Nachbarn oder Nähten), sondern
+  /// nur nach außen auf dem Hintergrund; [shadowMaskHolesPath]
+  /// (Löcher der Anordnung, z. B. Mittelloch eines Rings) wird
+  /// zusätzlich herausgelöscht, damit auch dort kein Schatten
+  /// landet. `null` = unbegrenzter Schatten nur dieser Taste
+  /// (z. B. Drag-Vorschau, Test-Tasten im Finder).
+  final Path? shadowMaskPath;
+  final Path? shadowMaskHolesPath;
+  final Offset? shadowMaskOrigin;
+
   const IrButtonTile({
     super.key,
     required this.label,
@@ -65,6 +80,9 @@ class IrButtonTile extends StatefulWidget {
     this.showLabel = true,
     this.colorValue,
     this.buttonShape = 'rounded',
+    this.shadowMaskPath,
+    this.shadowMaskHolesPath,
+    this.shadowMaskOrigin,
   });
 
   @override
@@ -133,26 +151,10 @@ class _IrButtonTileState extends State<IrButtonTile> {
     // ShapeBorder mit Path-Silhouette – dadurch bleiben Splash, Tap-Ziele
     // und die Press-Skalierung wie bisher erhalten.
     final String shape = widget.buttonShape;
-    final ShapeBorder shapeBorder = switch (shape) {
-      'rect' => RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-      'pill' => const StadiumBorder(),
-      'circle' => const CircleBorder(),
-      'semi' ||
-      'triangle' ||
-      'tri_up' ||
-      'tri_down' ||
-      'tri_left' ||
-      'tri_right' ||
-      'diamond' ||
-      'wedge' ||
-      'wedge_up' ||
-      'wedge_down' ||
-      'wedge_left' ||
-      'wedge_right' => _IrButtonShapeBorder(shape),
-      _ => RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(widget.compact ? 18 : 22),
-      ),
-    };
+    final ShapeBorder shapeBorder = irButtonTileShapeBorder(
+      shape,
+      compact: widget.compact,
+    );
     // Vertikale Verschiebung des kompakten Symbols, damit es beim Dreieck
     // mit Spitze oben innerhalb der Silhouette bleibt. Alle übrigen Formen
     // (auch die Sektor-Segmente) zeigen ihr Symbol mittig.
@@ -393,7 +395,13 @@ class _IrButtonTileState extends State<IrButtonTile> {
           right: -20,
           bottom: -20,
           child: CustomPaint(
-            painter: _TileSoftShadowPainter(shapeBorder, inset: 20),
+            painter: _TileSoftShadowPainter(
+              shapeBorder,
+              inset: 20,
+              maskPath: widget.shadowMaskPath,
+              maskHolesPath: widget.shadowMaskHolesPath,
+              maskOrigin: widget.shadowMaskOrigin,
+            ),
           ),
         ),
         RepaintBoundary(child: result),
@@ -466,13 +474,40 @@ class _IrButtonShapeBorder extends ShapeBorder {
 /// Füllung folgt exakt der Form und ist überall gleich.
 /// [inset] ist der Freiraum der Zeichenfläche um die Kachel
 /// (siehe Aufrufer).
+///
+/// Mit gesetzter [maskPath] (Silhouette der gesamten
+/// Tastenanordnung) wird der Schatten auf den Außenbereich
+/// begrenzt: Innerhalb der Maske wird er herausgelöscht, sodass
+/// er nie auf einer Taste liegt (weder auf dieser noch auf
+/// Nachbarn oder Nähten zwischen Segmenten), sondern nur nach
+/// außen fällt; [maskHolesPath] löscht ihn zusätzlich in den
+/// Löchern der Anordnung (z. B. Mittelloch eines Rings).
 class _TileSoftShadowPainter extends CustomPainter {
-  const _TileSoftShadowPainter(this.border, {required this.inset});
+  const _TileSoftShadowPainter(
+    this.border, {
+    required this.inset,
+    this.maskPath,
+    this.maskHolesPath,
+    this.maskOrigin,
+  });
 
   final ShapeBorder border;
 
   /// Freiraum der Zeichenfläche um die Kachel herum (in dp).
   final double inset;
+
+  /// Silhouette der Anordnung in Anordnungs-Koordinaten
+  /// (`null` = keine Begrenzung, Schatten nur dieser Taste).
+  final Path? maskPath;
+
+  /// Löcher der Anordnung (z. B. Mittelloch eines Rings) in
+  /// denselben Koordinaten; wird zusammen mit [maskPath]
+  /// herausgelöscht.
+  final Path? maskHolesPath;
+
+  /// Obere linke Ecke dieser Kachel in denselben Koordinaten wie
+  /// [maskPath]; nur zusammen mit ihr gesetzt wirksam.
+  final Offset? maskOrigin;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -484,6 +519,10 @@ class _TileSoftShadowPainter extends CustomPainter {
       size.height - inset * 2,
     );
     if (rect.isEmpty) return;
+    // Eigene Ebene, damit die Maske per `clear` nur den Schatten
+    // dieser Kachel beschneidet und nichts darunter Befindliches
+    // (Hintergrund, früher gezeichnete Nachbarn) angreift.
+    canvas.saveLayer(Rect.fromLTWH(0, 0, size.width, size.height), Paint());
     canvas.save();
     canvas.translate(0, 3);
     // Zweimal dieselbe geblurrte Füllung übereinander: Die
@@ -500,11 +539,127 @@ class _TileSoftShadowPainter extends CustomPainter {
     canvas.drawPath(silhouette, shadowPaint);
     canvas.drawPath(silhouette, shadowPaint);
     canvas.restore();
+    final mask = maskPath;
+    final origin = maskOrigin;
+    if (mask != null && origin != null) {
+      canvas.save();
+      // Maske in die hiesigen Zeichen-Koordinaten schieben: Die
+      // Kachel beginnt bei (inset, inset), in der Maske bei
+      // [origin].
+      canvas.translate(inset - origin.dx, inset - origin.dy);
+      final clearPaint = Paint()..blendMode = BlendMode.clear;
+      canvas.drawPath(mask, clearPaint);
+      final holes = maskHolesPath;
+      if (holes != null) canvas.drawPath(holes, clearPaint);
+      canvas.restore();
+    }
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_TileSoftShadowPainter oldDelegate) =>
-      oldDelegate.border != border || oldDelegate.inset != inset;
+      oldDelegate.border != border ||
+      oldDelegate.inset != inset ||
+      oldDelegate.maskOrigin != maskOrigin ||
+      !identical(oldDelegate.maskPath, maskPath) ||
+      !identical(oldDelegate.maskHolesPath, maskHolesPath);
+}
+
+/// ShapeBorder einer Taste für ihren Form-Schlüssel (siehe
+/// [IrButtonTile.buttonShape]). Wird auch von der Schatten-Maske
+/// ([irButtonArrangementSilhouette]) genutzt, damit Silhouette
+/// und Kachel exakt übereinstimmen.
+ShapeBorder irButtonTileShapeBorder(String shape, {required bool compact}) {
+  return switch (shape) {
+    'rect' => RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+    'pill' => const StadiumBorder(),
+    'circle' => const CircleBorder(),
+    'semi' ||
+    'triangle' ||
+    'tri_up' ||
+    'tri_down' ||
+    'tri_left' ||
+    'tri_right' ||
+    'diamond' ||
+    'wedge' ||
+    'wedge_up' ||
+    'wedge_down' ||
+    'wedge_left' ||
+    'wedge_right' => _IrButtonShapeBorder(shape),
+    _ => RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(compact ? 18 : 22),
+    ),
+  };
+}
+
+/// Silhouette einer Tastenanordnung für die Schatten-Maske,
+/// zweigeteilt in die exakte Vereinigung aller Tasten-Formen
+/// (`silhouette`, Kanten exakt auf den Tasten) und die Löcher der
+/// Anordnung (`holes`, z. B. das Mittelloch eines Steuerkreuz-
+/// Rings oder eine von Tasten umschlossene Lücke). Jede Taste
+/// begrenzt mit beiden Pfaden ihren Schatten auf den Außenbereich
+/// der Anordnung – Schatten liegen nie auf Tasten oder in
+/// Löchern, sondern nur nach außen auf dem Hintergrund.
+///
+/// [shapes] sind Rechteck + Form je Taste in gemeinsamen
+/// Koordinaten (z. B. Inhaltspixeln der Remote-Ansicht).
+({Path silhouette, Path holes}) irButtonArrangementSilhouette(
+  List<({Rect rect, ShapeBorder border})> shapes,
+) {
+  Path? exact;
+  Path? dilated;
+  for (final shape in shapes) {
+    final path = shape.border.getOuterPath(shape.rect);
+    exact = exact == null
+        ? path
+        : Path.combine(PathOperation.union, exact, path);
+    // Leicht aufgeblähte Form (Rechteck * 0,5 dp) nur für die
+    // Loch-Erkennung: Nahezu berührende Segmente (z. B. eines
+    // Steuerkreuz-Rings) verbinden sich dann in der Vereinigung
+    // zu einer geschlossenen Kontur, sodass das Mittelloch als
+    // echte Lochkontur entsteht – in der exakten Vereinigung
+    // blieben die Segmente sonst u. U. um Bruchteile getrennt
+    // und das Loch wäre gar keine Kontur.
+    final grown = shape.border.getOuterPath(shape.rect.inflate(0.5));
+    dilated = dilated == null
+        ? grown
+        : Path.combine(PathOperation.union, dilated, grown);
+  }
+
+  // Lochkonturen der aufgeblähten Vereinigung einsammeln. Loch vs.
+  // Außenkontur wird NICHT über die Umlaufrichtung bestimmt (die
+  // ist je nach Form/Engine uneinheitlich), sondern über die
+  // Verschachtelungstiefe: Ein Punkt auf einer Lochkontur liegt
+  // in genau einer sie umschließenden Außenkontur (Tiefe
+  // ungerade); ein Punkt auf einer Außenkontur liegt in keiner
+  // oder in einer geraden Zahl weiterer Konturen (z. B. Kreis im
+  // Mittelloch: Tiefe 2). Die gefüllte Loch-Fläche liegt ~0,5 dp
+  // innerhalb der echten Lochkante – ein für den weichen
+  // Schatten-Auslauf unerheblicher Saum.
+  final holes = Path();
+  final grown = dilated;
+  if (grown != null) {
+    final contours = <Path>[];
+    final probes = <Offset>[];
+    for (final metric in grown.computeMetrics()) {
+      contours.add(metric.extractPath(0, metric.length));
+      Offset? probe;
+      for (final fraction in const [0.5, 0.25, 0.75, 0.125]) {
+        probe =
+            metric.getTangentForOffset(metric.length * fraction)?.position;
+        if (probe != null) break;
+      }
+      probes.add(probe ?? Offset.zero);
+    }
+    for (var i = 0; i < contours.length; i++) {
+      var depth = 0;
+      for (var j = 0; j < contours.length; j++) {
+        if (j != i && contours[j].contains(probes[i])) depth++;
+      }
+      if (depth.isOdd) holes.addPath(contours[i], Offset.zero);
+    }
+  }
+  return (silhouette: exact ?? Path(), holes: holes);
 }
 
 /// Silhouette einer Sonderform für das Rechteck [rect].

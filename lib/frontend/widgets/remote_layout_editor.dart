@@ -608,6 +608,16 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
   double _cellWidth = 0;
   double _cellHeight = 0;
 
+  /// Zwischengespeicherte Schatten-Maske (gemeinsame Außen-
+  /// Silhouette aller Tasten, siehe `irButtonArrangementSilhouette`
+  /// in `ir_button_tile.dart`) samt Signatur aus Rechtecken und
+  /// Formen: Die Maske wird nur neu berechnet, wenn sich Layout
+  /// oder Formen ändern – nicht bei jedem Drag-Vorschau-Frame
+  /// (die Vorschau läuft über die getrennte Drag-Geometrie).
+  String? _shadowMaskSignature;
+  Path? _shadowMaskPath;
+  Path? _shadowMaskHolesPath;
+
   /// Aktive Zeiger im Canvas (lokale Positionen, je `pointerId`) für den
   /// Zwei-Finger-Pinch über die GANZE Canvas-Fläche: Sobald eine Taste
   /// gewählt ist, skalieren die ersten beiden Zeiger deren Größe –
@@ -1097,6 +1107,58 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
               if (key.id == widget.selectedKeyId) key,
           ];
 
+          // Gemeinsame Außen-Silhouette aller Tasten als
+          // Schatten-Maske (nur Hellmodus): Jede Taste begrenzt
+          // ihren Schatten damit auf den Außenbereich der
+          // Anordnung – Schatten liegen nie auf Tasten (Nachbarn,
+          // Nähte, Mittelloch), sondern nur nach außen. Die
+          // Rechtecke entsprechen exakt den unten aufgebauten
+          // `Positioned`-Maßen (inkl. Sektor-Ausblutung).
+          Path? shadowMaskPath;
+          Path? shadowMaskHolesPath;
+          if (scheme.brightness == Brightness.light &&
+              renderKeys.isNotEmpty) {
+            final shapes = <({Rect rect, ShapeBorder border})>[];
+            final signature = StringBuffer(
+              '$columns|$cellWidth|$_spacing',
+            );
+            for (final key in renderKeys) {
+              final rect = rects[key.id];
+              if (rect == null) continue;
+              final wedge = _isWedgeKey(key);
+              final shape = IrButtonShape.normalize(
+                widget.appearanceOverrides[key.id]?.buttonShape ??
+                    key.buttonShape,
+              );
+              final tileRect = Rect.fromLTWH(
+                leftFor(rect.freeX) - (wedge ? _spacing / 2 : 0.0),
+                topFor(rect.freeY) - (wedge ? _spacing / 2 : 0.0),
+                widthFor(rect.freeW) + (wedge ? _spacing : 0.0),
+                heightFor(rect.freeH) + (wedge ? _spacing : 0.0),
+              );
+              shapes.add((
+                rect: tileRect,
+                border: irButtonTileShapeBorder(shape, compact: false),
+              ));
+              signature.write(
+                '|${key.id}:${tileRect.left},${tileRect.top},'
+                '${tileRect.width},${tileRect.height},$shape',
+              );
+            }
+            final sig = signature.toString();
+            if (sig == _shadowMaskSignature && _shadowMaskPath != null) {
+              shadowMaskPath = _shadowMaskPath;
+              shadowMaskHolesPath = _shadowMaskHolesPath;
+            } else {
+              final mask = irButtonArrangementSilhouette(shapes);
+              shadowMaskPath = mask.silhouette;
+              shadowMaskHolesPath = mask.holes;
+              _shadowMaskSignature = sig;
+              _shadowMaskPath = shadowMaskPath;
+              _shadowMaskHolesPath = shadowMaskHolesPath;
+            }
+          }
+
           return SizedBox(
             key: _canvasKey,
             height: height,
@@ -1207,6 +1269,8 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
                           rect: rects[key.id]!,
                           cellWidth: cellWidth,
                           cellHeight: cellHeight,
+                          shadowMaskPath: shadowMaskPath,
+                          shadowMaskHolesPath: shadowMaskHolesPath,
                         ),
                       ),
                     ),
@@ -1268,6 +1332,8 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
     required KeyFreeformRect rect,
     required double cellWidth,
     required double cellHeight,
+    required Path? shadowMaskPath,
+    required Path? shadowMaskHolesPath,
   }) {
     final selected = key.id == widget.selectedKeyId;
     final isDragging = key.id == _draggingId;
@@ -1286,8 +1352,20 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
       rect.freeX.floorToDouble(),
       rect.freeY.floorToDouble(),
     );
+    // Obere linke Kachel-Ecke in Canvas-Koordinaten – Ursprung der
+    // Schatten-Maske für diese Taste (siehe `build`).
+    final shadowOrigin = Offset(
+      _spacing + rect.freeX * (cellWidth + _spacing) - wedgeExtra / 2,
+      _spacing + rect.freeY * (cellHeight + _spacing) - wedgeExtra / 2,
+    );
 
-    final visual = _tileVisual(key, selected: selected);
+    final visual = _tileVisual(
+      key,
+      selected: selected,
+      shadowMaskPath: shadowMaskPath,
+      shadowMaskHolesPath: shadowMaskHolesPath,
+      shadowMaskOrigin: shadowOrigin,
+    );
 
     return DragTarget<String>(
       onMove: (details) => _setDropCell(cornerCell),
@@ -1333,7 +1411,13 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
           childWhenDragging: AbsorbPointer(
             child: Opacity(
               opacity: 0.35,
-              child: _tileVisual(key, selected: selected),
+              child: _tileVisual(
+                key,
+                selected: selected,
+                shadowMaskPath: shadowMaskPath,
+                shadowMaskHolesPath: shadowMaskHolesPath,
+                shadowMaskOrigin: shadowOrigin,
+              ),
             ),
           ),
           child: Stack(
@@ -1394,7 +1478,13 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
   /// (`buttonShape`, Zeichen-Logik in `ir_button_tile.dart`) im
   /// Editor exakt wie später in der Ansicht aussehen. Die Auswahl
   /// wird als Rahmen darübergelegt.
-  Widget _tileVisual(IrKey key, {required bool selected}) {
+  Widget _tileVisual(
+    IrKey key, {
+    required bool selected,
+    Path? shadowMaskPath,
+    Path? shadowMaskHolesPath,
+    Offset? shadowMaskOrigin,
+  }) {
     final scheme = Theme.of(context).colorScheme;
     final override = widget.appearanceOverrides[key.id];
     final hasOverride = override != null;
@@ -1420,6 +1510,9 @@ class _RemoteLayoutEditorState extends State<RemoteLayoutEditor> {
       accent: iconKey == 'power' && !hasOverride,
       colorValue: colorValue,
       buttonShape: shape,
+      shadowMaskPath: shadowMaskPath,
+      shadowMaskHolesPath: shadowMaskHolesPath,
+      shadowMaskOrigin: shadowMaskOrigin,
       onTap: () {
         Haptics.tap();
         widget.onSelected(key.id);

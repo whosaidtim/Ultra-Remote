@@ -216,6 +216,51 @@ class RemoteScreen extends ConsumerWidget {
     // beiden Achsen gleichermaßen als Zwischenraum und (im Delegate)
     // als Außenrand.
     final keySpacing = device.keySpacing.clamp(0.0, 24.0).toDouble();
+    // Gemeinsame Außen-Silhouette aller Tasten als Schatten-Maske
+    // (nur Hellmodus): Jede Taste begrenzt ihren Schatten damit auf
+    // den Außenbereich der Anordnung – Schatten liegen nie auf
+    // Tasten (Nachbarn, Nähte, Mittelloch), sondern nur auf dem
+    // Hintergrund nach außen. Die Kachelrechtecke spiegeln exakt
+    // die Geometrie von `_WysiwygGridLayout` (inkl. Sektor-
+    // Ausblutung); die Quer-Ausdehnung des SliverGrids ist die
+    // volle Bildschirmbreite (kein seitliches Padding).
+    final tileRects = <Rect>[];
+    Path? shadowMaskPath;
+    Path? shadowMaskHolesPath;
+    if (scheme.brightness == Brightness.light && placements.isNotEmpty) {
+      final cellExtent =
+          (MediaQuery.sizeOf(context).width - keySpacing * (columns + 1)) /
+          columns;
+      if (cellExtent > 0) {
+        final shapes = <({Rect rect, ShapeBorder border})>[];
+        for (final placement in placements) {
+          final wedge = placement.key.buttonShape.startsWith('wedge');
+          final bleed = wedge ? keySpacing / 2 : 0.0;
+          final extra = wedge ? keySpacing : 0.0;
+          final rect = Rect.fromLTWH(
+            keySpacing + placement.x * (cellExtent + keySpacing) - bleed,
+            keySpacing + placement.y * (cellExtent + keySpacing) - bleed,
+            placement.width * cellExtent +
+                (placement.width - 1) * keySpacing +
+                extra,
+            placement.height * cellExtent +
+                (placement.height - 1) * keySpacing +
+                extra,
+          );
+          tileRects.add(rect);
+          shapes.add((
+            rect: rect,
+            border: irButtonTileShapeBorder(
+              placement.key.buttonShape,
+              compact: false,
+            ),
+          ));
+        }
+        final mask = irButtonArrangementSilhouette(shapes);
+        shadowMaskPath = mask.silhouette;
+        shadowMaskHolesPath = mask.holes;
+      }
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -398,6 +443,11 @@ class RemoteScreen extends ConsumerWidget {
                           colorValue: key.colorValue,
                           buttonShape: key.buttonShape,
                           showLabel: key.showLabel,
+                          shadowMaskPath: shadowMaskPath,
+                          shadowMaskHolesPath: shadowMaskHolesPath,
+                          shadowMaskOrigin: index < tileRects.length
+                              ? tileRects[index].topLeft
+                              : null,
                           onTap: () => _pressKey(context, ref, key),
                           onLongPress: () {
                             Haptics.press();
