@@ -14,6 +14,7 @@ import '../../dialogs/remote_source_picker.dart';
 import '../../dialogs/room_actions.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/home_providers.dart';
+import '../../utils/feedback.dart';
 import '../../utils/haptics.dart';
 import '../../widgets/ir_hardware_banner.dart';
 import '../../widgets/empty_state.dart';
@@ -223,6 +224,15 @@ class HomeScreen extends ConsumerWidget {
                                 remote: remote,
                                 showFavoriteStar: true,
                                 subtitleOverride: subtitleFor(remote),
+                                onToggleFavorite: () {
+                                  ref
+                                      .read(remoteRepositoryProvider)
+                                      .setFavorite(remote.id, false);
+                                  showAppSnackBar(
+                                    context,
+                                    'Anheftung von „${remote.name}“ gelöst.',
+                                  );
+                                },
                                 onTap: () => openRemote(remote),
                                 onMenu: () => showRemoteActionsSheet(
                                   context,
@@ -256,6 +266,15 @@ class HomeScreen extends ConsumerWidget {
                                 remote: remote,
                                 showFavoriteStar: true,
                                 subtitleOverride: subtitleFor(remote),
+                                onToggleFavorite: () {
+                                  ref
+                                      .read(remoteRepositoryProvider)
+                                      .setFavorite(remote.id, false);
+                                  showAppSnackBar(
+                                    context,
+                                    'Anheftung von „${remote.name}“ gelöst.',
+                                  );
+                                },
                                 onTap: () => openRemote(remote),
                                 onMenu: () => showRemoteActionsSheet(
                                   context,

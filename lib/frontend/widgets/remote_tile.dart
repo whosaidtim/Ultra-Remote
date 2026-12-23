@@ -123,18 +123,41 @@ class RemoteTile extends ConsumerWidget {
                   ),
                 ),
                 if (showFavoriteStar && remote.isFavorite)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 2),
-                    child: Tooltip(
-                      message: 'Favorit',
-                      child: Icon(
+                  if (onToggleFavorite != null)
+                    // Stern antippen hebt den Favoriten direkt auf.
+                    IconButton(
+                      tooltip: 'Anheftung lösen',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 34,
+                        minHeight: 34,
+                      ),
+                      onPressed: () {
+                        Haptics.tap();
+                        onToggleFavorite!();
+                      },
+                      icon: const Icon(
                         Icons.star,
-                        size: 18,
-                        color: const Color(0xFFFFB300),
+                        size: 20,
+                        color: Color(0xFFFFB300),
+                      ),
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsets.only(right: 2),
+                      child: Tooltip(
+                        message: 'Favorit',
+                        child: Icon(
+                          Icons.star,
+                          size: 18,
+                          color: const Color(0xFFFFB300),
+                        ),
                       ),
                     ),
-                  ),
-                if (onToggleFavorite != null)
+                // Mit Stern-Markierung ersetzt der Stern den Pin-Knopf
+                // (er löst die Anheftung direkt aus).
+                if (onToggleFavorite != null && !showFavoriteStar)
                   IconButton(
                     tooltip: remote.isFavorite
                         ? 'Anheftung lösen'

@@ -11,6 +11,7 @@ import '../utils/feedback.dart';
 import '../utils/haptics.dart';
 import '../utils/icon_catalog.dart';
 import 'common_dialogs.dart';
+import 'export_sheet_dialog.dart';
 import 'remote_dialog.dart';
 import 'room_picker_dialog.dart';
 
@@ -32,7 +33,9 @@ Future<RemoteDevice?> createRemoteFlow(
   );
   if (result == null || !context.mounted) return null;
   try {
-    final device = await ref.read(remoteRepositoryProvider).createRemote(
+    final device = await ref
+        .read(remoteRepositoryProvider)
+        .createRemote(
           name: result.name,
           category: result.category,
           iconKey: result.iconKey,
@@ -108,7 +111,9 @@ Future<void> moveRemoteToRoomFlow(
     currentRoomId: remote.roomId,
   );
   if (outcome == null || !context.mounted) return;
-  await ref.read(remoteRepositoryProvider).moveToRoom(remote.id, outcome.roomId);
+  await ref
+      .read(remoteRepositoryProvider)
+      .moveToRoom(remote.id, outcome.roomId);
   if (!context.mounted) return;
   final target = outcome.roomId == null
       ? 'Startbildschirm'
@@ -127,7 +132,8 @@ Future<bool> deleteRemoteFlow(
   final confirmed = await showConfirmDialog(
     context,
     title: 'Fernbedienung löschen?',
-    message: '„${remote.name}“ und alle ihre Tasten werden in den Papierkorb '
+    message:
+        '„${remote.name}“ und alle ihre Tasten werden in den Papierkorb '
         'verschoben und können dort wiederhergestellt oder endgültig '
         'gelöscht werden. '
         'Makros, die Befehle dieser Fernbedienung enthalten, bleiben erhalten.',
@@ -174,12 +180,14 @@ Future<void> shareRemoteFlow(
   RemoteDevice remote,
 ) async {
   try {
-    final json =
-        await ref.read(exchangeServiceProvider).exportSingleRemoteJson(remote.id);
+    final json = await ref
+        .read(exchangeServiceProvider)
+        .exportSingleRemoteJson(remote.id);
     final ok = await shareUltraRemoteJson(
       ref,
       json: json,
-      fileName: '${UltraRemoteService.sanitizeFileName(remote.name)}.ultraremote',
+      fileName:
+          '${UltraRemoteService.sanitizeFileName(remote.name)}.ultraremote',
       title: '${remote.name} teilen',
     );
     if (!ok && context.mounted) {
@@ -200,10 +208,11 @@ Future<void> shareRemoteFlow(
   }
 }
 
-enum _RemoteAction { edit, favorite, move, share, delete }
+enum _RemoteAction { edit, move, export, delete }
 
-/// Zeigt ein Aktionsblatt für eine Fernbedienung (Bearbeiten, Anheften,
-/// Verschieben, Teilen, Löschen).
+/// Zeigt ein Aktionsblatt für eine Fernbedienung (Bearbeiten,
+/// Verschieben, Exportieren, Löschen). Anheften läuft über den
+/// Stern/Pin auf den Kacheln bzw. das Menü der Fernbedienung.
 Future<void> showRemoteActionsSheet(
   BuildContext context,
   WidgetRef ref,
@@ -233,7 +242,10 @@ Future<void> showRemoteActionsSheet(
                   color: scheme.onSecondaryContainer,
                 ),
               ),
-              title: Text(remote.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+              title: Text(
+                remote.name,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
               subtitle: Text(remote.category.label),
             ),
             const Divider(),
@@ -244,19 +256,14 @@ Future<void> showRemoteActionsSheet(
                 onTap: () => Navigator.of(sheetContext).pop(_RemoteAction.edit),
               ),
             ListTile(
-              leading: Icon(remote.isFavorite ? Icons.push_pin : Icons.push_pin_outlined),
-              title: Text(remote.isFavorite ? 'Anheftung lösen' : 'Oben anheften'),
-              onTap: () => Navigator.of(sheetContext).pop(_RemoteAction.favorite),
-            ),
-            ListTile(
               leading: const Icon(Icons.drive_file_move_outlined),
               title: const Text('In Raum verschieben'),
               onTap: () => Navigator.of(sheetContext).pop(_RemoteAction.move),
             ),
             ListTile(
-              leading: const Icon(Icons.share_outlined),
-              title: const Text('Teilen (.ultraremote)'),
-              onTap: () => Navigator.of(sheetContext).pop(_RemoteAction.share),
+              leading: const Icon(Icons.upload_outlined),
+              title: const Text('Exportieren'),
+              onTap: () => Navigator.of(sheetContext).pop(_RemoteAction.export),
             ),
             ListTile(
               leading: Icon(Icons.delete_outline, color: scheme.error),
@@ -273,21 +280,28 @@ Future<void> showRemoteActionsSheet(
   switch (action) {
     case _RemoteAction.edit:
       await editRemoteFlow(context, ref, remote);
-    case _RemoteAction.favorite:
-      final repository = ref.read(remoteRepositoryProvider);
-      await repository.setFavorite(remote.id, !remote.isFavorite);
-      if (context.mounted) {
-        showAppSnackBar(
-          context,
-          remote.isFavorite
-              ? 'Anheftung von „${remote.name}“ gelöst.'
-              : '„${remote.name}“ oben angeheftet.',
-        );
-      }
     case _RemoteAction.move:
       await moveRemoteToRoomFlow(context, ref, remote);
-    case _RemoteAction.share:
-      await shareRemoteFlow(context, ref, remote);
+    case _RemoteAction.export:
+      final data = await ref
+          .read(remoteRepositoryProvider)
+          .getRemoteWithKeys(remote.id);
+      if (!context.mounted) return;
+      if (data == null) {
+        showAppSnackBar(
+          context,
+          'Die Fernbedienung konnte nicht geladen werden.',
+          error: true,
+        );
+        return;
+      }
+      await showExportSheet(
+        context,
+        onUltraRemote: () async {
+          await shareRemoteFlow(context, ref, remote);
+        },
+        onFlipper: () => exportRemoteAsFlipper(context, data),
+      );
     case _RemoteAction.delete:
       await deleteRemoteFlow(context, ref, remote);
   }
