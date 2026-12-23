@@ -217,21 +217,37 @@ class RemoteScreen extends ConsumerWidget {
 
   const RemoteScreen({super.key, required this.remoteId});
 
+  /// Öffnet das Popup-Raster (Ziffernblock/freie Belegung) und
+  /// sendet den gewählten Eintrag.
+  Future<void> _openPopup(
+    BuildContext context,
+    WidgetRef ref,
+    List<PopupEntry> entries, {
+    String? title,
+  }) async {
+    final entry = await showPopupKeypad(
+      context,
+      entries: entries,
+      title: title,
+    );
+    final code = entry?.code;
+    if (code == null || !context.mounted) return;
+    final outcome = await ref.read(irSendServiceProvider).sendCode(code);
+    if (!context.mounted) return;
+    showSendOutcome(context, outcome);
+  }
+
   Future<void> _pressKey(BuildContext context, WidgetRef ref, IrKey key) async {
     Haptics.tap();
-    // Popup-Taste: Raster mit den frei belegten Einträgen öffnen,
+    // Popup-Taste (Altbestand): Raster mit den Einträgen öffnen,
     // der gewählte Eintrag wird gesendet.
     if (isPopupCode(key.code)) {
-      final entry = await showPopupKeypad(
+      await _openPopup(
         context,
-        entries: popupEntriesOf(key.code),
+        ref,
+        popupEntriesOf(key.code),
         title: key.label,
       );
-      final code = entry?.code;
-      if (code == null || !context.mounted) return;
-      final outcome = await ref.read(irSendServiceProvider).sendCode(code);
-      if (!context.mounted) return;
-      showSendOutcome(context, outcome);
       return;
     }
     final outcome = await ref.read(irSendServiceProvider).sendCode(key.code);
@@ -540,6 +556,16 @@ class RemoteScreen extends ConsumerWidget {
           ),
         ],
       ),
+      // Schwebender Popup-Button (nur wenn diese Fernbedienung
+      // Popup-Tasten hat): öffnet das Ziffernblock-/Popup-Raster.
+      floatingActionButton: device.popupEntries.isEmpty
+          ? null
+          : FloatingActionButton(
+              heroTag: 'popup_keys',
+              tooltip: 'Popup-Tasten',
+              onPressed: () => _openPopup(context, ref, device.popupEntries),
+              child: const Icon(Icons.dialpad_outlined),
+            ),
       body: Column(
         children: <Widget>[
           const IrHardwareBanner(),

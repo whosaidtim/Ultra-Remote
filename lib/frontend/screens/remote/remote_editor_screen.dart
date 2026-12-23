@@ -13,7 +13,6 @@ import '../../../backend/models/remote_device.dart';
 import '../../dialogs/add_key_source.dart';
 import '../../dialogs/button_source_picker.dart';
 import '../../dialogs/common_dialogs.dart';
-import '../../dialogs/popup_editor_dialog.dart';
 import '../../dialogs/signal_editor_dialog.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/remote_providers.dart';
@@ -24,6 +23,7 @@ import '../../utils/icon_catalog.dart';
 import '../../widgets/color_picker.dart';
 import '../../widgets/gradient_picker.dart';
 import '../../widgets/ir_button_tile.dart';
+import '../../widgets/popup_editor_sheet.dart';
 import '../../widgets/remote_layout_editor.dart';
 
 /// Momentaufnahme des Editor-Zustands für Rückgängig/Wiederholen:
@@ -38,10 +38,15 @@ class _HistorySnapshot {
   final double keySpacing;
   final List<IrKey> keys;
 
+  /// Popup-Tasten der Fernbedienung zum Zeitpunkt des Snapshots
+  /// (Verschieben ins Popup / zurück wird damit undo-fähig).
+  final List<PopupEntry> popupEntries;
+
   const _HistorySnapshot({
     required this.gridColumns,
     required this.keySpacing,
     required this.keys,
+    required this.popupEntries,
   });
 }
 
@@ -354,6 +359,13 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
       gridColumns: _gridColumns,
       keySpacing: _keySpacing,
       keys: keys,
+      popupEntries:
+          ref
+              .read(remoteWithKeysProvider(widget.remoteId))
+              .value
+              ?.device
+              .popupEntries ??
+          const <PopupEntry>[],
     );
   }
 
@@ -519,6 +531,29 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
         await repository.setRemoteKeySpacing(
           widget.remoteId,
           snapshot.keySpacing,
+        );
+      }
+      // (f) Abweichende Popup-Tasten übernehmen.
+      final currentPopup =
+          ref
+              .read(remoteWithKeysProvider(widget.remoteId))
+              .value
+              ?.device
+              .popupEntries ??
+          const <PopupEntry>[];
+      var popupDiffers = currentPopup.length != snapshot.popupEntries.length;
+      if (!popupDiffers) {
+        for (var i = 0; i < currentPopup.length; i++) {
+          if (currentPopup[i] != snapshot.popupEntries[i]) {
+            popupDiffers = true;
+            break;
+          }
+        }
+      }
+      if (popupDiffers) {
+        await repository.setPopupEntries(
+          widget.remoteId,
+          snapshot.popupEntries,
         );
       }
     } on ArgumentError catch (error) {
@@ -903,30 +938,92 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
     }
   }
 
-  /// Öffnet den Popup-Tasten-Editor für die gewählte Taste und
-  /// speichert die Einträge als Popup-Code (ein evtl. vorhandener
-  /// Farbverlauf wird in die neuen Code-Parameter übernommen).
-  Future<void> _openPopupEditor(IrKey key) async {
+  /// Verschiebt die gewählte Taste ins Popup der Fernbedienung:
+  /// Die Taste wird als Popup-Eintrag übernommen (Bezeichnung,
+  /// Symbol, Farbe, Form, Signal) und aus dem Raster gelöscht.
+  Future<void> _moveKeyToPopup(IrKey key) async {
     final latest = _keyById(_lastKeys, key.id) ?? key;
-    final result = await showPopupEditorDialog(
-      context,
-      initialEntries: popupEntriesOf(latest.code),
-    );
-    if (result == null || !mounted) return;
+    if (isPopupCode(latest.code)) {
+      showAppSnackBar(
+        context,
+        'Diese Taste ist bereits ein Popup.',
+        error: true,
+      );
+      return;
+    }
     Haptics.tap();
     _captureHistory();
     final repository = ref.read(remoteRepositoryProvider);
-    await repository.updateKey(
-      latest.copyWith(
-        code: withGradient(buildPopupCode(result), gradientSpecOf(latest.code)),
-        colorValue: _colorOf(latest),
-        clearColor: _colorOf(latest) == null,
-        buttonShape: _shapeOf(latest),
-        showLabel: _showLabelOf(latest),
-      ),
+    final device = ref
+        .read(remoteWithKeysProvider(widget.remoteId))
+        .value
+        ?.device;
+    final entry = PopupEntry(
+      label: _draftLabelOf(latest),
+      iconKey: _iconOf(latest),
+      colorValue: _colorOf(latest),
+      buttonShape: _shapeOf(latest),
+      code: latest.code,
     );
+    await repository.setPopupEntries(widget.remoteId, <PopupEntry>[
+      ...?device?.popupEntries,
+      entry,
+    ]);
+    await repository.deleteKey(latest.id);
     if (!mounted) return;
-    showAppSnackBar(context, 'Popup-Tasten gespeichert (${result.length}).');
+    setState(() {
+      _appearanceOverrides.remove(latest.id);
+      if (_selectedKeyId == latest.id) {
+        _selectedKeyId = null;
+        _panelKeyId = null;
+        _panelOpen = false;
+        _sheetDragOffset = 0;
+      }
+    });
+    showAppSnackBar(context, '„${entry.label}“ ins Popup verschoben.');
+  }
+
+  /// Öffnet das Popup-Editor-Sheet für die Popup-Tasten dieser
+  /// Fernbedienung (gleiche Optik wie das normale Editor-Sheet).
+  /// Änderungen werden sofort gespeichert; „Aus Popup entfernen“
+  /// legt eine Taste zurück ins normale Raster.
+  Future<void> _showPopupSheet() async {
+    final device = ref
+        .read(remoteWithKeysProvider(widget.remoteId))
+        .value
+        ?.device;
+    if (device == null) return;
+    final repository = ref.read(remoteRepositoryProvider);
+    var historyCaptured = false;
+    void captureOnce() {
+      if (historyCaptured || _historyApplying) return;
+      historyCaptured = true;
+      _captureHistory();
+    }
+
+    await showPopupEditorSheet(
+      context,
+      initialEntries: device.popupEntries,
+      onEntriesChanged: (entries) {
+        captureOnce();
+        unawaited(repository.setPopupEntries(widget.remoteId, entries));
+      },
+      onMoveToGrid: (entry) async {
+        final code = entry.code;
+        if (code == null) return;
+        captureOnce();
+        final added = await repository.addKey(
+          remoteId: widget.remoteId,
+          label: entry.label.trim().isEmpty ? 'Taste' : entry.label,
+          iconKey: entry.iconKey,
+          code: code,
+          colorValue: entry.colorValue,
+          buttonShape: entry.buttonShape,
+        );
+        if (!mounted) return;
+        showAppSnackBar(context, '„${added.label}“ aus dem Popup entfernt.');
+      },
+    );
   }
 
   /// Öffnet den Farbverlauf-Picker für die gewählte Taste und
@@ -1213,6 +1310,20 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
                   ),
                 ),
               ),
+              if (data.device.popupEntries.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => unawaited(_showPopupSheet()),
+                      icon: const Icon(Icons.dialpad_outlined, size: 18),
+                      label: Text(
+                        'Popup bearbeiten (${data.device.popupEntries.length})',
+                      ),
+                    ),
+                  ),
+                ),
               _buildHintBar(
                 context,
                 scheme,
@@ -1895,13 +2006,9 @@ class _RemoteEditorScreenState extends ConsumerState<RemoteEditorScreen> {
           children: <Widget>[
             Expanded(
               child: FilledButton.tonalIcon(
-                onPressed: () => unawaited(_openPopupEditor(key)),
-                icon: const Icon(Icons.apps_outlined, size: 18),
-                label: Text(
-                  isPopupCode(key.code)
-                      ? 'Popup-Tasten ändern'
-                      : 'Popup-Tasten',
-                ),
+                onPressed: () => unawaited(_moveKeyToPopup(key)),
+                icon: const Icon(Icons.move_to_inbox_outlined, size: 18),
+                label: const Text('In Popup verschieben'),
               ),
             ),
             const SizedBox(width: 10),
