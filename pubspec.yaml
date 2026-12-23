@@ -34,6 +34,7 @@ dependencies:
   collection: ^1.19.1
   archive: ^4.7.1
   simple_icons: ^16.23.0
+  flutter_svg: ^2.6.0
 
 dev_dependencies:
   flutter_test:
@@ -47,3 +48,4 @@ flutter:
   assets:
     - assets/flipper_icon.png
     - assets/app_icon_foreground.png
+    - assets/brand_logos/

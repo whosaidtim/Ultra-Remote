@@ -34,7 +34,7 @@ Diese Datei beschreibt alles Wichtige rund um **Ultra Remote** für KI-Agenten u
 | Navigation | `go_router` 18.x mit `StatefulShellRoute.indexedStack`; Unterseiten auf dem Root-Navigator (`rootNavigatorKey`) |
 | Lokale Datenbank | `drift` + `drift_flutter` (SQLite, reaktive Queries), Codegenerierung mit `build_runner` |
 | Katalogdatenbank | `sqlite3` (Native Assets) auf `assets/catalog/flipper_irdb.db` |
-| Markenlogos | `simple_icons` (offline gebündeltes Icon-Paket, CC0-Code; Markenrechte bleiben bei den Herstellern) über `BrandMark`, Fallback Initialen |
+| Markenlogos | `simple_icons` (offline gebündeltes Icon-Paket, CC0-Code) plus gebündelte SVG/PNG-Assets in `assets/brand_logos/` aus theSVG/Wikimedia Commons (PD-Textlogos); Markenrechte bleiben bei den Herstellern. `BrandMark` zeigt alles einfarbig schwarz/weiß (getönt oder Graustufen), Fallback Initialen |
 | Einstellungen | `shared_preferences` über `SettingsRepository` + `SettingsController` (AsyncNotifier) |
 | Dateien/Teilen | `file_picker` 13.x (statische API `FilePicker.pickFiles` / `FilePicker.saveFile`), Teilen über eigenen Kotlin-Kanal + FileProvider |
 | IR-Blaster | Eigener Kotlin-`MethodChannel` → `android.hardware.ConsumerIrManager` |

@@ -1,10 +1,12 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_icons/simple_icons.dart';
 
 /// Markenzeichen in der 36-dp-Box: echtes Logo, wenn ein
-/// offline nutzbares SimpleIcons-Zeichen vorhanden ist,
-/// sonst die ersten zwei Buchstaben der Marke auf einer
-/// ruhigen, aus dem Namen abgeleiteten Hintergrundfarbe.
+/// offline nutzbares SimpleIcons-Zeichen oder ein gebündeltes
+/// SVG vorhanden ist, sonst die ersten zwei Buchstaben der
+/// Marke auf einer ruhigen, aus dem Namen abgeleiteten
+/// Hintergrundfarbe.
 class BrandMark extends StatelessWidget {
   final String brandName;
   final double size;
@@ -25,10 +27,12 @@ class BrandMark extends StatelessWidget {
   }
 
   static const Map<String, IconData> _logoByBrandKey = <String, IconData>{
+    '3m': SimpleIcons.n3m,
     'acer': SimpleIcons.acer,
     'android': SimpleIcons.android,
     'apple': SimpleIcons.apple,
     'asus': SimpleIcons.asus,
+    'audiotechnica': SimpleIcons.audiotechnica,
     'beats': SimpleIcons.beats,
     'bosch': SimpleIcons.bosch,
     'bose': SimpleIcons.bose,
@@ -51,6 +55,7 @@ class BrandMark extends StatelessWidget {
     'lenovo': SimpleIcons.lenovo,
     'lg': SimpleIcons.lg,
     'mi': SimpleIcons.xiaomi,
+    'maytag': SimpleIcons.maytag,
     'mitsubishi': SimpleIcons.mitsubishi,
     'msi': SimpleIcons.msi,
     'nec': SimpleIcons.nec,
@@ -65,15 +70,109 @@ class BrandMark extends StatelessWidget {
     'razer': SimpleIcons.razer,
     'roku': SimpleIcons.roku,
     'samsung': SimpleIcons.samsung,
+    'seagate': SimpleIcons.seagate,
     'sennheiser': SimpleIcons.sennheiser,
     'sharp': SimpleIcons.sharp,
     'siemens': SimpleIcons.siemens,
     'sonos': SimpleIcons.sonos,
     'sony': SimpleIcons.sony,
+    'tesla': SimpleIcons.tesla,
     'toshiba': SimpleIcons.toshiba,
     'vestel': SimpleIcons.vestel,
     'xiaomi': SimpleIcons.xiaomi,
     'yamaha': SimpleIcons.yamahacorporation,
+  };
+
+  /// Gebündelte SVG-Logos für Marken ohne SimpleIcons-Zeichen
+  /// (aus theSVG und Wikimedia Commons, offline in der App).
+  static const Map<String, String> _assetByBrandKey = <String, String>{
+    'aeg': 'assets/brand_logos/aeg.svg',
+    'akg': 'assets/brand_logos/akg.svg',
+    'amana': 'assets/brand_logos/amana.svg',
+    'amazon': 'assets/brand_logos/amazon.svg',
+    'anker': 'assets/brand_logos/anker.svg',
+    'ariston': 'assets/brand_logos/ariston.svg',
+    'bangandolufsen': 'assets/brand_logos/bangolufsen.png',
+    'bbk': 'assets/brand_logos/bbk.svg',
+    'beko': 'assets/brand_logos/beko.svg',
+    'blackanddecker': 'assets/brand_logos/blackdecker.png',
+    'bowersandwilkins': 'assets/brand_logos/bowerswilkins.png',
+    'breville': 'assets/brand_logos/breville.png',
+    'cambridgeaudio': 'assets/brand_logos/cambridgeaudio.png',
+    'candy': 'assets/brand_logos/candy.svg',
+    'canon': 'assets/brand_logos/canon.svg',
+    'casio': 'assets/brand_logos/casio.svg',
+    'changhong': 'assets/brand_logos/changhong.svg',
+    'costco': 'assets/brand_logos/costco.svg',
+    'daewoo': 'assets/brand_logos/daewoo.svg',
+    'disney': 'assets/brand_logos/disney.svg',
+    'domo': 'assets/brand_logos/domo.svg',
+    'electrolux': 'assets/brand_logos/electrolux.svg',
+    'frigidaire': 'assets/brand_logos/frigidaire.png',
+    'gibson': 'assets/brand_logos/gibson.png',
+    'gorenje': 'assets/brand_logos/gorenje.svg',
+    'gree': 'assets/brand_logos/gree.svg',
+    'grundig': 'assets/brand_logos/grundig.svg',
+    'haier': 'assets/brand_logos/haier.svg',
+    'harmankardon': 'assets/brand_logos/harmankardon.png',
+    'hasbro': 'assets/brand_logos/hasbro.svg',
+    'hisense': 'assets/brand_logos/hisense.svg',
+    'honeywell': 'assets/brand_logos/honeywell.svg',
+    'hoover': 'assets/brand_logos/hoover.png',
+    'indesit': 'assets/brand_logos/indesit.svg',
+    'jvc': 'assets/brand_logos/jvc.svg',
+    'kenmore': 'assets/brand_logos/kenmore.png',
+    'kenwood': 'assets/brand_logos/kenwood.svg',
+    'kitchenaid': 'assets/brand_logos/kitchenaid.png',
+    'koss': 'assets/brand_logos/koss.png',
+    'lego': 'assets/brand_logos/lego.svg',
+    'loewe': 'assets/brand_logos/loewe.svg',
+    'marantz': 'assets/brand_logos/marantz.svg',
+    'marshall': 'assets/brand_logos/marshall.svg',
+    'medion': 'assets/brand_logos/medion.png',
+    'metz': 'assets/brand_logos/metz.svg',
+    'microsoft': 'assets/brand_logos/microsoft.svg',
+    'midea': 'assets/brand_logos/midea.svg',
+    'miele': 'assets/brand_logos/miele.svg',
+    'nakamichi': 'assets/brand_logos/nakamichi.svg',
+    'nintendo': 'assets/brand_logos/nintendo.svg',
+    'nordmende': 'assets/brand_logos/nordmende.svg',
+    'onkyo': 'assets/brand_logos/onkyo.svg',
+    'philips': 'assets/brand_logos/philips.svg',
+    'pioneer': 'assets/brand_logos/pioneer.svg',
+    'rca': 'assets/brand_logos/rca.svg',
+    'regal': 'assets/brand_logos/regal.svg',
+    'roland': 'assets/brand_logos/roland.svg',
+    'rowenta': 'assets/brand_logos/rowenta.png',
+    'russellhobbs': 'assets/brand_logos/russellhobbs.png',
+    'saba': 'assets/brand_logos/saba.png',
+    'sanyo': 'assets/brand_logos/sanyo.png',
+    'shure': 'assets/brand_logos/shure.png',
+    'skyworth': 'assets/brand_logos/skyworth.png',
+    'smeg': 'assets/brand_logos/smeg.png',
+    'tannoy': 'assets/brand_logos/tannoy.png',
+    'tcl': 'assets/brand_logos/tcl.svg',
+    'teac': 'assets/brand_logos/teac.svg',
+    'tefal': 'assets/brand_logos/tefal.svg',
+    'telefunken': 'assets/brand_logos/telefunken.svg',
+    'thomson': 'assets/brand_logos/thomson.svg',
+    'viewsonic': 'assets/brand_logos/viewsonic.svg',
+    'westinghouse': 'assets/brand_logos/westinghouse.png',
+    'whirlpool': 'assets/brand_logos/whirlpool.svg',
+    'zanussi': 'assets/brand_logos/zanussi.svg',
+  };
+
+  /// Badges und Schilde mit Negativschrift (Schild, Badge)
+  /// liegen bereits als Graustufen-Datei vor und werden
+  /// ungetönt gezeigt; alle anderen Logos werden einfarbig
+  /// getönt (schwarz/weiß, keine Farbe).
+  static const Set<String> _grayscaleBrandKeys = <String>{
+    'hoover',
+    'metz',
+    'miele',
+    'philips',
+    'tcl',
+    'zanussi',
   };
 
   Color _initialBackground(ColorScheme scheme, String key) {
@@ -133,20 +232,64 @@ class BrandMark extends StatelessWidget {
     return trimmed.isEmpty ? '?' : trimmed.substring(0, 1).toUpperCase();
   }
 
+  Text _initialsText(String key, Color color) {
+    return Text(
+      _initials(key, brandName),
+      maxLines: 1,
+      style: TextStyle(
+        color: color,
+        fontSize: size * 0.36,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.4,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final key = _brandKey(brandName);
-    final logo = _logoByBrandKey[key];
-    final fallbackBackground = logo == null
-        ? _initialBackground(scheme, key)
-        : null;
+    final glyph = _logoByBrandKey[key];
+    final asset = _assetByBrandKey[key];
+    final hasLogo = glyph != null || asset != null;
+    final fallbackBackground = hasLogo ? null : _initialBackground(scheme, key);
     final background = fallbackBackground ?? scheme.secondaryContainer;
-    final foreground = logo == null
+    final foreground = !hasLogo
         ? (background.computeLuminance() > 0.45
               ? scheme.onSurface
               : const Color(0xffffffff))
         : scheme.onSecondaryContainer;
+
+    final Widget child;
+    if (glyph != null) {
+      child = Icon(glyph, size: size * 0.58, color: foreground);
+    } else if (asset != null) {
+      final grayscale = _grayscaleBrandKeys.contains(key);
+      child = asset.endsWith('.png')
+          ? Image.asset(
+              asset,
+              width: size * 0.76,
+              height: size * 0.76,
+              fit: BoxFit.contain,
+              color: grayscale ? null : foreground,
+              frameBuilder: (context, child, frame, synchronousCall) =>
+                  (synchronousCall || frame != null)
+                  ? child
+                  : _initialsText(key, foreground),
+            )
+          : SvgPicture.asset(
+              asset,
+              width: size * 0.76,
+              height: size * 0.76,
+              fit: BoxFit.contain,
+              colorFilter: grayscale
+                  ? null
+                  : ColorFilter.mode(foreground, BlendMode.srcIn),
+              placeholderBuilder: (_) => _initialsText(key, foreground),
+            );
+    } else {
+      child = _initialsText(key, foreground);
+    }
 
     return ExcludeSemantics(
       child: Container(
@@ -157,18 +300,7 @@ class BrandMark extends StatelessWidget {
           color: background,
           borderRadius: BorderRadius.circular(size * 0.28),
         ),
-        child: logo == null
-            ? Text(
-                _initials(key, brandName),
-                maxLines: 1,
-                style: TextStyle(
-                  color: foreground,
-                  fontSize: size * 0.36,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.4,
-                ),
-              )
-            : Icon(logo, size: size * 0.58, color: foreground),
+        child: child,
       ),
     );
   }
