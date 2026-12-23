@@ -23,13 +23,21 @@ class IrCodeDescriber {
         return parts.isEmpty ? name : '$name · ${parts.join(' · ')}';
       case IrCodeFormat.raw:
         final pattern = code.pattern ?? const <int>[];
-        final totalMs = (pattern.fold<int>(0, (sum, value) => sum + value) / 1000).round();
+        final totalMs =
+            (pattern.fold<int>(0, (sum, value) => sum + value) / 1000).round();
         return 'Raw · ${formatFrequency(code.frequencyHz ?? 0)} · '
             '${pattern.length} Werte · $totalMs ms';
       case IrCodeFormat.pronto:
         final pattern = code.pattern ?? const <int>[];
         return 'Pronto-HEX · ${formatFrequency(code.frequencyHz ?? 0)} · '
             '${pattern.length} Werte';
+      case IrCodeFormat.popup:
+        final entries = code.params['entries'];
+        final count = entries is List ? entries.length : 0;
+        return 'Popup-Tasten · $count';
+      case IrCodeFormat.timer:
+        final minutes = code.params['minutes'];
+        return minutes is int ? 'Timer · $minutes Min.' : 'Timer-Taste';
     }
   }
 

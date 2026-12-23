@@ -91,10 +91,17 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
     _labelController = TextEditingController(text: widget.initialLabel ?? '');
     _iconKey = widget.initialIconKey;
     _iconTouched = widget.initialIconKey != null;
-    _format = initial?.format ?? IrCodeFormat.protocol;
+    // Popup-/Timer-Tasten werden nicht im Signal-Editor bearbeitet
+    // (eigene Dialoge im Editor-Panel) – für sie als Protokoll-Form
+    // starten, damit Speichern sie in ein normales Signal wandelt.
+    _format = switch (initial?.format) {
+      IrCodeFormat.popup || IrCodeFormat.timer || null => IrCodeFormat.protocol,
+      _ => initial!.format,
+    };
 
     final registry = IrEncoderRegistry.instance;
-    final initialProtocol = initial?.format == IrCodeFormat.protocol &&
+    final initialProtocol =
+        initial?.format == IrCodeFormat.protocol &&
             initial?.protocolId != null &&
             registry.supports(initial!.protocolId!)
         ? initial.protocolId!
@@ -103,7 +110,9 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
     _initProtocolControllers(initialProtocol, initial?.params);
 
     _prontoController = TextEditingController(
-      text: initial?.format == IrCodeFormat.pronto ? (initial?.prontoHex ?? '') : '',
+      text: initial?.format == IrCodeFormat.pronto
+          ? (initial?.prontoHex ?? '')
+          : '',
     );
     final freq = initial?.frequencyHz ?? RawSignalCodec.defaultFrequencyHz;
     _frequencyController = TextEditingController(text: '$freq');
@@ -114,7 +123,10 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
     );
   }
 
-  void _initProtocolControllers(String protocolId, Map<String, dynamic>? params) {
+  void _initProtocolControllers(
+    String protocolId,
+    Map<String, dynamic>? params,
+  ) {
     for (final controller in _protocolControllers.values) {
       controller.dispose();
     }
@@ -127,8 +139,11 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
       if (existing != null) {
         text = existing.toString();
       } else if (field.type == IrFieldType.choice) {
-        text = field.defaultValue?.toString() ?? (field.options.isEmpty ? '' : field.options.first);
-      } else if (field.defaultValue != null && field.type != IrFieldType.boolValue) {
+        text =
+            field.defaultValue?.toString() ??
+            (field.options.isEmpty ? '' : field.options.first);
+      } else if (field.defaultValue != null &&
+          field.type != IrFieldType.boolValue) {
         text = field.defaultValue.toString();
       } else {
         text = '';
@@ -194,13 +209,17 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
       case IrCodeFormat.protocol:
         final encoder = registry.encoderFor(_protocolId);
         if (encoder == null) {
-          throw const IrValidationException('Das gewählte Protokoll ist unbekannt.');
+          throw const IrValidationException(
+            'Das gewählte Protokoll ist unbekannt.',
+          );
         }
         final params = <String, dynamic>{};
         for (final field in encoder.definition.fields) {
           final text = _protocolControllers[field.id]?.text.trim() ?? '';
           if (field.type == IrFieldType.choice) {
-            final value = text.isEmpty ? (field.defaultValue?.toString() ?? '') : text;
+            final value = text.isEmpty
+                ? (field.defaultValue?.toString() ?? '')
+                : text;
             if (value.isNotEmpty && value != 'automatisch') {
               params[field.id] = value;
             }
@@ -224,16 +243,28 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
           frequencyInput: _frequencyController.text,
           patternInput: _patternController.text,
         );
+      case IrCodeFormat.popup:
+      case IrCodeFormat.timer:
+        // Nicht erreichbar (Init bildet auf Protokoll ab); Fälle
+        // nur zur Vollständigkeit des Switches.
+        throw const IrValidationException(
+          'Diese Taste wird über die Popup-/Timer-Buttons im '
+          'Editor bearbeitet.',
+        );
     }
   }
 
   String _validatedLabel() {
     final label = _labelController.text.trim();
     if (label.isEmpty) {
-      throw const IrValidationException('Bitte gib eine Bezeichnung für die Taste ein.');
+      throw const IrValidationException(
+        'Bitte gib eine Bezeichnung für die Taste ein.',
+      );
     }
     if (label.length > 80) {
-      throw const IrValidationException('Die Bezeichnung darf höchstens 80 Zeichen lang sein.');
+      throw const IrValidationException(
+        'Die Bezeichnung darf höchstens 80 Zeichen lang sein.',
+      );
     }
     return label;
   }
@@ -278,9 +309,8 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
     try {
       final label = _validatedLabel();
       final code = _buildCode();
-      Navigator.of(context).pop(
-        SignalEditorResult(label: label, iconKey: _iconKey, code: code),
-      );
+      Navigator.of(context)
+          .pop(SignalEditorResult(label: label, iconKey: _iconKey, code: code));
     } on IrValidationException catch (error) {
       setState(() {
         _error = error.message;
@@ -302,11 +332,12 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
     // (240) hält Kopf- und Aktionszeile auch bei sehr kleiner Resthöhe
     // (z. B. Querformat mit Tastatur) noch innerhalb der Column, die
     // Obergrenze (760) verhindert überhohe Dialoge auf großen Bildschirmen.
-    final dialogMaxHeight = (MediaQuery.sizeOf(context).height -
-            MediaQuery.viewInsetsOf(context).bottom -
-            48)
-        .clamp(240.0, 760.0)
-        .toDouble();
+    final dialogMaxHeight =
+        (MediaQuery.sizeOf(context).height -
+                MediaQuery.viewInsetsOf(context).bottom -
+                48)
+            .clamp(240.0, 760.0)
+            .toDouble();
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -324,7 +355,8 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
                   Expanded(
                     child: Text(
                       widget.title,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                   ),
                   IconButton(
@@ -404,12 +436,16 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
                     ..._buildFormatFields(scheme),
                     const SizedBox(height: 14),
                     if (_error != null) _MessageBox.error(_error!),
-                    if (_testMessage != null) _MessageBox.success(_testMessage!),
+                    if (_testMessage != null)
+                      _MessageBox.success(_testMessage!),
                   ],
                 ),
               ),
             ),
-            Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.5)),
+            Divider(
+              height: 1,
+              color: scheme.outlineVariant.withValues(alpha: 0.5),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
               // Aktionszeile: Abbrechen links, Speichern ganz rechts,
@@ -484,8 +520,7 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
             decoration: const InputDecoration(
               labelText: 'Pronto-HEX-Code',
               hintText: '0000 006D 0022 0002 0157 00AC …',
-              helperText:
-                  'Raw-Format (0000) oder gelerntes Raw-Format (0100). Wörter mit je 4 HEX-Zeichen, getrennt durch Leerzeichen.',
+              helperText: 'Raw-Format (0000) oder gelerntes Raw-Format (0100). Wörter mit je 4 HEX-Zeichen, getrennt durch Leerzeichen.',
               alignLabelWithHint: true,
             ),
             onChanged: (_) => _clearMessages(),
@@ -499,7 +534,8 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
             decoration: const InputDecoration(
               labelText: 'Trägerfrequenz',
               hintText: 'z. B. 38000 oder 38 kHz',
-              helperText: 'Übliche Werte: 36–40 kHz (Fernbedienungen meist 38 kHz).',
+              helperText:
+                  'Übliche Werte: 36–40 kHz (Fernbedienungen meist 38 kHz).',
             ),
             onChanged: (_) => _clearMessages(),
           ),
@@ -513,11 +549,19 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
             decoration: const InputDecoration(
               labelText: 'Pulsfolge (Mikrosekunden)',
               hintText: '9000 4500 562 562 562 1687 …',
-              helperText:
-                  'Puls/Pause-Paare in µs, getrennt durch Leerzeichen, Kommas oder Zeilenumbrüche. Eine gerade Anzahl an Werten ist erforderlich.',
+              helperText: 'Puls/Pause-Paare in µs, getrennt durch Leerzeichen, Kommas oder Zeilenumbrüche. Eine gerade Anzahl an Werten ist erforderlich.',
               alignLabelWithHint: true,
             ),
             onChanged: (_) => _clearMessages(),
+          ),
+        ];
+      case IrCodeFormat.popup:
+      case IrCodeFormat.timer:
+        return <Widget>[
+          Text(
+            'Diese Taste ist eine Popup-/Timer-Taste und wird über '
+            'die Buttons im Editor bearbeitet.',
+            style: TextStyle(color: scheme.onSurfaceVariant),
           ),
         ];
     }
@@ -526,7 +570,8 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
   List<Widget> _buildProtocolFields(ColorScheme scheme) {
     final registry = IrEncoderRegistry.instance;
     final encoders = registry.encoders;
-    final definition = registry.definitionFor(_protocolId) ?? encoders.first.definition;
+    final definition =
+        registry.definitionFor(_protocolId) ?? encoders.first.definition;
     final widgets = <Widget>[
       DropdownMenu<String>(
         key: ValueKey<String>('protocol-$_protocolId'),
@@ -565,7 +610,11 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
           ),
           child: Text(
             definition.description!,
-            style: TextStyle(fontSize: 12.5, height: 1.35, color: scheme.onSurfaceVariant),
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.35,
+              color: scheme.onSurfaceVariant,
+            ),
           ),
         ),
       );
@@ -582,8 +631,12 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
     if (controller == null) return const SizedBox.shrink();
     switch (field.type) {
       case IrFieldType.choice:
-        final options = field.options.isEmpty ? <String>['automatisch'] : field.options;
-        final current = options.contains(controller.text) ? controller.text : options.first;
+        final options = field.options.isEmpty
+            ? <String>['automatisch']
+            : field.options;
+        final current = options.contains(controller.text)
+            ? controller.text
+            : options.first;
         return DropdownMenu<String>(
           key: ValueKey<String>('$_protocolId-${field.id}'),
           initialSelection: current,
@@ -627,10 +680,14 @@ class _SignalEditorDialogState extends ConsumerState<SignalEditorDialog> {
               ? TextCapitalization.characters
               : TextCapitalization.none,
           inputFormatters: field.type == IrFieldType.intDecimal
-              ? <TextInputFormatter>[FilteringTextInputFormatter.allow(RegExp(r'[0-9]'))]
+              ? <TextInputFormatter>[
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9]')),
+                ]
               : null,
           style: TextStyle(
-            fontFamily: field.type == IrFieldType.hex || field.type == IrFieldType.intDecimal
+            fontFamily:
+                field.type == IrFieldType.hex ||
+                    field.type == IrFieldType.intDecimal
                 ? 'monospace'
                 : null,
             fontSize: 15,
@@ -658,8 +715,12 @@ class _MessageBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final background = error ? scheme.errorContainer : scheme.secondaryContainer;
-    final foreground = error ? scheme.onErrorContainer : scheme.onSecondaryContainer;
+    final background = error
+        ? scheme.errorContainer
+        : scheme.secondaryContainer;
+    final foreground = error
+        ? scheme.onErrorContainer
+        : scheme.onSecondaryContainer;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 8),
@@ -671,7 +732,11 @@ class _MessageBox extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(error ? Icons.error_outline : Icons.check_circle_outline, size: 20, color: foreground),
+          Icon(
+            error ? Icons.error_outline : Icons.check_circle_outline,
+            size: 20,
+            color: foreground,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

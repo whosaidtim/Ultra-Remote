@@ -28,37 +28,39 @@ class IrEncoderRegistry {
 
   factory IrEncoderRegistry() => instance;
 
-  IrEncoderRegistry._() : _encoders = <String, IrProtocolEncoder>{
+  IrEncoderRegistry._()
+    : _encoders = <String, IrProtocolEncoder>{
         for (final encoder in _createEncoders()) encoder.id: encoder,
       };
 
   static List<IrProtocolEncoder> _createEncoders() => <IrProtocolEncoder>[
-        NecEncoder(),
-        Nec2Encoder(),
-        NecExtendedEncoder(),
-        Nec42Encoder(),
-        Necx1Encoder(),
-        Necx2Encoder(),
-        Samsung32Encoder(),
-        Samsung36Encoder(),
-        Rc5Encoder(),
-        Rc5xEncoder(),
-        Rc6Encoder(),
-        Sirc12Encoder(),
-        Sirc15Encoder(),
-        Sirc20Encoder(),
-        KaseikyoEncoder(),
-        JvcEncoder(),
-        SharpEncoder(),
-        DenonEncoder(),
-        MarantzEncoder(),
-        PioneerEncoder(),
-        RcaEncoder(),
-        Thomson7Encoder(),
-      ];
+    NecEncoder(),
+    Nec2Encoder(),
+    NecExtendedEncoder(),
+    Nec42Encoder(),
+    Necx1Encoder(),
+    Necx2Encoder(),
+    Samsung32Encoder(),
+    Samsung36Encoder(),
+    Rc5Encoder(),
+    Rc5xEncoder(),
+    Rc6Encoder(),
+    Sirc12Encoder(),
+    Sirc15Encoder(),
+    Sirc20Encoder(),
+    KaseikyoEncoder(),
+    JvcEncoder(),
+    SharpEncoder(),
+    DenonEncoder(),
+    MarantzEncoder(),
+    PioneerEncoder(),
+    RcaEncoder(),
+    Thomson7Encoder(),
+  ];
 
   /// Alle verfügbaren Encoder in Anzeige-Reihenfolge.
-  List<IrProtocolEncoder> get encoders => _encoders.values.toList(growable: false);
+  List<IrProtocolEncoder> get encoders =>
+      _encoders.values.toList(growable: false);
 
   /// Alle Protokoll-Definitionen (für Auswahl und Formulare).
   List<IrProtocolDefinition> get definitions =>
@@ -107,6 +109,16 @@ class IrEncoderRegistry {
           );
         }
         return IrSignal(frequencyHz: frequencyHz, pattern: pattern);
+      case IrCodeFormat.popup:
+        throw const IrValidationException(
+          'Eine Popup-Taste sendet nicht direkt – tippe sie an '
+          'und wähle einen Eintrag aus dem Popup aus.',
+        );
+      case IrCodeFormat.timer:
+        throw const IrValidationException(
+          'Eine Timer-Taste wird erst nach Ablauf der Wartezeit '
+          'gesendet – tippe sie an, um den Timer zu starten.',
+        );
     }
   }
 }
