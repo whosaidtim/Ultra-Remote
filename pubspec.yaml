@@ -43,3 +43,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/flipper_icon.png
+    - assets/app_icon_foreground.png

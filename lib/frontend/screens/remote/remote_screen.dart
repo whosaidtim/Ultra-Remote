@@ -26,6 +26,142 @@ import '../../widgets/ir_button_tile.dart';
 /// Ansicht einer Fernbedienung: Tastenraster mit haptischem Feedback,
 /// Senden per Fingertipp und Bearbeiten per Langdruck.
 class RemoteScreen extends ConsumerWidget {
+  /// Bottom-Sheet zur Export-Formatwahl (nur Inhaltshöhe): großer
+  /// Titel „Exportieren“, Untertitel „Wähle ein Format aus“ und
+  /// zwei Format-Kacheln – Ultra Remote (App-Icon ohne
+  /// Hintergrund) für `.ultraremote`, Flipper Zero (Delfin-Logo)
+  /// für `.ir`. Die Auswahl schließt das Sheet und startet den
+  /// jeweiligen Flow (Teilen/Export bzw. Flipper-Speichern).
+  Future<void> _showExportSheet(
+    BuildContext context,
+    WidgetRef ref,
+    RemoteDevice device,
+    RemoteWithKeys data,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final scheme = Theme.of(sheetContext).colorScheme;
+
+        Widget optionTile({
+          required Widget icon,
+          required String title,
+          required String subtitle,
+          required VoidCallback onTap,
+        }) {
+          return InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: 0.6),
+                ),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: 48,
+                    height: 48,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: scheme.secondaryContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: icon,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          title,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  'Exportieren',
+                  style: Theme.of(sheetContext).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Wähle ein Format aus',
+                  style: TextStyle(color: scheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 18),
+                optionTile(
+                  icon: Image.asset(
+                    'assets/app_icon_foreground.png',
+                    width: 38,
+                    height: 38,
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stackTrace) => Icon(
+                      Icons.settings_remote,
+                      color: scheme.onSecondaryContainer,
+                    ),
+                  ),
+                  title: 'Ultra Remote',
+                  subtitle: '.ultraremote · Teilen und Speichern',
+                  onTap: () async {
+                    Navigator.of(sheetContext).pop();
+                    await shareRemoteFlow(context, ref, device);
+                  },
+                ),
+                const SizedBox(height: 10),
+                optionTile(
+                  icon: Image.asset(
+                    'assets/flipper_icon.png',
+                    width: 36,
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stackTrace) =>
+                        Icon(Icons.memory, color: scheme.onSecondaryContainer),
+                  ),
+                  title: 'Flipper Zero',
+                  subtitle: '.ir · Für Flipper Zero exportieren',
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _exportFlipper(context, data);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   /// Exportiert die Fernbedienung als Flipper-`.ir`-Datei: Icons werden
   /// darin zu Textnamen (jede Taste nutzt ihr Label als Namen), das Raster
   /// bestimmt die Reihenfolge. Nicht umwandelbare Tasten (z. B. Pronto)
@@ -358,29 +494,19 @@ class RemoteScreen extends ConsumerWidget {
                 },
                 child: const Text('In Raum verschieben'),
               ),
-              // Exportieren: ein Eintrag mit Untermenü zur
-              // Formatwahl (.ultraremote der App oder .ir des
-              // Flipper Zero) statt zweier getrennter Einträge.
-              SubmenuButton(
+              // Exportieren: ein normaler Button – schließt das
+              // Menü und öffnet ein Bottom-Sheet zur Formatwahl
+              // (.ultraremote der App oder .ir des Flipper Zero).
+              MenuItemButton(
                 leadingIcon: const Icon(Icons.upload_outlined),
-                menuChildren: <Widget>[
-                  MenuItemButton(
-                    leadingIcon: const Icon(Icons.share_outlined),
-                    onPressed: () async {
-                      Haptics.tap();
-                      await shareRemoteFlow(context, ref, device);
-                    },
-                    child: const Text('Ultra Remote (.ultraremote)'),
-                  ),
-                  MenuItemButton(
-                    leadingIcon: const Icon(Icons.memory),
-                    onPressed: () {
-                      Haptics.tap();
-                      _exportFlipper(context, data);
-                    },
-                    child: const Text('Flipper Zero (.ir)'),
-                  ),
-                ],
+                onPressed: () {
+                  Haptics.tap();
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (context.mounted) {
+                      _showExportSheet(context, ref, device, data);
+                    }
+                  });
+                },
                 child: const Text('Exportieren'),
               ),
               MenuItemButton(
