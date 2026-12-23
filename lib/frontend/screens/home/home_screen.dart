@@ -200,14 +200,15 @@ class HomeScreen extends ConsumerWidget {
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     // Obergrenze: volle 4 Zeilen sichtbar (die Liste
-                    // scrollt erst ab dem 5. Eintrag); auf sehr
-                    // kurzen Bildschirmen bleibt unten noch Platz
-                    // für die Räume-Kopfzeile.
+                    // scrollt erst ab dem 5. Eintrag, 76 dp je Zeile
+                    // inkl. Abstand); nur auf sehr kurzen
+                    // Bildschirmen bleibt unten Platz für die
+                    // Räume-Kopfzeile.
                     maxHeight: math.min(
-                      4 * 74.0,
+                      4 * 76.0,
                       math.max(
                         160.0,
-                        MediaQuery.sizeOf(context).height - topOverhead - 140,
+                        MediaQuery.sizeOf(context).height - topOverhead - 120,
                       ),
                     ),
                   ),
