@@ -35,18 +35,24 @@ Future<RemoteDialogResult?> showRemoteDialog(
   String? initialRoomId,
   List<Room> rooms = const <Room>[],
 }) {
+  // Das Sheet nimmt nur die Höhe seines Inhalts ein (kein
+  // Vollbild) und stoppt unterhalb der Statusleiste; wird der
+  // Inhalt höher (kleiner Bildschirm, große Schrift), scrollt
+  // der Mittelbereich. Bei geöffneter Tastatur rückt das Sheet
+  // automatisch über die Tastatur (Standard-Verhalten des
+  // Modal-Sheets mit `isScrollControlled`).
+  final mediaQuery = MediaQuery.of(context);
+  final maxSheetHeight = mediaQuery.size.height - mediaQuery.padding.top - 16;
   return showModalBottomSheet<RemoteDialogResult>(
     context: context,
     isScrollControlled: true,
     enableDrag: true,
     showDragHandle: true,
-    builder: (context) => SizedBox(
-      height: MediaQuery.sizeOf(context).height,
-      child: _RemoteDialog(
-        existing: existing,
-        initialRoomId: initialRoomId,
-        rooms: rooms,
-      ),
+    constraints: BoxConstraints(maxHeight: maxSheetHeight),
+    builder: (context) => _RemoteDialog(
+      existing: existing,
+      initialRoomId: initialRoomId,
+      rooms: rooms,
     ),
   );
 }
@@ -164,177 +170,187 @@ class _RemoteDialogState extends State<_RemoteDialog> {
     for (final room in widget.rooms) {
       if (room.id == _roomId) selectedRoom = room;
     }
-    return SafeArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-            child: Text(
-              isEditing ? 'Fernbedienung bearbeiten' : 'Neue Fernbedienung',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w700),
+    // Unteres Padding = Tastaturhöhe: Das Sheet rückt bei
+    // geöffneter Tastatur nach oben, statt dahinter zu liegen
+    // (der Scrollbereich schrumpft dabei, die Aktionen bleiben
+    // sichtbar).
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+              child: Text(
+                isEditing ? 'Fernbedienung bearbeiten' : 'Neue Fernbedienung',
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
             ),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            Flexible(
+              fit: FlexFit.loose,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    TextField(
+                      controller: _nameController,
+                      autofocus: !isEditing,
+                      textCapitalization: TextCapitalization.sentences,
+                      maxLength: 120,
+                      decoration: InputDecoration(
+                        label: _requiredLabel(scheme, 'Name'),
+                        hintText: 'z. B. Wohnzimmer-TV',
+                        errorText: _error,
+                        counterText: '',
+                      ),
+                      onChanged: (_) {
+                        if (_error != null) setState(() => _error = null);
+                      },
+                      onSubmitted: (_) => _submit(),
+                    ),
+                    const SizedBox(height: 14),
+                    // M3-DropdownMenu: Das Symbol steht als leadingIcon im Menü-Eintrag
+                    // und über das Feld-`leadingIcon` auch im geschlossenen Zustand.
+                    DropdownMenu<DeviceCategory>(
+                      initialSelection: _category,
+                      expandedInsets: EdgeInsets.zero,
+                      enableFilter: false,
+                      leadingIcon: Icon(
+                        IconCatalog.deviceIcon(_category.iconKey),
+                        size: 18,
+                      ),
+                      label: const Text('Kategorie'),
+                      dropdownMenuEntries: <DropdownMenuEntry<DeviceCategory>>[
+                        for (final category in DeviceCategory.values)
+                          DropdownMenuEntry<DeviceCategory>(
+                            value: category,
+                            label: category.label,
+                            leadingIcon: Icon(
+                              IconCatalog.deviceIcon(category.iconKey),
+                              size: 18,
+                            ),
+                          ),
+                      ],
+                      onSelected: (category) {
+                        if (category == null) return;
+                        setState(() {
+                          _category = category;
+                          if (!_iconTouched) _iconKey = category.iconKey;
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: TextField(
+                            controller: _brandController,
+                            textCapitalization: TextCapitalization.words,
+                            decoration: const InputDecoration(
+                              labelText: 'Marke',
+                              hintText: 'z. B. Samsung',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: _modelController,
+                            decoration: const InputDecoration(
+                              labelText: 'Modell',
+                              hintText: 'z. B. UE55',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    DropdownMenu<String?>(
+                      initialSelection: _roomId,
+                      expandedInsets: EdgeInsets.zero,
+                      enableFilter: false,
+                      leadingIcon: Icon(
+                        selectedRoom == null
+                            ? Icons.home_outlined
+                            : IconCatalog.roomIcon(selectedRoom.iconKey),
+                        size: 18,
+                      ),
+                      label: const Text('Ort'),
+                      dropdownMenuEntries: <DropdownMenuEntry<String?>>[
+                        const DropdownMenuEntry<String?>(
+                          value: null,
+                          label: 'Startbildschirm',
+                          leadingIcon: Icon(Icons.home_outlined, size: 18),
+                        ),
+                        for (final room in widget.rooms)
+                          DropdownMenuEntry<String?>(
+                            value: room.id,
+                            label: room.name,
+                            leadingIcon: Icon(
+                              IconCatalog.roomIcon(room.iconKey),
+                              size: 18,
+                            ),
+                          ),
+                      ],
+                      onSelected: (value) => setState(() => _roomId = value),
+                    ),
+                    const SizedBox(height: 6),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Oben anheften'),
+                      subtitle: const Text(
+                        'Als Favorit auf dem Startbildschirm anzeigen',
+                      ),
+                      value: _isFavorite,
+                      onChanged: (value) {
+                        Haptics.tap();
+                        setState(() => _isFavorite = value);
+                      },
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Symbol',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    IconSelectionRow(
+                      icon: IconCatalog.deviceIcon(_iconKey),
+                      iconKey: _iconKey,
+                      label: IconCatalog.labelForKey(_iconKey) ?? _iconKey,
+                      onTap: _openIconPicker,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Divider(height: 1, color: scheme.outlineVariant),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
                 children: <Widget>[
-                  TextField(
-                    controller: _nameController,
-                    autofocus: !isEditing,
-                    textCapitalization: TextCapitalization.sentences,
-                    maxLength: 120,
-                    decoration: InputDecoration(
-                      label: _requiredLabel(scheme, 'Name'),
-                      hintText: 'z. B. Wohnzimmer-TV',
-                      errorText: _error,
-                      counterText: '',
-                    ),
-                    onChanged: (_) {
-                      if (_error != null) setState(() => _error = null);
-                    },
-                    onSubmitted: (_) => _submit(),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Abbrechen'),
                   ),
-                  const SizedBox(height: 14),
-                  // M3-DropdownMenu: Das Symbol steht als leadingIcon im Menü-Eintrag
-                  // und über das Feld-`leadingIcon` auch im geschlossenen Zustand.
-                  DropdownMenu<DeviceCategory>(
-                    initialSelection: _category,
-                    expandedInsets: EdgeInsets.zero,
-                    enableFilter: false,
-                    leadingIcon: Icon(
-                      IconCatalog.deviceIcon(_category.iconKey),
-                      size: 18,
-                    ),
-                    label: const Text('Kategorie'),
-                    dropdownMenuEntries: <DropdownMenuEntry<DeviceCategory>>[
-                      for (final category in DeviceCategory.values)
-                        DropdownMenuEntry<DeviceCategory>(
-                          value: category,
-                          label: category.label,
-                          leadingIcon: Icon(
-                            IconCatalog.deviceIcon(category.iconKey),
-                            size: 18,
-                          ),
-                        ),
-                    ],
-                    onSelected: (category) {
-                      if (category == null) return;
-                      setState(() {
-                        _category = category;
-                        if (!_iconTouched) _iconKey = category.iconKey;
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: TextField(
-                          controller: _brandController,
-                          textCapitalization: TextCapitalization.words,
-                          decoration: const InputDecoration(
-                            labelText: 'Marke',
-                            hintText: 'z. B. Samsung',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextField(
-                          controller: _modelController,
-                          decoration: const InputDecoration(
-                            labelText: 'Modell',
-                            hintText: 'z. B. UE55',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  DropdownMenu<String?>(
-                    initialSelection: _roomId,
-                    expandedInsets: EdgeInsets.zero,
-                    enableFilter: false,
-                    leadingIcon: Icon(
-                      selectedRoom == null
-                          ? Icons.home_outlined
-                          : IconCatalog.roomIcon(selectedRoom.iconKey),
-                      size: 18,
-                    ),
-                    label: const Text('Ort'),
-                    dropdownMenuEntries: <DropdownMenuEntry<String?>>[
-                      const DropdownMenuEntry<String?>(
-                        value: null,
-                        label: 'Startbildschirm',
-                        leadingIcon: Icon(Icons.home_outlined, size: 18),
-                      ),
-                      for (final room in widget.rooms)
-                        DropdownMenuEntry<String?>(
-                          value: room.id,
-                          label: room.name,
-                          leadingIcon: Icon(
-                            IconCatalog.roomIcon(room.iconKey),
-                            size: 18,
-                          ),
-                        ),
-                    ],
-                    onSelected: (value) => setState(() => _roomId = value),
-                  ),
-                  const SizedBox(height: 6),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Oben anheften'),
-                    subtitle: const Text(
-                      'Als Favorit auf dem Startbildschirm anzeigen',
-                    ),
-                    value: _isFavorite,
-                    onChanged: (value) {
-                      Haptics.tap();
-                      setState(() => _isFavorite = value);
-                    },
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Symbol',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  IconSelectionRow(
-                    icon: IconCatalog.deviceIcon(_iconKey),
-                    iconKey: _iconKey,
-                    label: IconCatalog.labelForKey(_iconKey) ?? _iconKey,
-                    onTap: _openIconPicker,
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: _submit,
+                    child: Text(isEditing ? 'Speichern' : 'Anlegen'),
                   ),
                 ],
               ),
             ),
-          ),
-          Divider(height: 1, color: scheme.outlineVariant),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: <Widget>[
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Abbrechen'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: _submit,
-                  child: Text(isEditing ? 'Speichern' : 'Anlegen'),
-                ),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
