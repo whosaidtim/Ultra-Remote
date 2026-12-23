@@ -334,6 +334,10 @@ class HomeScreen extends ConsumerWidget {
             child: SectionHeader(
               title: 'Räume',
               count: rooms.length,
+              // Erste sichtbare Sektion (keine Fernbedienungen
+              // darüber): Kopfzeile direkt unter die AppBar ziehen
+              // statt Standard-Abstand zu lassen.
+              topPadding: homeList.isEmpty ? 6 : 18,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
