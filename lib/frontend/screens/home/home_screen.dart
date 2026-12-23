@@ -40,6 +40,14 @@ class HomeScreen extends ConsumerWidget {
     final rooms = ref.watch(homeRoomsProvider).value ?? const <Room>[];
     final roomsLoading = ref.watch(roomsProvider).isLoading;
     final counts = ref.watch(roomRemoteCountsProvider);
+    // Vorlauf über der Startliste (Statusleiste + AppBar + ggf.
+    // Hardware-Banner + Sektionskopf) für den Scroll-Deckel der
+    // gemeinsamen Liste: Die Räume sollen spätestens auf halber
+    // Bildschirmhöhe beginnen.
+    final bannerShown =
+        ref.watch(hardwareInfoProvider).value?.hasIrEmitter == false;
+    final topOverhead =
+        MediaQuery.paddingOf(context).top + 56 + (bannerShown ? 76 : 0) + 46;
 
     const remotesScope = SortRepository.homeRemotesScope;
     const roomsScope = SortRepository.homeRoomsScope;
@@ -183,10 +191,6 @@ class HomeScreen extends ConsumerWidget {
               child: SectionHeader(
                 title: 'Fernbedienungen',
                 count: homeList.length,
-                trailing: SortMenuButton(
-                  scopeKey: remotesScope,
-                  currentOrder: () => homeList.map((r) => r.id).toList(),
-                ),
               ),
             ),
             SliverToBoxAdapter(
@@ -194,15 +198,15 @@ class HomeScreen extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    // Obergrenze: höchstens 4 Zeilen sichtbar und
-                    // die Räume beginnen spätestens auf halber
-                    // Bildschirmhöhe (Vorlauf für AppBar, ggf.
-                    // Hardware-Banner und Sektionskopf abgezogen).
+                    // Obergrenze: höchstens 4 Zeilen sichtbar (die
+                    // Liste scrollt erst ab dem 5. Eintrag) und die
+                    // Räume beginnen spätestens auf halber
+                    // Bildschirmhöhe (echter Vorlauf oben abgezogen).
                     maxHeight: math.min(
                       4 * 74.0,
                       math.max(
                         160.0,
-                        MediaQuery.sizeOf(context).height * 0.5 - 170,
+                        MediaQuery.sizeOf(context).height * 0.5 - topOverhead,
                       ),
                     ),
                   ),
