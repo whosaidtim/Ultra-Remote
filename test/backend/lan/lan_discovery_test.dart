@@ -1,6 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ultra_remote/backend/lan/lan_device.dart';
 import 'package:ultra_remote/backend/lan/lan_discovery.dart';
+
+class _FailingDiscoveryService implements LanDiscoveryService {
+  @override
+  Stream<LanDevice> discover() => Stream<LanDevice>.error(
+    Exception('Quelle defekt'),
+  );
+
+  @override
+  Future<void> stop() async {}
+}
 
 class _FakeLock implements MulticastLock {
   int acquires = 0;
@@ -82,6 +94,35 @@ void main() {
       server: 'SomethingElse',
     );
     expect(unknown, isNull);
+  });
+
+  test('Composite liefert trotz Fehler einer Quelle Geräte', () async {
+    final device = LanDevice(
+      id: 'host:192.168.1.20:6466',
+      name: 'TV',
+      host: '192.168.1.20',
+      port: 6466,
+      type: LanDeviceType.androidTv,
+    );
+    final composite = CompositeLanDiscoveryService(<LanDiscoveryService>[
+      _FailingDiscoveryService(),
+      FakeLanDiscoveryService(<LanDevice>[device]),
+    ]);
+    final completer = Completer<LanDevice>();
+    final sub = composite.discover().listen(
+      (d) {
+        if (d.id == device.id && !completer.isCompleted) {
+          completer.complete(d);
+        }
+      },
+      onError: (Object _, StackTrace _) {},
+    );
+    final first = await completer.future.timeout(const Duration(seconds: 5));
+    expect(first.host, '192.168.1.20');
+    await sub.cancel();
+    await composite.stop();
+    // Doppeltes Stoppen bleibt folgenlos.
+    await composite.stop();
   });
 
   test('stop() ist doppel- und nebenläufig sicher', () async {

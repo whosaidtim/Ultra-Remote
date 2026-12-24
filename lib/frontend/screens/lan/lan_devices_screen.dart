@@ -68,7 +68,9 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
     // Fallback: Bleibt die Funk-Suche ohne Funde, einmalig per
     // Port-Scan nachsehen (z. B. wenn mDNS blockiert ist).
     _scanFallbackTimer = Timer(const Duration(seconds: 6), () {
-      if (mounted && _found.isEmpty) _startPortScan();
+      if (!mounted) return;
+      setState(() => _searching = false);
+      if (_found.isEmpty) _startPortScan();
     });
   }
 
@@ -95,6 +97,7 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
           // Dedupe je Host (mDNS- und SSDP-Fund desselben Geräts).
           _found.removeWhere((_, existing) => existing.host == device.host);
           _found[device.id] = device;
+          _searching = false;
         });
       },
       onError: (Object error, StackTrace _) {
@@ -598,11 +601,6 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
                 tooltip: 'Erneut suchen',
                 onPressed: _startDiscovery,
                 icon: const Icon(Icons.refresh),
-              ),
-              IconButton(
-                tooltip: 'Netzwerk durchsuchen (Scan)',
-                onPressed: _scanning ? null : _startPortScan,
-                icon: const Icon(Icons.radar),
               ),
               IconButton(
                 tooltip: 'Gerät manuell hinzufügen',

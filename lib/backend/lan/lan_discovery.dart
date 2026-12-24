@@ -175,9 +175,11 @@ class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
   final Set<String> _listeningInstances = <String>{};
   final Set<String> _emittedHosts = <String>{};
   bool _running = false;
+  int _generation = 0;
 
   @override
   Stream<LanDevice> discover() {
+    final generation = ++_generation;
     late StreamController<LanDevice> controller;
     controller = StreamController<LanDevice>(
       // Kein await auf controller.close() hier: Das würde mit
@@ -186,15 +188,23 @@ class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
         unawaited(stop());
       },
     );
-    unawaited(_start(controller));
+    unawaited(_start(controller, generation));
     return controller.stream;
   }
 
-  Future<void> _start(StreamController<LanDevice> controller) async {
+  Future<void> _start(
+    StreamController<LanDevice> controller,
+    int generation,
+  ) async {
     try {
       await _lock.acquire();
+      if (generation != _generation) return;
       final client = mdns.MDnsClient();
       await client.start();
+      if (generation != _generation) {
+        client.stop();
+        return;
+      }
       _client = client;
       _running = true;
       _listenPtr(client, androidTvServiceType, LanDeviceType.androidTv, controller);
@@ -325,6 +335,7 @@ class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
 
   @override
   Future<void> stop() async {
+    _generation++;
     _running = false;
     // Erst kopieren und leeren, dann kündigen: Laufende
     // mDNS-Ereignisse oder ein zweiter stop()-Aufruf
@@ -340,8 +351,9 @@ class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
     for (final subscription in subscriptions) {
       await subscription.cancel();
     }
-    _client?.stop();
+    final client = _client;
     _client = null;
+    client?.stop();
     await _lock.release();
   }
 }
@@ -352,11 +364,13 @@ class CompositeLanDiscoveryService implements LanDiscoveryService {
   final List<LanDiscoveryService> _services;
   final List<StreamSubscription<LanDevice>> _subscriptions =
       <StreamSubscription<LanDevice>>[];
+  int _generation = 0;
 
   CompositeLanDiscoveryService(this._services);
 
   @override
   Stream<LanDevice> discover() {
+    final generation = ++_generation;
     late StreamController<LanDevice> controller;
     controller = StreamController<LanDevice>(
       // Kein await auf controller.close() hier: Das würde mit
@@ -369,12 +383,14 @@ class CompositeLanDiscoveryService implements LanDiscoveryService {
       _subscriptions.add(
         service.discover().listen(
           (device) {
-            if (!controller.isClosed) controller.add(device);
+            if (generation != _generation || controller.isClosed) return;
+            controller.add(device);
           },
           // Fehler einer Quelle weiterreichen, ohne die anderen
           // Quellen zu beenden (cancelOnError bleibt aus).
           onError: (Object error, StackTrace stack) {
-            if (!controller.isClosed) controller.addError(error, stack);
+            if (generation != _generation || controller.isClosed) return;
+            controller.addError(error, stack);
           },
         ),
       );
@@ -384,12 +400,24 @@ class CompositeLanDiscoveryService implements LanDiscoveryService {
 
   @override
   Future<void> stop() async {
-    for (final subscription in _subscriptions) {
+    _generation++;
+    // Erst kopieren und leeren, dann kündigen: Ein gleichzeitiges
+    // discover() (z. B. per Aktualisieren) darf nicht mitten in
+    // der Iteration neue Abos hinzufügen oder schon gekündigte
+    // erneut treffen.
+    final subscriptions = List<StreamSubscription<LanDevice>>.from(
+      _subscriptions,
+    );
+    _subscriptions.clear();
+    for (final subscription in subscriptions) {
       await subscription.cancel();
     }
-    _subscriptions.clear();
     for (final service in _services) {
-      await service.stop();
+      try {
+        await service.stop();
+      } catch (_) {
+        // Eine fehlerhafte Quelle darf die anderen nicht stoppen.
+      }
     }
   }
 }
@@ -406,11 +434,6 @@ class FakeLanDiscoveryService implements LanDiscoveryService {
   @override
   Future<void> stop() async {}
 }
-
-// ---------------------------------------------------------------------
-// SSDP-Discovery (UPnP) – Ergänzung zu mDNS für Roku, Samsung,
-// Sonos, Panasonic, Denon/Marantz, Yamaha, LG u. a.
-// ---------------------------------------------------------------------
 
 String _xmlUnescape(String value) => value
     .replaceAll('&amp;', '&')
@@ -502,9 +525,6 @@ LanDevice? lanDeviceFromSsdp({
   );
 }
 
-/// SSDP-Suche im lokalen Netz (Multicast 239.255.255.250:1900):
-/// SEND M-SEARCH, werte Antworten aus und lade bei bekannten
-/// Plattformen die Gerätebeschreibung zur Klassifikation.
 class SsdpLanDiscoveryService implements LanDiscoveryService {
   final SmartHttpClient _http;
 
@@ -515,6 +535,7 @@ class SsdpLanDiscoveryService implements LanDiscoveryService {
   StreamSubscription<RawSocketEvent>? _subscription;
   final Set<String> _emittedHosts = <String>{};
   bool _running = false;
+  int _generation = 0;
 
   static const List<String> _searchTargets = <String>[
     'ssdp:all',
@@ -526,22 +547,30 @@ class SsdpLanDiscoveryService implements LanDiscoveryService {
 
   @override
   Stream<LanDevice> discover() {
+    final generation = ++_generation;
     late StreamController<LanDevice> controller;
     controller = StreamController<LanDevice>(
       onCancel: () {
         unawaited(stop());
       },
     );
-    unawaited(_start(controller));
+    unawaited(_start(controller, generation));
     return controller.stream;
   }
 
-  Future<void> _start(StreamController<LanDevice> controller) async {
+  Future<void> _start(
+    StreamController<LanDevice> controller,
+    int generation,
+  ) async {
     try {
       final socket = await RawDatagramSocket.bind(
         InternetAddress.anyIPv4,
         0,
       );
+      if (generation != _generation) {
+        socket.close();
+        return;
+      }
       _socket = socket;
       _running = true;
       socket.broadcastEnabled = true;
@@ -621,11 +650,14 @@ class SsdpLanDiscoveryService implements LanDiscoveryService {
 
   @override
   Future<void> stop() async {
+    _generation++;
     _running = false;
-    await _subscription?.cancel();
+    final subscription = _subscription;
     _subscription = null;
-    _socket?.close();
+    final socket = _socket;
     _socket = null;
+    await subscription?.cancel();
+    socket?.close();
     _emittedHosts.clear();
   }
 }
@@ -665,11 +697,14 @@ class PortScanLanDiscoveryService implements LanDiscoveryService {
   final SmartHttpClient _http;
   final Future<List<String>> Function()? hostsProvider;
   bool _running = false;
+  int _generation = 0;
 
   PortScanLanDiscoveryService({
     SmartHttpClient? httpClient,
     this.hostsProvider,
-  }) : _http = httpClient ?? IoSmartHttpClient();
+  }) : _http =
+           httpClient ??
+           IoSmartHttpClient(timeout: const Duration(milliseconds: 1500));
 
   static final List<_PortProbe> _probes = <_PortProbe>[
     _PortProbe(LanDeviceType.androidTv, 6466, '', tcp: true),
@@ -821,21 +856,29 @@ class PortScanLanDiscoveryService implements LanDiscoveryService {
 
   @override
   Stream<LanDevice> discover() {
+    final generation = ++_generation;
     late StreamController<LanDevice> controller;
     controller = StreamController<LanDevice>(
       onCancel: () {
         _running = false;
       },
     );
-    unawaited(_scan(controller));
+    unawaited(_scan(controller, generation));
     return controller.stream;
   }
 
-  Future<void> _scan(StreamController<LanDevice> controller) async {
+  Future<void> _scan(
+    StreamController<LanDevice> controller,
+    int generation,
+  ) async {
     _running = true;
     final hosts = await _localHosts();
     const chunkSize = 24;
-    for (var start = 0; start < hosts.length && _running; start += chunkSize) {
+    for (
+      var start = 0;
+      start < hosts.length && _running && generation == _generation;
+      start += chunkSize
+    ) {
       final chunk = hosts.skip(start).take(chunkSize);
       await Future.wait(<Future<void>>[
         for (final host in chunk) _probeHost(host, controller),
@@ -902,6 +945,7 @@ class PortScanLanDiscoveryService implements LanDiscoveryService {
 
   @override
   Future<void> stop() async {
+    _generation++;
     _running = false;
   }
 }
