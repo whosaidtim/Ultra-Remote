@@ -3,6 +3,10 @@
     <uses-permission android:name="android.permission.TRANSMIT_IR" />
     <!-- Internet: Gerätedatenbank per Download aktualisieren -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- LAN-Fernbedienungen: mDNS-Suche im lokalen Netz -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- Mikrofon: lokale Spracherkennung für LAN-Fernbedienungen -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Geräte ohne IR-Blaster dürfen die App trotzdem installieren -->
     <uses-feature android:name="android.hardware.consumerir" android:required="false" />
 
@@ -85,6 +89,10 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT" />
             <data android:mimeType="text/plain" />
+        </intent>
+        <!-- Spracherkennung (speech_to_text) ab Android 11 -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
 </manifest>
