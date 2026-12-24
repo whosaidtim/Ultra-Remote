@@ -200,8 +200,17 @@ class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
       _listenPtr(client, androidTvServiceType, LanDeviceType.androidTv, controller);
       _listenPtr(client, googleCastServiceType, LanDeviceType.googleCast, controller);
     } catch (_) {
-      // Suche nicht möglich (z. B. kein Netz) – die UI zeigt dann
-      // „nichts gefunden“ statt einer Fehlerschleife.
+      // Suche nicht möglich (z. B. kein Netz oder Socket-Rechte):
+      // Fehler sichtbar melden, andere Quellen (SSDP/Scan) laufen
+      // unabhängig weiter.
+      if (!controller.isClosed) {
+        controller.addError(
+          const LanRemoteException(
+            'Die mDNS-Suche ist auf diesem Gerät nicht verfügbar. '
+            'Andere Suchwege werden weiter versucht.',
+          ),
+        );
+      }
     }
   }
 
@@ -362,7 +371,11 @@ class CompositeLanDiscoveryService implements LanDiscoveryService {
           (device) {
             if (!controller.isClosed) controller.add(device);
           },
-          onError: (_) {},
+          // Fehler einer Quelle weiterreichen, ohne die anderen
+          // Quellen zu beenden (cancelOnError bleibt aus).
+          onError: (Object error, StackTrace stack) {
+            if (!controller.isClosed) controller.addError(error, stack);
+          },
         ),
       );
     }
@@ -631,6 +644,9 @@ class _PortProbe {
   final int? expectedStatus;
   final RegExp? nameRegex;
 
+  /// Reine TCP-Verbindung statt HTTP (z. B. Android-TV-Port).
+  final bool tcp;
+
   _PortProbe(
     this.type,
     this.port,
@@ -638,6 +654,7 @@ class _PortProbe {
     this.marker,
     this.expectedStatus,
     this.nameRegex,
+    this.tcp = false,
   });
 }
 
@@ -655,6 +672,14 @@ class PortScanLanDiscoveryService implements LanDiscoveryService {
   }) : _http = httpClient ?? IoSmartHttpClient();
 
   static final List<_PortProbe> _probes = <_PortProbe>[
+    _PortProbe(LanDeviceType.androidTv, 6466, '', tcp: true),
+    _PortProbe(
+      LanDeviceType.googleCast,
+      8009,
+      '/setup/eureka_info?format=json',
+      marker: _castMarker,
+      nameRegex: _castName,
+    ),
     _PortProbe(
       LanDeviceType.roku,
       8060,
@@ -732,6 +757,8 @@ class PortScanLanDiscoveryService implements LanDiscoveryService {
     ),
   ];
 
+  static final RegExp _castMarker = RegExp(r'"name"\s*:');
+  static final RegExp _castName = RegExp(r'"name"\s*:\s*"([^"]+)"');
   static final RegExp _rokuMarker = RegExp(r'roku', caseSensitive: false);
   static final RegExp _rokuName = RegExp(
     r'<friendly-device-name>([^<]+)</friendly-device-name>',
@@ -817,6 +844,25 @@ class PortScanLanDiscoveryService implements LanDiscoveryService {
     if (!controller.isClosed) unawaited(controller.close());
   }
 
+  void _emitProbe(
+    StreamController<LanDevice> controller,
+    _PortProbe probe,
+    String host,
+    String? name,
+  ) {
+    if (controller.isClosed) return;
+    final device = deviceToEmit(
+      discoveredType: probe.type,
+      instanceName: (name != null && name.isNotEmpty) ? name : host,
+      host: host,
+      port: probe.port,
+      txt: <String, String>{
+        if (name != null && name.isNotEmpty) 'fn': name,
+      },
+    );
+    if (device != null) controller.add(device);
+  }
+
   Future<void> _probeHost(
     String host,
     StreamController<LanDevice> controller,
@@ -824,6 +870,15 @@ class PortScanLanDiscoveryService implements LanDiscoveryService {
     for (final probe in _probes) {
       if (!_running || controller.isClosed) return;
       try {
+        if (probe.tcp) {
+          final socket = await Socket.connect(
+            host,
+            probe.port,
+          ).timeout(const Duration(milliseconds: 400));
+          socket.destroy();
+          _emitProbe(controller, probe, host, null);
+          return;
+        }
         final uri = Uri.parse('http://$host:${probe.port}${probe.path}');
         final response = await _http.get(uri);
         final statusMatches =
@@ -837,17 +892,7 @@ class PortScanLanDiscoveryService implements LanDiscoveryService {
         if (nameRegex != null) {
           name = nameRegex.firstMatch(response.body)?.group(1)?.trim();
         }
-        if (!controller.isClosed) {
-          controller.add(
-            LanDevice(
-              id: LanDevice.stableId(host: host, port: probe.port),
-              name: (name != null && name.isNotEmpty) ? name : host,
-              host: host,
-              port: probe.port,
-              type: probe.type,
-            ),
-          );
-        }
+        _emitProbe(controller, probe, host, name);
         return; // Erster Treffer je Host genügt.
       } catch (_) {
         // Host/Port nicht erreichbar – nächste Sonde.

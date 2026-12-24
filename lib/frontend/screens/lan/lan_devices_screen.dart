@@ -56,6 +56,8 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
   final Map<String, LanDevice> _found = <String, LanDevice>{};
   bool _searching = false;
   bool _scanning = false;
+  String? _discoveryError;
+  Timer? _scanFallbackTimer;
 
   @override
   void initState() {
@@ -63,10 +65,16 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
     // Discovery vorab sichern: ref ist in dispose() unzulässig.
     _discovery = ref.read(lanDiscoveryServiceProvider);
     _startDiscovery();
+    // Fallback: Bleibt die Funk-Suche ohne Funde, einmalig per
+    // Port-Scan nachsehen (z. B. wenn mDNS blockiert ist).
+    _scanFallbackTimer = Timer(const Duration(seconds: 6), () {
+      if (mounted && _found.isEmpty) _startPortScan();
+    });
   }
 
   @override
   void dispose() {
+    _scanFallbackTimer?.cancel();
     _discoverySubscription?.cancel();
     _scanSubscription?.cancel();
     unawaited(_discovery.stop());
@@ -77,6 +85,7 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
     _discoverySubscription?.cancel();
     setState(() {
       _searching = true;
+      _discoveryError = null;
       _found.clear();
     });
     _discoverySubscription = _discovery.discover().listen(
@@ -88,8 +97,15 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
           _found[device.id] = device;
         });
       },
-      onError: (_) {
-        if (mounted) setState(() => _searching = false);
+      onError: (Object error, StackTrace _) {
+        if (!mounted) return;
+        setState(() {
+          _searching = false;
+          _discoveryError = error is LanRemoteException
+              ? error.message
+              : 'Ein Teil der Suche ist nicht verfügbar. '
+                    'Die übrige Suche läuft weiter.';
+        });
       },
     );
   }
@@ -632,7 +648,7 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
                 ),
               ),
               const SizedBox(width: 8),
-              if (_searching)
+              if (_searching || _scanning)
                 const SizedBox(
                   width: 14,
                   height: 14,
@@ -640,12 +656,20 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
                 ),
             ],
           ),
+          if (_discoveryError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                _discoveryError!,
+                style: TextStyle(fontSize: 12.5, color: scheme.error),
+              ),
+            ),
           const SizedBox(height: 8),
           if (foundNew.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Text(
-                _searching
+                (_searching || _scanning)
                     ? 'Suche läuft … Geräte im selben Netzwerk '
                           'erscheinen hier.'
                     : 'Noch keine Geräte im Netzwerk entdeckt.',

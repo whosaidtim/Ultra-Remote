@@ -55,6 +55,35 @@ void main() {
     expect(device.id, 'host:192.168.1.119:6466');
   });
 
+  test('SSDP-Klassifikation erkennt Roku und Samsung', () {
+    final roku = lanDeviceFromSsdp(
+      location: 'http://192.168.1.30:8060/',
+      st: 'roku:ecp',
+      server: 'Roku',
+      friendlyName: 'Living Room Roku',
+    );
+    expect(roku, isNotNull);
+    expect(roku!.type, LanDeviceType.roku);
+    expect(roku.port, 8060);
+
+    final samsung = lanDeviceFromSsdp(
+      location: 'http://192.168.1.31:8001/description.xml',
+      st: 'urn:samsung.com:device:remoteControlReceiver:1',
+      server: 'SAMSUNG',
+      modelName: 'QN90B',
+      manufacturer: 'Samsung Electronics',
+    );
+    expect(samsung!.type, LanDeviceType.samsungTizen);
+    expect(samsung.port, 8002);
+
+    final unknown = lanDeviceFromSsdp(
+      location: 'http://192.168.1.32/desc.xml',
+      st: 'urn:unknown:device:1',
+      server: 'SomethingElse',
+    );
+    expect(unknown, isNull);
+  });
+
   test('stop() ist doppel- und nebenläufig sicher', () async {
     final lock = _FakeLock();
     final service = MulticastDnsLanDiscoveryService(lock: lock);
