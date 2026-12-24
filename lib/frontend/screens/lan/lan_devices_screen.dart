@@ -211,10 +211,75 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
     await ref.read(lanDevicesProvider.notifier).deleteById(device.id);
   }
 
-  /// Info-Symbol mit Verbindungsdetails-Popup (IP:Port, Typ
-  /// und – falls vorhanden – Modell/MAC/Raum/Status).
-  Widget _infoButton(LanDevice device, {String? roomName}) {
+  /// Kleiner Info-Chip oben rechts auf dem Geräte-Symbol mit
+  /// Verbindungsdetails-Popup (IP:Port, Typ und – falls
+  /// vorhanden – Modell/MAC/Raum/Status). Gleiches Anker-Popup
+  /// mit Fade+Scale wie im TV-Killer und Finder.
+  Widget _infoChip(LanDevice device, {String? roomName}) {
     final scheme = Theme.of(context).colorScheme;
+    return Builder(
+      builder: (buttonContext) => Material(
+        color: scheme.surfaceContainerHighest,
+        shape: const CircleBorder(),
+        elevation: 2,
+        shadowColor: Colors.black.withValues(alpha: 0.25),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () =>
+              _showConnectionDetails(buttonContext, device, roomName: roomName),
+          customBorder: const CircleBorder(),
+          child: const Padding(
+            padding: EdgeInsets.all(4),
+            child: Tooltip(
+              message: 'Verbindungsdetails',
+              child: Icon(Icons.info_outline, size: 14),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Geräte-Symbol mit Info-Chip oben rechts (feste 32-dp-Box,
+  /// damit der Chip innerhalb der Kachel tapbar bleibt).
+  Widget _leadingWithInfo(LanDevice device, {String? roomName}) {
+    return SizedBox(
+      width: 32,
+      height: 32,
+      child: Stack(
+        children: <Widget>[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: LanDeviceIcon(device: device),
+          ),
+          Positioned(
+            top: 0,
+            right: 0,
+            child: _infoChip(device, roomName: roomName),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showConnectionDetails(
+    BuildContext anchorContext,
+    LanDevice device, {
+    String? roomName,
+  }) {
+    final box = anchorContext.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final anchorRect = box.localToGlobal(Offset.zero) & box.size;
+    final screenSize = MediaQuery.sizeOf(anchorContext);
+    final scheme = Theme.of(anchorContext).colorScheme;
+    final cardWidth = screenSize.width - 24 < 280
+        ? screenSize.width - 24
+        : 280.0;
+    var left = anchorRect.left;
+    if (left < 12) left = 12;
+    final maxLeft = screenSize.width - 12 - cardWidth;
+    if (left > maxLeft) left = maxLeft;
+    final openAbove = anchorRect.center.dy > screenSize.height / 2;
     final lines = <String>[
       'IP:Port: ${device.host}:${device.port}',
       'Typ: ${lanDeviceTypeLabel(device)}',
@@ -223,42 +288,67 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
       if (roomName != null && roomName.isNotEmpty) 'Raum: $roomName',
       'Status: ${device.paired ? 'Gekoppelt' : 'Nicht gekoppelt'}',
     ];
-    return MenuAnchor(
-      style: MenuStyle(
-        backgroundColor: WidgetStatePropertyAll<Color>(scheme.primaryContainer),
-        minimumSize: const WidgetStatePropertyAll<Size>(Size(240, 0)),
-        shape: const WidgetStatePropertyAll<OutlinedBorder>(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(16)),
-          ),
-        ),
-      ),
-      builder: (context, controller, child) => IconButton(
-        tooltip: 'Verbindungsdetails',
-        onPressed: controller.open,
-        icon: const Icon(Icons.info_outline, size: 20),
-      ),
-      menuChildren: <Widget>[
-        Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                'Verbindungsdetails',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: scheme.onPrimaryContainer,
+
+    showGeneralDialog<void>(
+      context: anchorContext,
+      barrierDismissible: true,
+      barrierLabel: 'Hinweis schließen',
+      barrierColor: Colors.black.withValues(alpha: 0.08),
+      transitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        return Stack(
+          children: <Widget>[
+            Positioned(
+              left: left,
+              top: openAbove ? null : anchorRect.bottom + 8,
+              bottom: openAbove ? screenSize.height - anchorRect.top + 8 : null,
+              width: cardWidth,
+              child: Material(
+                elevation: 6,
+                color: scheme.primaryContainer,
+                shadowColor: Colors.black.withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        'Verbindungsdetails',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onPrimaryContainer,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      for (final line in lines)
+                        Text(
+                          line,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.35,
+                            color: scheme.onPrimaryContainer,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 6),
-              for (final line in lines)
-                Text(line, style: TextStyle(color: scheme.onPrimaryContainer)),
-            ],
+            ),
+          ],
+        );
+      },
+      transitionBuilder: (context, animation, secondaryAnimation, child) =>
+          FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              alignment: openAbove ? Alignment.bottomLeft : Alignment.topLeft,
+              scale: Tween<double>(begin: 0.92, end: 1).animate(animation),
+              child: child,
+            ),
           ),
-        ),
-      ],
     );
   }
 
@@ -266,7 +356,7 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
     final roomName = device.roomId == null ? null : roomNames[device.roomId];
     return Card(
       child: ListTile(
-        leading: LanDeviceIcon(device: device),
+        leading: _leadingWithInfo(device, roomName: roomName),
         title: Text(device.name),
         subtitle: Text(
           [
@@ -275,13 +365,9 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
             device.paired ? 'Gekoppelt' : 'Nicht gekoppelt',
           ].join(' · '),
         ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            _infoButton(device, roomName: roomName),
-            MenuAnchor(
-              builder: (context, controller, child) => IconButton(
-                tooltip: 'Optionen',
+        trailing: MenuAnchor(
+          builder: (context, controller, child) => IconButton(
+            tooltip: 'Optionen',
             onPressed: controller.open,
             icon: const Icon(Icons.more_vert),
           ),
@@ -301,8 +387,6 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
               leadingIcon: const Icon(Icons.delete_outline),
               onPressed: () => unawaited(_delete(device)),
               child: const Text('Entfernen'),
-            ),
-              ],
             ),
           ],
         ),
@@ -427,20 +511,15 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
             for (final device in foundNew)
               Card(
                 child: ListTile(
-                  leading: LanDeviceIcon(device: device),
+                  leading: _leadingWithInfo(device),
                   title: Text(device.name),
                   subtitle: Text(lanDeviceTypeLabel(device)),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      _infoButton(device),
-                      if (device.type == LanDeviceType.androidTv)
-                        FilledButton.tonal(
+                  trailing: device.type == LanDeviceType.androidTv
+                      ? FilledButton.tonal(
                           onPressed: () => unawaited(_pair(device)),
                           child: const Text('Koppeln'),
-                        ),
-                    ],
-                  ),
+                        )
+                      : null,
                 ),
               ),
             ],
