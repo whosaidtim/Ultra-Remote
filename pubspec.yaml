@@ -54,3 +54,4 @@ flutter:
     - assets/flipper_icon.png
     - assets/app_icon_foreground.png
     - assets/brand_logos/
+    - assets/mdi_icons/

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'all_material_icons.dart';
@@ -220,6 +221,25 @@ class IconCatalog {
     'kelvin_minus': Icons.ac_unit_outlined,
     'string_lights': Icons.lightbulb_outline,
     'led_strip': Icons.linear_scale,
+    'led_strip_variant': Icons.linear_scale,
+    'pine_tree': Icons.lightbulb_outline,
+    'floor_lamp': Icons.lightbulb_outline,
+    'desk_lamp': Icons.lightbulb_outline,
+    'ceiling_light': Icons.lightbulb_outline,
+    'ceiling_light_multiple': Icons.lightbulb_outline,
+    'table_lamp': Icons.lightbulb_outline,
+    'lightbulb_on': Icons.lightbulb_outline,
+    'lightbulb_off': Icons.lightbulb_outline,
+    'lightbulb_night': Icons.lightbulb_outline,
+    'lightbulb_group': Icons.lightbulb_outline,
+    'led_on': Icons.lightbulb_outline,
+    'led_off': Icons.lightbulb_outline,
+    'led_outline': Icons.lightbulb_outline,
+    'led_variant_on': Icons.lightbulb_outline,
+    'led_variant_off': Icons.lightbulb_outline,
+    'spotlight': Icons.lightbulb_outline,
+    'wall_sconce': Icons.lightbulb_outline,
+    'track_light': Icons.lightbulb_outline,
     'contrast': Icons.contrast,
     'dark_mode': Icons.dark_mode,
     'light_mode': Icons.light_mode,
@@ -1730,6 +1750,123 @@ class IconCatalog {
         'rgb strip',
       ],
     ),
+    // Weitere Beleuchtungs-Symbole in der Formensprache der
+    // Material Design Icons (wie in Home Assistant genutzt),
+    // als gebündelte SVG-Assets (siehe `_assetIconPaths`).
+    IconOption(
+      'led_strip_variant',
+      Icons.linear_scale,
+      'LED-Strip Variante',
+      searchTerms: ['led strip variant', 'led streifen variante'],
+    ),
+    IconOption(
+      'pine_tree',
+      Icons.lightbulb_outline,
+      'Tanne',
+      searchTerms: ['pine tree', 'christmas tree', 'tanne', 'weihnachtsbaum'],
+    ),
+    IconOption(
+      'floor_lamp',
+      Icons.lightbulb_outline,
+      'Stehleuchte',
+      searchTerms: ['floor lamp', 'stehleuchte', 'standlampe'],
+    ),
+    IconOption(
+      'desk_lamp',
+      Icons.lightbulb_outline,
+      'Schreibtischlampe',
+      searchTerms: ['desk lamp', 'schreibtischlampe'],
+    ),
+    IconOption(
+      'ceiling_light',
+      Icons.lightbulb_outline,
+      'Deckenleuchte',
+      searchTerms: ['ceiling light', 'deckenleuchte', 'deckenlampe'],
+    ),
+    IconOption(
+      'ceiling_light_multiple',
+      Icons.lightbulb_outline,
+      'Deckenleuchten',
+      searchTerms: ['ceiling lights', 'deckenleuchten'],
+    ),
+    IconOption(
+      'table_lamp',
+      Icons.lightbulb_outline,
+      'Tischlampe',
+      searchTerms: ['table lamp', 'tischlampe'],
+    ),
+    IconOption(
+      'lightbulb_on',
+      Icons.lightbulb_outline,
+      'Glühbirne an',
+      searchTerms: ['lightbulb on', 'glühbirne an', 'lampe an'],
+    ),
+    IconOption(
+      'lightbulb_off',
+      Icons.lightbulb_outline,
+      'Glühbirne aus',
+      searchTerms: ['lightbulb off', 'glühbirne aus', 'lampe aus'],
+    ),
+    IconOption(
+      'lightbulb_night',
+      Icons.lightbulb_outline,
+      'Glühbirne Nacht',
+      searchTerms: ['lightbulb night', 'nachtlicht birne'],
+    ),
+    IconOption(
+      'lightbulb_group',
+      Icons.lightbulb_outline,
+      'Glühbirnengruppe',
+      searchTerms: ['lightbulb group', 'glühbirnengruppe', 'lampen gruppe'],
+    ),
+    IconOption(
+      'led_on',
+      Icons.lightbulb_outline,
+      'LED an',
+      searchTerms: ['led on', 'led an'],
+    ),
+    IconOption(
+      'led_off',
+      Icons.lightbulb_outline,
+      'LED aus',
+      searchTerms: ['led off', 'led aus'],
+    ),
+    IconOption(
+      'led_outline',
+      Icons.lightbulb_outline,
+      'LED Umriss',
+      searchTerms: ['led outline', 'led umriss'],
+    ),
+    IconOption(
+      'led_variant_on',
+      Icons.lightbulb_outline,
+      'LED-Variante an',
+      searchTerms: ['led variant on', 'led variante an'],
+    ),
+    IconOption(
+      'led_variant_off',
+      Icons.lightbulb_outline,
+      'LED-Variante aus',
+      searchTerms: ['led variant off', 'led variante aus'],
+    ),
+    IconOption(
+      'spotlight',
+      Icons.lightbulb_outline,
+      'Spotlicht',
+      searchTerms: ['spotlight', 'spotlicht', 'strahler'],
+    ),
+    IconOption(
+      'wall_sconce',
+      Icons.lightbulb_outline,
+      'Wandleuchte',
+      searchTerms: ['wall sconce', 'wandleuchte', 'wandlampe'],
+    ),
+    IconOption(
+      'track_light',
+      Icons.lightbulb_outline,
+      'Schienenleuchte',
+      searchTerms: ['track light', 'schienenleuchte', 'schienenstrahler'],
+    ),
     IconOption(
       'color_tone',
       Icons.color_lens_outlined,
@@ -2234,6 +2371,25 @@ class IconCatalog {
           'bulb',
           'string_lights',
           'led_strip',
+          'led_strip_variant',
+          'pine_tree',
+          'floor_lamp',
+          'desk_lamp',
+          'ceiling_light',
+          'ceiling_light_multiple',
+          'table_lamp',
+          'lightbulb_on',
+          'lightbulb_off',
+          'lightbulb_night',
+          'lightbulb_group',
+          'led_on',
+          'led_off',
+          'led_outline',
+          'led_variant_on',
+          'led_variant_off',
+          'spotlight',
+          'wall_sconce',
+          'track_light',
           'brightness_up',
           'brightness_down',
           'light',
@@ -2666,20 +2822,47 @@ class IconCatalog {
     'timer_8h': '8H',
   };
 
-  /// Ob [key] eine eigene, als Widget gezeichnete Glyphe ist
-  /// (`sun_plus`, `sun_minus`, `kelvin_plus`, `kelvin_minus`,
-  /// `string_lights`, `led_strip`, Timer-Badges aus
-  /// [timerBadgeLabels]) – Symbole wie Sonne mit +/−, die
-  /// K+/K−-Pille, Lichterkette, LED-Strip oder Timer-Badges
-  /// gibt es nicht als Material-Icons. Alle anderen Schlüssel
-  /// nutzen ein `IconData` aus [iconFor].
+  /// Gebündelte SVG-Symbole in der Formensprache der Material
+  /// Design Icons (wie sie Home Assistant nutzt), z. B. der
+  /// LED-Strip. Schlüssel → Asset-Pfad unter `assets/mdi_icons/`.
+  static const Map<String, String> _assetIconPaths = <String, String>{
+    'led_strip': 'assets/mdi_icons/led-strip.svg',
+    'led_strip_variant': 'assets/mdi_icons/led-strip-variant.svg',
+    'string_lights': 'assets/mdi_icons/string-lights.svg',
+    'pine_tree': 'assets/mdi_icons/pine-tree.svg',
+    'floor_lamp': 'assets/mdi_icons/floor-lamp.svg',
+    'desk_lamp': 'assets/mdi_icons/desk-lamp.svg',
+    'ceiling_light': 'assets/mdi_icons/ceiling-light.svg',
+    'ceiling_light_multiple':
+        'assets/mdi_icons/ceiling-light-multiple.svg',
+    'table_lamp': 'assets/mdi_icons/lamp.svg',
+    'lightbulb_on': 'assets/mdi_icons/lightbulb-on.svg',
+    'lightbulb_off': 'assets/mdi_icons/lightbulb-off.svg',
+    'lightbulb_night': 'assets/mdi_icons/lightbulb-night.svg',
+    'lightbulb_group': 'assets/mdi_icons/lightbulb-group.svg',
+    'led_on': 'assets/mdi_icons/led-on.svg',
+    'led_off': 'assets/mdi_icons/led-off.svg',
+    'led_outline': 'assets/mdi_icons/led-outline.svg',
+    'led_variant_on': 'assets/mdi_icons/led-variant-on.svg',
+    'led_variant_off': 'assets/mdi_icons/led-variant-off.svg',
+    'spotlight': 'assets/mdi_icons/spotlight.svg',
+    'wall_sconce': 'assets/mdi_icons/wall-sconce.svg',
+    'track_light': 'assets/mdi_icons/track-light.svg',
+  };
+
+  /// Ob [key] eine eigene, als Widget gezeichnete Glyphe oder ein
+  /// gebündeltes SVG-Symbol ist (`sun_plus`, `sun_minus`,
+  /// `kelvin_plus`, `kelvin_minus`, [_assetIconPaths],
+  /// Timer-Badges aus [timerBadgeLabels]) – Symbole wie Sonne
+  /// mit +/−, die K+/K−-Pille, Lichterkette, LED-Strip oder
+  /// Timer-Badges gibt es nicht als Material-Icons. Alle anderen
+  /// Schlüssel nutzen ein `IconData` aus [iconFor].
   static bool isCustomDrawnIcon(String key) =>
       key == 'sun_plus' ||
       key == 'sun_minus' ||
       key == 'kelvin_plus' ||
       key == 'kelvin_minus' ||
-      key == 'string_lights' ||
-      key == 'led_strip' ||
+      _assetIconPaths.containsKey(key) ||
       timerBadgeLabels.containsKey(key);
 
   /// Zeichnet die eigene Glyphe zu [key] als Widget in der Größe [size]
@@ -2690,6 +2873,16 @@ class IconCatalog {
     required double size,
     required Color color,
   }) {
+    final assetPath = _assetIconPaths[key];
+    if (assetPath != null) {
+      return SvgPicture.asset(
+        assetPath,
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+      );
+    }
     switch (key) {
       case 'sun_plus':
         return _SunBrightnessGlyph(size: size, color: color, plus: true);
@@ -2699,10 +2892,7 @@ class IconCatalog {
         return _KelvinPillGlyph(size: size, color: color, label: 'K+');
       case 'kelvin_minus':
         return _KelvinPillGlyph(size: size, color: color, label: 'K−');
-      case 'string_lights':
-        return _StringLightsGlyph(size: size, color: color);
-      case 'led_strip':
-        return _LedStripGlyph(size: size, color: color);
+
       default:
         final badgeLabel = timerBadgeLabels[key];
         if (badgeLabel != null) {
@@ -2911,143 +3101,3 @@ class _TimerBadgePainter extends CustomPainter {
       oldDelegate.color != color || oldDelegate.label != label;
 }
 
-/// Eigene Glyphe „Lichterkette“: durchhängendes Kabel mit fünf
-/// Birnen an kurzen Stielen (wie an einer Lichterkette am
-/// Weihnachtsbaum), monochrom in [color].
-class _StringLightsGlyph extends StatelessWidget {
-  final double size;
-  final Color color;
-
-  const _StringLightsGlyph({required this.size, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(painter: _StringLightsPainter(color: color)),
-    );
-  }
-}
-
-class _StringLightsPainter extends CustomPainter {
-  final Color color;
-
-  const _StringLightsPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final w = size.width;
-    final h = size.height;
-    final start = Offset(w * 0.06, h * 0.26);
-    final control = Offset(w * 0.5, h * 0.8);
-    final end = Offset(w * 0.94, h * 0.26);
-    final cable = Path()
-      ..moveTo(start.dx, start.dy)
-      ..quadraticBezierTo(control.dx, control.dy, end.dx, end.dy);
-    final cablePaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.shortestSide * 0.05
-      ..strokeCap = StrokeCap.round
-      ..color = color;
-    canvas.drawPath(cable, cablePaint);
-
-    final stemPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.shortestSide * 0.04
-      ..strokeCap = StrokeCap.round
-      ..color = color;
-    final bulbPaint = Paint()
-      ..style = PaintingStyle.fill
-      ..color = color;
-    final bulbRadius = size.shortestSide * 0.085;
-    final stemLength = size.shortestSide * 0.1;
-    for (final t in <double>[0.14, 0.32, 0.5, 0.68, 0.86]) {
-      final x =
-          (1 - t) * (1 - t) * start.dx +
-          2 * (1 - t) * t * control.dx +
-          t * t * end.dx;
-      final y =
-          (1 - t) * (1 - t) * start.dy +
-          2 * (1 - t) * t * control.dy +
-          t * t * end.dy;
-      final top = Offset(x, y);
-      final bulbCenter = Offset(x, y + stemLength + bulbRadius * 0.6);
-      canvas.drawLine(top, Offset(x, bulbCenter.dy - bulbRadius), stemPaint);
-      canvas.drawCircle(bulbCenter, bulbRadius, bulbPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_StringLightsPainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
-/// Eigene Glyphe „LED-Strip“: Wellenlinie (Strip) mit
-/// Leuchtdioden-Punkten entlang der Kurve, monochrom.
-class _LedStripGlyph extends StatelessWidget {
-  final double size;
-  final Color color;
-
-  const _LedStripGlyph({required this.size, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(painter: _LedStripPainter(color: color)),
-    );
-  }
-}
-
-class _LedStripPainter extends CustomPainter {
-  final Color color;
-
-  const _LedStripPainter({required this.color});
-
-  double _yOnCurve(double x, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final phase = (x - w * 0.06) / (w * 0.88) * 2 * math.pi;
-    return h * 0.5 + math.sin(phase) * h * 0.16;
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final w = size.width;
-    final path = Path();
-    const steps = 40;
-    for (var i = 0; i <= steps; i++) {
-      final x = w * 0.06 + (w * 0.88) * (i / steps);
-      final y = _yOnCurve(x, size);
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    final bandPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.shortestSide * 0.055
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..color = color;
-    canvas.drawPath(path, bandPaint);
-
-    final diodePaint = Paint()
-      ..style = PaintingStyle.fill
-      ..color = color;
-    final diodeRadius = size.shortestSide * 0.07;
-    for (var i = 0; i < 9; i++) {
-      final x = w * (0.11 + i * 0.0975);
-      canvas.drawCircle(Offset(x, _yOnCurve(x, size)), diodeRadius, diodePaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_LedStripPainter oldDelegate) =>
-      oldDelegate.color != color;
-}
