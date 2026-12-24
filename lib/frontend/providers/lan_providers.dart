@@ -26,9 +26,10 @@ final lanCertificateServiceProvider = Provider<LanCertificateService>(
   (ref) => BasicUtilsLanCertificateService(),
 );
 
-/// mDNS-Gerätesuche (Android TV Remote v2 + Google Cast).
+/// mDNS-Gerätesuche (Android TV Remote v2 + Google Cast),
+/// rein in Dart über `multicast_dns` (kein natives Plugin).
 final lanDiscoveryServiceProvider = Provider<LanDiscoveryService>(
-  (ref) => NsdLanDiscoveryService(),
+  (ref) => MulticastDnsLanDiscoveryService(),
 );
 
 /// Lokale Spracherkennung für die Mikrofon-Taste.

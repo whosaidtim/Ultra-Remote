@@ -1,6 +1,8 @@
 package de.whosaidtim.ultraremote
 
+import android.content.Context
 import android.content.Intent
+import android.net.wifi.WifiManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -17,6 +19,8 @@ class MainActivity : FlutterActivity() {
     private var irChannel: IrBlasterChannel? = null
     private var fileChannel: FileIntentChannel? = null
     private var appIconChannel: MethodChannel? = null
+    private var multicastChannel: MethodChannel? = null
+    private var multicastLock: WifiManager.MulticastLock? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -40,6 +44,37 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+        // Multicast-Sperre für die mDNS-Suche (LAN-Fernbedienungen):
+        // Ohne sie verwerfen manche Android-Geräte Multicast-Antworten.
+        multicastChannel =
+            MethodChannel(messenger, "de.whosaidtim.ultraremote/multicast").also { channel ->
+                channel.setMethodCallHandler { call, result ->
+                    when (call.method) {
+                        "acquire" -> {
+                            releaseMulticastLock()
+                            val wifi =
+                                applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                            multicastLock = wifi?.createMulticastLock("ultra_remote_mdns")?.apply {
+                                setReferenceCounted(false)
+                                acquire()
+                            }
+                            result.success(null)
+                        }
+                        "release" -> {
+                            releaseMulticastLock()
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                }
+            }
+    }
+
+    private fun releaseMulticastLock() {
+        multicastLock?.let { lock ->
+            if (lock.isHeld) lock.release()
+        }
+        multicastLock = null
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -52,6 +87,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        releaseMulticastLock()
+        multicastChannel?.setMethodCallHandler(null)
+        multicastChannel = null
         irChannel?.dispose()
         irChannel = null
         fileChannel = null

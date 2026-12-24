@@ -35,11 +35,11 @@ dependencies:
   archive: ^4.7.1
   simple_icons: ^16.23.0
   flutter_svg: ^2.6.0
-  nsd: ^5.0.1
   speech_to_text: ^7.5.0
   basic_utils: ^5.8.2
   crypto: ^3.0.8
   flutter_secure_storage: ^11.2.0
+  multicast_dns: ^0.3.3+1
 
 dev_dependencies:
   flutter_test:

@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:nsd/nsd.dart' as nsd;
+import 'package:flutter/services.dart';
+import 'package:multicast_dns/multicast_dns.dart' as mdns;
 
 import 'lan_device.dart';
 
@@ -12,42 +13,129 @@ abstract interface class LanDiscoveryService {
   Future<void> stop();
 }
 
-/// [LanDiscoveryService] über das `nsd`-Paket (plattformnative
-/// mDNS/OS-Discovery). Gesucht werden Android-TV-Remote v2
-/// (`_androidtvremote2._tcp`) sowie ergänzend Google Cast
-/// (`_googlecast._tcp`, nur als Status-/Hinweisquelle).
-class NsdLanDiscoveryService implements LanDiscoveryService {
-  final List<nsd.Discovery> _discoveries = <nsd.Discovery>[];
+/// Hält die WLAN-Multicast-Sperre (Android) während der Suche,
+/// damit mDNS-Antworten nicht vom System verworfen werden.
+abstract interface class MulticastLock {
+  Future<void> acquire();
+  Future<void> release();
+}
 
-  static const String androidTvServiceType = '_androidtvremote2._tcp';
-  static const String googleCastServiceType = '_googlecast._tcp';
+/// [MulticastLock] über den nativen Kanal der MainActivity;
+/// ohne Android-Plattform (Tests/Desktop) stillschweigend leer.
+class MethodChannelMulticastLock implements MulticastLock {
+  static const MethodChannel _channel = MethodChannel(
+    'de.whosaidtim.ultraremote/multicast',
+  );
 
-  LanDevice _mapService(nsd.Service service, LanDeviceType type) {
-    final txt = service.txt ?? const <String, String>{};
-    String txtValue(String key) => (txt[key]?.toString().trim() ?? '');
-    final hostRaw =
-        service.addresses?.firstOrNull?.toString() ?? service.host;
-    final host = (hostRaw ?? '').trim();
-    final defaultPort = type == LanDeviceType.androidTv ? 6466 : 8009;
-    final port = service.port ?? defaultPort;
-    final macText = txtValue('bt').isNotEmpty
-        ? txtValue('bt')
-        : (txtValue('mac').isNotEmpty ? txtValue('mac') : txtValue('md'));
-    final mac = macText.isEmpty ? null : macText;
-    final friendlyName = txtValue('fn');
-    final serviceName = (service.name ?? '').trim();
-    final name = friendlyName.isNotEmpty
-        ? friendlyName
-        : (serviceName.isNotEmpty ? serviceName : host);
-    return LanDevice(
-      id: LanDevice.stableId(macAddress: mac, host: host, port: port),
-      name: name,
+  @override
+  Future<void> acquire() async {
+    try {
+      await _channel.invokeMethod<void>('acquire');
+    } on PlatformException {
+      // Sperre nicht verfügbar – Suche läuft bestmöglich weiter.
+    } on MissingPluginException {
+      // Keine native Plattform (Tests) – nichts zu tun.
+    }
+  }
+
+  @override
+  Future<void> release() async {
+    try {
+      await _channel.invokeMethod<void>('release');
+    } on PlatformException {
+      // Bereits freigegeben – ignorieren.
+    } on MissingPluginException {
+      // Keine native Plattform (Tests) – nichts zu tun.
+    }
+  }
+}
+
+/// Parst TXT-Einträge (`key=value`) in eine Map mit
+/// Kleinbuchstaben-Schlüsseln. Einträge sind durch Steuerzeichen
+/// getrennt (Werte dürfen Leerzeichen enthalten, z. B. `fn=`).
+Map<String, String> parseMdnsTxt(String text) {
+  final result = <String, String>{};
+  final entries = text
+      .split(RegExp(r'[\x00-\x08\r\n\x0b-\x1f]+'))
+      .map((entry) => entry.trim())
+      .where((entry) => entry.isNotEmpty);
+  for (final entry in entries) {
+    final equals = entry.indexOf('=');
+    if (equals <= 0) continue;
+    final key = entry.substring(0, equals).trim().toLowerCase();
+    final value = entry.substring(equals + 1).trim();
+    if (key.isNotEmpty) result[key] = value;
+  }
+  if (result.isEmpty) {
+    // Fallback: alles in einem String ohne Trennzeichen.
+    for (final match in RegExp(
+      r'([A-Za-z0-9_-]+)=([^\x00-\x1f\s]+)',
+    ).allMatches(text)) {
+      result[match.group(1)!.toLowerCase()] = match.group(2)!;
+    }
+  }
+  return result;
+}
+
+/// Baut ein [LanDevice] aus den mDNS-Feldern eines Dienstes
+/// (reine Zuordnung, per Test abgesichert).
+LanDevice lanDeviceFromMdns({
+  required String instanceName,
+  required String host,
+  required int port,
+  required LanDeviceType type,
+  required Map<String, String> txt,
+}) {
+  String txtValue(String key) => (txt[key.toLowerCase()] ?? '').trim();
+  final macText = txtValue('bt').isNotEmpty
+      ? txtValue('bt')
+      : (txtValue('mac').isNotEmpty ? txtValue('mac') : txtValue('md'));
+  final friendlyName = txtValue('fn');
+  final trimmedInstance = instanceName.trim();
+  final name = friendlyName.isNotEmpty
+      ? friendlyName
+      : (trimmedInstance.isNotEmpty ? trimmedInstance : host);
+  return LanDevice(
+    id: LanDevice.stableId(
+      macAddress: macText.isEmpty ? null : macText,
       host: host,
       port: port,
-      type: type,
-      macAddress: mac,
-    );
-  }
+    ),
+    name: name,
+    host: host,
+    port: port,
+    type: type,
+    macAddress: macText.isEmpty ? null : macText,
+  );
+}
+
+class _Candidate {
+  String instanceName;
+  String? hostIp;
+  int? port;
+  Map<String, String> txt = <String, String>{};
+
+  _Candidate(this.instanceName);
+}
+
+/// [LanDiscoveryService] über das reine Dart-Paket `multicast_dns`
+/// (Flutter-Team, keine native Plugin-Abhängigkeit). Gesucht
+/// werden Android-TV-Remote v2 (`_androidtvremote2._tcp`) sowie
+/// ergänzend Google Cast (`_googlecast._tcp`, nur Anzeige).
+class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
+  final MulticastLock _lock;
+
+  MulticastDnsLanDiscoveryService({MulticastLock? lock})
+    : _lock = lock ?? MethodChannelMulticastLock();
+
+  static const String androidTvServiceType = '_androidtvremote2._tcp.local';
+  static const String googleCastServiceType = '_googlecast._tcp.local';
+
+  mdns.MDnsClient? _client;
+  final List<StreamSubscription<dynamic>> _subscriptions =
+      <StreamSubscription<dynamic>>[];
+  final Map<String, _Candidate> _candidates = <String,_Candidate>{};
+  final Set<String> _listeningInstances = <String>{};
 
   @override
   Stream<LanDevice> discover() {
@@ -58,46 +146,141 @@ class NsdLanDiscoveryService implements LanDiscoveryService {
         await controller.close();
       },
     );
-    Future<void> attach(String serviceType, LanDeviceType type) async {
-      try {
-        final discovery = await nsd.startDiscovery(
-          serviceType,
-          ipLookupType: nsd.IpLookupType.any,
-        );
-        _discoveries.add(discovery);
-        // Bereits gefundene Dienste sofort melden.
-        for (final service in discovery.services) {
-          if (!controller.isClosed) controller.add(_mapService(service, type));
-        }
-        discovery.addListener(() {
-          for (final service in discovery.services) {
-            if (!controller.isClosed) {
-              controller.add(_mapService(service, type));
-            }
-          }
-        });
-      } catch (_) {
-        // Suche für diesen Typ nicht verfügbar – der andere Typ
-        // läuft ggf. weiter; Fehler werden in der UI als
-        // „nichts gefunden“ sichtbar.
-      }
-    }
-
-    unawaited(attach(androidTvServiceType, LanDeviceType.androidTv));
-    unawaited(attach(googleCastServiceType, LanDeviceType.googleCast));
+    unawaited(_start(controller));
     return controller.stream;
+  }
+
+  Future<void> _start(StreamController<LanDevice> controller) async {
+    try {
+      await _lock.acquire();
+      final client = mdns.MDnsClient();
+      await client.start();
+      _client = client;
+      _listenPtr(client, androidTvServiceType, LanDeviceType.androidTv, controller);
+      _listenPtr(client, googleCastServiceType, LanDeviceType.googleCast, controller);
+    } catch (_) {
+      // Suche nicht möglich (z. B. kein Netz) – die UI zeigt dann
+      // „nichts gefunden“ statt einer Fehlerschleife.
+    }
+  }
+
+  void _listenPtr(
+    mdns.MDnsClient client,
+    String serviceType,
+    LanDeviceType type,
+    StreamController<LanDevice> controller,
+  ) {
+    _subscriptions.add(
+      client
+          .lookup<mdns.PtrResourceRecord>(
+            mdns.ResourceRecordQuery.serverPointer(serviceType),
+          )
+          .listen(
+            (ptr) => _onPtr(client, ptr.domainName, type, controller),
+            onError: (_) {},
+          ),
+    );
+  }
+
+  String _displayName(String instance) {
+    final dot = instance.indexOf('._');
+    return dot > 0 ? instance.substring(0, dot) : instance;
+  }
+
+  void _onPtr(
+    mdns.MDnsClient client,
+    String instance,
+    LanDeviceType type,
+    StreamController<LanDevice> controller,
+  ) {
+    final key = '${type.id}:$instance';
+    if (!_listeningInstances.add(key)) return;
+    final candidate = _candidates.putIfAbsent(
+      key,
+      () => _Candidate(_displayName(instance)),
+    );
+    _subscriptions.add(
+      client
+          .lookup<mdns.SrvResourceRecord>(
+            mdns.ResourceRecordQuery.service(instance),
+          )
+          .listen(
+            (srv) {
+              candidate.port = srv.port;
+              _listenAddress(client, srv.target, candidate, type, controller, key);
+              _maybeEmit(candidate, type, controller);
+            },
+            onError: (_) {},
+          ),
+    );
+    _subscriptions.add(
+      client
+          .lookup<mdns.TxtResourceRecord>(
+            mdns.ResourceRecordQuery.text(instance),
+          )
+          .listen(
+            (txt) {
+              candidate.txt = parseMdnsTxt(txt.text);
+              _maybeEmit(candidate, type, controller);
+            },
+            onError: (_) {},
+          ),
+    );
+  }
+
+  void _listenAddress(
+    mdns.MDnsClient client,
+    String target,
+    _Candidate candidate,
+    LanDeviceType type,
+    StreamController<LanDevice> controller,
+    String candidateKey,
+  ) {
+    _subscriptions.add(
+      client
+          .lookup<mdns.IPAddressResourceRecord>(
+            mdns.ResourceRecordQuery.addressIPv4(target),
+          )
+          .listen(
+            (record) {
+              candidate.hostIp = record.address.address;
+              _maybeEmit(candidate, type, controller);
+            },
+            onError: (_) {},
+          ),
+    );
+  }
+
+  void _maybeEmit(
+    _Candidate candidate,
+    LanDeviceType type,
+    StreamController<LanDevice> controller,
+  ) {
+    final host = candidate.hostIp;
+    final port = candidate.port;
+    if (host == null || port == null || controller.isClosed) return;
+    controller.add(
+      lanDeviceFromMdns(
+        instanceName: candidate.instanceName,
+        host: host,
+        port: port,
+        type: type,
+        txt: candidate.txt,
+      ),
+    );
   }
 
   @override
   Future<void> stop() async {
-    for (final discovery in _discoveries) {
-      try {
-        await nsd.stopDiscovery(discovery);
-      } catch (_) {
-        // Bereits gestoppt – ignorieren.
-      }
+    for (final subscription in _subscriptions) {
+      await subscription.cancel();
     }
-    _discoveries.clear();
+    _subscriptions.clear();
+    _listeningInstances.clear();
+    _candidates.clear();
+    _client?.stop();
+    _client = null;
+    await _lock.release();
   }
 }
 
