@@ -152,21 +152,24 @@ Future<void> showAddRemoteSourceFlow(
                         alignment: Alignment.centerLeft,
                         child: Icon(
                           Icons.settings_remote,
-                          color: scheme.onSurfaceVariant,
+                          size: 24,
+                          color: scheme.onSurface,
                         ),
                       ),
+                      // Kleines WLAN-Abzeichen in der Ecke, damit
+                      // die Fernbedienung selbst frei sichtbar bleibt.
                       Positioned(
                         right: 0,
-                        bottom: 0,
+                        top: 0,
                         child: Container(
-                          padding: const EdgeInsets.all(2),
+                          padding: const EdgeInsets.all(1.5),
                           decoration: BoxDecoration(
                             color: scheme.primary,
                             shape: BoxShape.circle,
                           ),
                           child: Icon(
                             Icons.wifi,
-                            size: 10,
+                            size: 8,
                             color: scheme.onPrimary,
                           ),
                         ),
