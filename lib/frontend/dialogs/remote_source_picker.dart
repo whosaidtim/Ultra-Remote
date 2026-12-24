@@ -56,93 +56,107 @@ Future<void> showAddRemoteSourceFlow(
     showDragHandle: true,
     builder: (sheetContext) {
       final scheme = Theme.of(sheetContext).colorScheme;
+      Widget sectionHeader(IconData icon, String label) {
+        return Row(
+          children: <Widget>[
+            Icon(icon, size: 20, color: scheme.primary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(
+                  sheetContext,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        );
+      }
+
       return SafeArea(
-        // Scrollbar gegen Überlauf bei kleiner Höhe/großer Schrift.
+        // Kompakt gehalten, damit alle Einträge ohne Scrollen
+        // sichtbar sind; scrollbar nur als Sicherheitsnetz.
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-            ListTile(
-              leading: Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: scheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+                child: sectionHeader(
                   Icons.settings_remote,
-                  color: scheme.onSecondaryContainer,
+                  'IR-Fernbedienung · offline',
                 ),
               ),
-              title: const Text(
-                'Fernbedienung hinzufügen',
-                style: TextStyle(fontWeight: FontWeight.w700),
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.add_circle_outline),
+                title: const Text('Neu erstellen'),
+                subtitle: const Text(
+                  'Leere Fernbedienung mit Namen und Kategorie anlegen',
+                ),
+                onTap: () =>
+                    Navigator.of(sheetContext).pop(_RemoteSource.createNew),
               ),
-              subtitle: const Text(
-                'Neu erstellen oder eine vorhandene Fernbedienung übernehmen',
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.settings_remote),
+                title: const Text('Aus eigener Fernbedienung'),
+                subtitle: const Text(
+                  'Tasten einer vorhandenen Fernbedienung übernehmen',
+                ),
+                onTap: () =>
+                    Navigator.of(sheetContext).pop(_RemoteSource.ownRemote),
               ),
-            ),
-            const Divider(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
-              child: Text(
-                'IR-Fernbedienung · offline',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.4,
-                  color: scheme.onSurfaceVariant,
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.storage_outlined),
+                title: const Text('Aus Datenbank'),
+                subtitle: const Text(
+                  'Gerät aus der Gerätedatenbank übernehmen',
+                ),
+                onTap: () =>
+                    Navigator.of(sheetContext).pop(_RemoteSource.database),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: Divider(height: 1),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
+                child: Row(
+                  children: <Widget>[
+                    Icon(Icons.wifi, size: 18, color: scheme.primary),
+                    const SizedBox(width: 2),
+                    Icon(Icons.cast_connected, size: 18, color: scheme.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Smart-Fernbedienung · WLAN (LAN)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(
+                          sheetContext,
+                        ).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.add_circle_outline),
-              title: const Text('Neu erstellen'),
-              subtitle: const Text(
-                'Leere Fernbedienung mit Namen und Kategorie anlegen',
-              ),
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(_RemoteSource.createNew),
-            ),
-            ListTile(
-              leading: const Icon(Icons.settings_remote),
-              title: const Text('Aus eigener Fernbedienung'),
-              subtitle: const Text(
-                'Tasten einer vorhandenen Fernbedienung übernehmen',
-              ),
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(_RemoteSource.ownRemote),
-            ),
-            ListTile(
-              leading: const Icon(Icons.storage_outlined),
-              title: const Text('Aus Datenbank'),
-              subtitle: const Text('Gerät aus der Gerätedatenbank übernehmen'),
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(_RemoteSource.database),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
-              child: Text(
-                'Smart-Fernbedienung · WLAN (LAN)',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.4,
-                  color: scheme.onSurfaceVariant,
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.cast_connected),
+                title: const Text('Smart-Fernbedienung'),
+                subtitle: const Text(
+                  'Android TV/Google TV im WLAN finden und koppeln',
                 ),
+                onTap: () =>
+                    Navigator.of(sheetContext).pop(_RemoteSource.lanRemote),
               ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.cast_connected),
-              title: const Text('Smart-Fernbedienung'),
-              subtitle: const Text(
-                'Android TV/Google TV im WLAN finden und koppeln',
-              ),
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(_RemoteSource.lanRemote),
-            ),
-            const SizedBox(height: 8),
+              const SizedBox(height: 6),
             ],
           ),
         ),
