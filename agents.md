@@ -261,9 +261,9 @@ $env:JAVA_HOME = "C:\Users\whosaidtim\jdk21"
 - [x] Import/Export/Teilen (`.ultraremote`, IR-Blaster-Backup und Flipper-`.ir` über einen Smart-Import-Button mit Geräteauswahl; Export über einen Button mit Auswahl komplett/einzelne Geräte)
 - [x] TV-Killer-Modus (Universal/Marken, Intervall, Wiederholung, Fortschritt, Stopp)
 - [x] Smart-Fernbedienungen für Android TV/Google TV, Roku, LG, Samsung, Sony, Philips, Panasonic, Kodi, Jellyfin, Plex, VLC, Sonos und AV-Receiver (lokal, ohne Bridge; Capability-basierte Oberfläche, SSDP-/Port-Scan-Discovery, Wake-on-LAN): mDNS-Suche, TLS-Kopplung mit 6-stelligem Code, Geräte-Pill mit Swipe-/D-Pad-Umschalter, Touchpad und D-Pad-Kreis, Zurück/Home/Mikrofon, Stumm/Lautstärke, Texteingabe mit Enter-Fallback, lokale Spracherkennung, Now-Playing-Leiste nur bei Daten, Raumzuordnung (Hybrid-Räume)
-- [x] Einstellungen: Darstellung (Theme, Dynamic Colors, Akzentfarben, Haptik), Daten & Backup (nur Import/Export/Teilen) und Über (Version 1.1, Datenquellen mit Anzahl je Zeile, IR-Hardware mit IR-Blaster/IR-Empfänger-Status und Sendefrequenz-Chips); Cards kompakt mit symmetrischen, gleichmäßigen Abständen (Padding 16/12, Listen mit minTileHeight 52/minVerticalPadding 4, Divider gleichmäßig mit 12 dp)
-- [x] Tests: 224 Tests (Backend inkl. Smart-Protokoll/Pairing/aller Plattform-Adapter/Factory/Discovery, Plattform, Formatierung, Widget-Tests inkl. Smart-Fernbedienung) grün; `flutter analyze` ohne Befunde
-- [x] Debug-APK erfolgreich gebaut (`flutter build apk --debug`); Release 1.1 als signierte Release-APK gebaut und als GitHub-Release veröffentlicht
+- [x] Einstellungen: Darstellung (Theme, Dynamic Colors, Akzentfarben, Haptik), Daten & Backup (nur Import/Export/Teilen) und Über (Version 1.2, Datenquellen mit Anzahl je Zeile, IR-Hardware mit IR-Blaster/IR-Empfänger-Status und Sendefrequenz-Chips); Cards kompakt mit symmetrischen, gleichmäßigen Abständen (Padding 16/12, Listen mit minTileHeight 52/minVerticalPadding 4, Divider gleichmäßig mit 12 dp)
+- [x] Tests: 226 Tests (Backend inkl. Smart-Protokoll/Pairing/aller Plattform-Adapter/Factory/Discovery, Plattform, Formatierung, Widget-Tests inkl. Smart-Fernbedienung) grün; `flutter analyze` ohne Befunde
+- [x] Debug-APK erfolgreich gebaut (`flutter build apk --debug`); Release 1.2 als signierte Release-APK gebaut und als GitHub-Release veröffentlicht
 
 ### Mögliche nächste Schritte
 
