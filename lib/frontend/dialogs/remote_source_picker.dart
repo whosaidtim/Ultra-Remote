@@ -84,6 +84,18 @@ Future<void> showAddRemoteSourceFlow(
               ),
             ),
             const Divider(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
+              child: Text(
+                'IR-Fernbedienung · offline',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.4,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
             ListTile(
               leading: const Icon(Icons.add_circle_outline),
               title: const Text('Neu erstellen'),
@@ -109,9 +121,21 @@ Future<void> showAddRemoteSourceFlow(
               onTap: () =>
                   Navigator.of(sheetContext).pop(_RemoteSource.database),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
+              child: Text(
+                'Smart-Fernbedienung · WLAN (LAN)',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.4,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
             ListTile(
               leading: const Icon(Icons.cast_connected),
-              title: const Text('LAN-Fernbedienung'),
+              title: const Text('Smart-Fernbedienung'),
               subtitle: const Text(
                 'Android TV/Google TV im WLAN finden und koppeln',
               ),

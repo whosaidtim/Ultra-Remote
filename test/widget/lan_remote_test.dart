@@ -199,7 +199,9 @@ void main() {
         find.widgetWithText(FloatingActionButton, 'Fernbedienung'),
       );
       await tester.pumpAndSettle();
-      expect(find.text('LAN-Fernbedienung'), findsOneWidget);
+      expect(find.text('IR-Fernbedienung · offline'), findsOneWidget);
+      expect(find.text('Smart-Fernbedienung'), findsOneWidget);
+      expect(find.text('Smart-Fernbedienung · WLAN (LAN)'), findsOneWidget);
       expect(
         find.text('Android TV/Google TV im WLAN finden und koppeln'),
         findsOneWidget,
