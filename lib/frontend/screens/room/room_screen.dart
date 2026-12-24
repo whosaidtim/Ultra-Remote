@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../backend/lan/lan_device.dart';
 import '../../../backend/models/remote_device.dart';
 import '../../../backend/models/sort_mode.dart';
 import '../../../backend/models/sort_setting.dart';
@@ -11,6 +12,7 @@ import '../../dialogs/remote_source_picker.dart';
 import '../../dialogs/room_actions.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/home_providers.dart';
+import '../../providers/lan_providers.dart';
 import '../../utils/haptics.dart';
 import '../../widgets/ir_hardware_banner.dart';
 import '../../widgets/empty_state.dart';
@@ -29,6 +31,10 @@ class RoomScreen extends ConsumerWidget {
     final roomAsync = ref.watch(roomByIdProvider(roomId));
     final room = roomAsync.value;
     final remotes = ref.watch(roomRemotesProvider(roomId)).value ?? const <RemoteDevice>[];
+    final lanDevices =
+        (ref.watch(lanDevicesProvider).value ?? const <LanDevice>[])
+            .where((device) => device.roomId == roomId)
+            .toList();
     final scope = SortRepository.roomScope(roomId);
     final setting = ref.watch(sortSettingProvider(scope)).value ??
         SortSetting(scopeKey: scope);
@@ -140,7 +146,7 @@ class RoomScreen extends ConsumerWidget {
         padding: const EdgeInsets.only(bottom: 110),
         children: <Widget>[
           const IrHardwareBanner(),
-          if (remotes.isEmpty)
+          if (remotes.isEmpty && lanDevices.isEmpty)
             EmptyState(
               icon: Icons.settings_remote_outlined,
               title: 'Noch keine Fernbedienungen',
@@ -217,6 +223,48 @@ class RoomScreen extends ConsumerWidget {
                 ],
               ),
             ),
+          // LAN-Geräte desselben Raums (Hybrid-Raum mit IR).
+          if (lanDevices.isNotEmpty) ...<Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 16, 6),
+              child: Text(
+                'LAN-Geräte',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+              child: Column(
+                children: <Widget>[
+                  for (final device in lanDevices)
+                    Card(
+                      child: ListTile(
+                        leading: Icon(
+                          device.type == LanDeviceType.googleCast
+                              ? Icons.cast
+                              : Icons.tv,
+                        ),
+                        title: Text(device.name),
+                        subtitle: Text(
+                          '${device.host}:${device.port}'
+                          '${device.paired ? ' · Gekoppelt' : ' · Nicht gekoppelt'}',
+                        ),
+                        trailing: device.type == LanDeviceType.androidTv
+                            ? const Icon(Icons.chevron_right)
+                            : null,
+                        onTap: device.type == LanDeviceType.androidTv
+                            ? () => context.push('/lan/${device.id}')
+                            : null,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

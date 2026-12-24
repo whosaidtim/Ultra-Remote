@@ -1,0 +1,493 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../backend/lan/android_tv_lan_adapter.dart';
+import '../../../backend/lan/lan_device.dart';
+import '../../dialogs/room_picker_dialog.dart';
+import '../../providers/home_providers.dart';
+import '../../providers/lan_providers.dart';
+import '../../utils/feedback.dart';
+
+/// Übersicht der LAN-Geräte: gespeicherte Geräte öffnen,
+/// im Netz suchen (mDNS), neue Geräte per TLS-Kopplung
+/// mit 6-stelligem TV-Code verbinden und Räumen zuordnen.
+class LanDevicesScreen extends ConsumerStatefulWidget {
+  const LanDevicesScreen({super.key});
+
+  @override
+  ConsumerState<LanDevicesScreen> createState() => _LanDevicesScreenState();
+}
+
+class _LanDevicesScreenState extends ConsumerState<LanDevicesScreen> {
+  StreamSubscription<LanDevice>? _discoverySubscription;
+  final Map<String, LanDevice> _found = <String, LanDevice>{};
+  bool _searching = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _startDiscovery();
+  }
+
+  @override
+  void dispose() {
+    _discoverySubscription?.cancel();
+    unawaited(ref.read(lanDiscoveryServiceProvider).stop());
+    super.dispose();
+  }
+
+  void _startDiscovery() {
+    _discoverySubscription?.cancel();
+    setState(() {
+      _searching = true;
+      _found.clear();
+    });
+    final discovery = ref.read(lanDiscoveryServiceProvider);
+    _discoverySubscription = discovery.discover().listen(
+      (device) {
+        if (!mounted) return;
+        setState(() => _found[device.id] = device);
+      },
+      onError: (_) {
+        if (mounted) setState(() => _searching = false);
+      },
+    );
+  }
+
+  Future<void> _pair(LanDevice device) async {
+    final pairingService = AndroidTvPairingService(
+      device: device,
+      certStore: ref.read(lanCertificateStoreProvider),
+      certService: ref.read(lanCertificateServiceProvider),
+    );
+    final paired = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => _PairingDialog(service: pairingService),
+    );
+    await pairingService.dispose();
+    if (paired == true) {
+      await ref
+          .read(lanDevicesProvider.notifier)
+          .upsert(device.copyWith(paired: true));
+      if (mounted) {
+        showAppSnackBar(context, '„${device.name}“ wurde gekoppelt.', success: true);
+      }
+    }
+  }
+
+  Future<void> _addManually() async {
+    final nameController = TextEditingController();
+    final hostController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('LAN-Gerät hinzufügen'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            TextField(
+              controller: nameController,
+              decoration: const InputDecoration(labelText: 'Name'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: hostController,
+              decoration: const InputDecoration(
+                labelText: 'IP-Adresse oder Hostname',
+                hintText: '192.168.1.50',
+              ),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Hinzufügen'),
+          ),
+        ],
+      ),
+    );
+    final host = hostController.text.trim();
+    final name = nameController.text.trim();
+    nameController.dispose();
+    hostController.dispose();
+    if (confirmed != true || host.isEmpty || !mounted) return;
+    const port = 6466;
+    final device = LanDevice(
+      id: LanDevice.stableId(host: host, port: port),
+      name: name.isEmpty ? host : name,
+      host: host,
+      port: port,
+      type: LanDeviceType.androidTv,
+    );
+    await ref.read(lanDevicesProvider.notifier).upsert(device);
+    if (mounted) {
+      showAppSnackBar(context, 'Gerät gespeichert. Jetzt koppeln.');
+    }
+  }
+
+  Future<void> _assignRoom(LanDevice device) async {
+    final rooms = ref.read(roomsProvider).value ?? const [];
+    final outcome = await showRoomPickerDialog(
+      context,
+      rooms: rooms,
+      currentRoomId: device.roomId,
+      title: 'Raum wählen',
+    );
+    if (outcome == null) return;
+    await ref
+        .read(lanDevicesProvider.notifier)
+        .assignRoom(device.id, outcome.roomId);
+  }
+
+  Future<void> _delete(LanDevice device) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('„${device.name}“ entfernen?'),
+        content: const Text(
+          'Das Gerät und seine Kopplung werden von diesem Gerät '
+          'entfernt. Am TV bleibt die Kopplung bestehen.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Entfernen'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ref.read(lanCertificateStoreProvider).delete(device.id);
+    await ref.read(lanDevicesProvider.notifier).deleteById(device.id);
+  }
+
+  Widget _savedTile(LanDevice device, Map<String, String> roomNames) {
+    final roomName = device.roomId == null ? null : roomNames[device.roomId];
+    return Card(
+      child: ListTile(
+        leading: Icon(
+          device.type == LanDeviceType.googleCast
+              ? Icons.cast
+              : Icons.tv,
+        ),
+        title: Text(device.name),
+        subtitle: Text(
+          [
+            '${device.host}:${device.port}',
+            ?roomName,
+            device.paired ? 'Gekoppelt' : 'Nicht gekoppelt',
+          ].join(' · '),
+        ),
+        trailing: MenuAnchor(
+          builder: (context, controller, child) => IconButton(
+            tooltip: 'Optionen',
+            onPressed: controller.open,
+            icon: const Icon(Icons.more_vert),
+          ),
+          menuChildren: <Widget>[
+            MenuItemButton(
+              leadingIcon: const Icon(Icons.meeting_room_outlined),
+              onPressed: () => unawaited(_assignRoom(device)),
+              child: const Text('Raum zuordnen'),
+            ),
+            if (!device.paired && device.type == LanDeviceType.androidTv)
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.link),
+                onPressed: () => unawaited(_pair(device)),
+                child: const Text('Jetzt koppeln'),
+              ),
+            MenuItemButton(
+              leadingIcon: const Icon(Icons.delete_outline),
+              onPressed: () => unawaited(_delete(device)),
+              child: const Text('Entfernen'),
+            ),
+          ],
+        ),
+        onTap: device.type == LanDeviceType.androidTv
+            ? () => context.push('/lan/${device.id}')
+            : null,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final savedAsync = ref.watch(lanDevicesProvider);
+    final saved = savedAsync.value ?? const <LanDevice>[];
+    final rooms = ref.watch(roomsProvider).value ?? const [];
+    final roomNames = <String, String>{
+      for (final room in rooms) room.id: room.name,
+    };
+    final savedIds = saved.map((device) => device.id).toSet();
+    final foundNew = _found.values
+        .where((device) => !savedIds.contains(device.id))
+        .toList();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('LAN-Geräte'),
+        actions: <Widget>[
+          IconButton(
+            tooltip: 'Erneut suchen',
+            onPressed: _startDiscovery,
+            icon: const Icon(Icons.refresh),
+          ),
+          IconButton(
+            tooltip: 'Gerät manuell hinzufügen',
+            onPressed: () => unawaited(_addManually()),
+            icon: const Icon(Icons.add),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        children: <Widget>[
+          Text(
+            'Gespeicherte Geräte',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (savedAsync.isLoading)
+            const Center(child: CircularProgressIndicator())
+          else if (saved.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Text(
+                'Noch keine LAN-Geräte gespeichert. '
+                'Geräte im selben WLAN werden unten automatisch gefunden.',
+                textAlign: TextAlign.center,
+              ),
+            )
+          else
+            for (final device in saved) _savedTile(device, roomNames),
+          const SizedBox(height: 20),
+          Row(
+            children: <Widget>[
+              Text(
+                'Im Netz gefunden',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (_searching)
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (foundNew.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Text(
+                _searching
+                    ? 'Suche läuft … Android-TV- und Google-TV-Geräte '
+                          'im selben WLAN erscheinen hier.'
+                    : 'Keine weiteren Geräte gefunden.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              ),
+            )
+          else
+            for (final device in foundNew)
+              Card(
+                child: ListTile(
+                  leading: Icon(
+                    device.type == LanDeviceType.googleCast
+                        ? Icons.cast
+                        : Icons.tv,
+                  ),
+                  title: Text(device.name),
+                  subtitle: Text(
+                    device.type == LanDeviceType.googleCast
+                        ? '${device.host} · Cast (nur Anzeige)'
+                        : '${device.host}:${device.port}',
+                  ),
+                  trailing: device.type == LanDeviceType.androidTv
+                      ? FilledButton.tonal(
+                          onPressed: () => unawaited(_pair(device)),
+                          child: const Text('Koppeln'),
+                        )
+                      : null,
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Kopplungs-Dialog: Verbinden, dann 6-stelligen Code vom TV
+/// eingeben und mit „Koppeln“ abschließen.
+class _PairingDialog extends StatefulWidget {
+  final AndroidTvPairingService service;
+
+  const _PairingDialog({required this.service});
+
+  @override
+  State<_PairingDialog> createState() => _PairingDialogState();
+}
+
+class _PairingDialogState extends State<_PairingDialog> {
+  final TextEditingController _codeController = TextEditingController();
+  StreamSubscription<LanPairingState>? _subscription;
+  LanPairingState _state = LanPairingState.idle;
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscription = widget.service.stateStream.listen((state) {
+      if (!mounted) return;
+      setState(() {
+        _state = state;
+        _error = widget.service.errorMessage;
+      });
+      if (state == LanPairingState.paired) {
+        Navigator.of(context).pop(true);
+      }
+    });
+    unawaited(_start());
+  }
+
+  Future<void> _start() async {
+    try {
+      await widget.service.start();
+    } on LanRemoteException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'Die Kopplung konnte nicht gestartet werden.',
+        );
+      }
+    }
+  }
+
+  Future<void> _finish() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.service.finish(_codeController.text);
+    } on LanRemoteException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final waiting = _state == LanPairingState.waitingForCode;
+    final verifying = _state == LanPairingState.verifying;
+    return AlertDialog(
+      title: const Text('TV koppeln'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (_state == LanPairingState.connecting ||
+              _state == LanPairingState.idle)
+            const Row(
+              children: <Widget>[
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Verbinde mit dem TV … Auf dem TV erscheint '
+                    'gleich ein 6-stelliger Code.',
+                  ),
+                ),
+              ],
+            )
+          else if (waiting || verifying) ...<Widget>[
+            const Text(
+              'Ein 6-stelliger Code steht jetzt auf dem TV. '
+              'Bitte hier eingeben:',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _codeController,
+              autofocus: true,
+              keyboardType: TextInputType.text,
+              textCapitalization: TextCapitalization.characters,
+              maxLength: 6,
+              decoration: const InputDecoration(
+                labelText: 'Code vom TV',
+                hintText: 'z. B. A1B2C3',
+              ),
+              onSubmitted: (_) => unawaited(_finish()),
+            ),
+          ] else if (_state == LanPairingState.failed)
+            Text(_error ?? 'Die Kopplung ist fehlgeschlagen.')
+          else
+            const Text('Kopplung abgeschlossen.'),
+          if (_error != null && _error!.isNotEmpty && waiting)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                _error!,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
+            ),
+        ],
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: _busy
+              ? null
+              : () async {
+                  final dialogContext = context;
+                  await widget.service.cancel();
+                  if (!dialogContext.mounted) return;
+                  Navigator.of(dialogContext).pop(false);
+                },
+          child: const Text('Abbrechen'),
+        ),
+        if (waiting || verifying)
+          FilledButton(
+            onPressed: _busy ? null : () => unawaited(_finish()),
+            child: Text(verifying ? 'Prüfe …' : 'Koppeln'),
+          ),
+      ],
+    );
+  }
+}

@@ -135,6 +135,7 @@ void main() {
       final configuration = parsePoloMessage(
         buildPairingConfigurationMessage(),
       );
+      expect(configuration.isOk, isTrue);
       final configFields = parsePbFields(
         buildPairingConfigurationMessage(),
       );

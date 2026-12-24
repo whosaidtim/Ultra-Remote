@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../screens/exchange/exchange_screen.dart';
 import '../screens/finder/signal_finder_screen.dart';
 import '../screens/home/home_screen.dart';
+import '../screens/lan/lan_devices_screen.dart';
+import '../screens/lan/lan_remote_screen.dart';
 import '../screens/macros/macro_editor_screen.dart';
 import '../screens/macros/macro_run_screen.dart';
 import '../screens/macros/macros_screen.dart';
@@ -108,6 +110,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/exchange',
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) => const ExchangeScreen(),
+      ),
+      GoRoute(
+        path: '/lan',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const LanDevicesScreen(),
+      ),
+      GoRoute(
+        path: '/lan/:deviceId',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) =>
+            LanRemoteScreen(deviceId: state.pathParameters['deviceId']!),
       ),
     ],
   );
