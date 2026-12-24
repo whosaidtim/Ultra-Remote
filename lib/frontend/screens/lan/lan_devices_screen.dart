@@ -211,54 +211,22 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
     await ref.read(lanDevicesProvider.notifier).deleteById(device.id);
   }
 
-  /// Kleiner Info-Chip oben rechts auf dem Geräte-Symbol mit
+  /// Kleiner Info-Button neben der Hauptaktion mit
   /// Verbindungsdetails-Popup (IP:Port, Typ und – falls
-  /// vorhanden – Modell/MAC/Raum/Status). Gleiches Anker-Popup
-  /// mit Fade+Scale wie im TV-Killer und Finder.
-  Widget _infoChip(LanDevice device, {String? roomName}) {
-    final scheme = Theme.of(context).colorScheme;
+  /// vorhanden – Modell/MAC/Raum/Status). Gleiches
+  /// Anker-Popup mit Fade+Scale wie im TV-Killer und Finder.
+  Widget _infoButton(LanDevice device, {String? roomName}) {
     return Builder(
-      builder: (buttonContext) => Material(
-        color: scheme.surfaceContainerHighest,
-        shape: const CircleBorder(),
-        elevation: 2,
-        shadowColor: Colors.black.withValues(alpha: 0.25),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () =>
-              _showConnectionDetails(buttonContext, device, roomName: roomName),
-          customBorder: const CircleBorder(),
-          child: const Padding(
-            padding: EdgeInsets.all(4),
-            child: Tooltip(
-              message: 'Verbindungsdetails',
-              child: Icon(Icons.info_outline, size: 14),
-            ),
-          ),
+      builder: (buttonContext) => IconButton(
+        tooltip: 'Verbindungsdetails',
+        style: IconButton.styleFrom(
+          minimumSize: const Size(32, 32),
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
-      ),
-    );
-  }
-
-  /// Geräte-Symbol mit Info-Chip oben rechts daneben (ohne
-  /// Überlappung: eigene 46-dp-Box, Chip rechts neben dem
-  /// 24-dp-Symbol, damit es frei sichtbar bleibt).
-  Widget _leadingWithInfo(LanDevice device, {String? roomName}) {
-    return SizedBox(
-      width: 46,
-      height: 32,
-      child: Stack(
-        children: <Widget>[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: LanDeviceIcon(device: device),
-          ),
-          Positioned(
-            top: 0,
-            right: 0,
-            child: _infoChip(device, roomName: roomName),
-          ),
-        ],
+        onPressed: () =>
+            _showConnectionDetails(buttonContext, device, roomName: roomName),
+        icon: const Icon(Icons.info_outline, size: 18),
       ),
     );
   }
@@ -357,7 +325,7 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
     final roomName = device.roomId == null ? null : roomNames[device.roomId];
     return Card(
       child: ListTile(
-        leading: _leadingWithInfo(device, roomName: roomName),
+        leading: LanDeviceIcon(device: device),
         title: Text(device.name),
         subtitle: Text(
           [
@@ -366,9 +334,13 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
             device.paired ? 'Gekoppelt' : 'Nicht gekoppelt',
           ].join(' · '),
         ),
-        trailing: MenuAnchor(
-          builder: (context, controller, child) => IconButton(
-            tooltip: 'Optionen',
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            _infoButton(device, roomName: roomName),
+            MenuAnchor(
+              builder: (context, controller, child) => IconButton(
+                tooltip: 'Optionen',
             onPressed: controller.open,
             icon: const Icon(Icons.more_vert),
           ),
@@ -388,6 +360,8 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
               leadingIcon: const Icon(Icons.delete_outline),
               onPressed: () => unawaited(_delete(device)),
               child: const Text('Entfernen'),
+            ),
+              ],
             ),
           ],
         ),
@@ -512,15 +486,20 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
             for (final device in foundNew)
               Card(
                 child: ListTile(
-                  leading: _leadingWithInfo(device),
+                  leading: LanDeviceIcon(device: device),
                   title: Text(device.name),
                   subtitle: Text(lanDeviceTypeLabel(device)),
-                  trailing: device.type == LanDeviceType.androidTv
-                      ? FilledButton.tonal(
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      _infoButton(device),
+                      if (device.type == LanDeviceType.androidTv)
+                        FilledButton.tonal(
                           onPressed: () => unawaited(_pair(device)),
                           child: const Text('Koppeln'),
-                        )
-                      : null,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ],
