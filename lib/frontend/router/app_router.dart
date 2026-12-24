@@ -114,7 +114,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/lan',
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const LanDevicesScreen(),
+        builder: (context, state) => LanDevicesScreen(
+          initialRoomId: state.extra as String?,
+        ),
       ),
       GoRoute(
         path: '/lan/:deviceId',

@@ -87,9 +87,8 @@ LanDevice lanDeviceFromMdns({
   required Map<String, String> txt,
 }) {
   String txtValue(String key) => (txt[key.toLowerCase()] ?? '').trim();
-  final macText = txtValue('bt').isNotEmpty
-      ? txtValue('bt')
-      : (txtValue('mac').isNotEmpty ? txtValue('mac') : txtValue('md'));
+  // MAC nur aus bt/mac – das Cast-TXT-Feld "md" ist das Modell.
+  final macText = txtValue('bt').isNotEmpty ? txtValue('bt') : txtValue('mac');
   final friendlyName = txtValue('fn');
   final trimmedInstance = instanceName.trim();
   final name = friendlyName.isNotEmpty
@@ -106,6 +105,37 @@ LanDevice lanDeviceFromMdns({
     port: port,
     type: type,
     macAddress: macText.isEmpty ? null : macText,
+  );
+}
+
+/// Wandelt einen Fund in ein anzuzeigendes Gerät um: Gefundene
+/// Cast-Geräte werden als Android-TV-Kandidaten behandelt
+/// (Remote-Port 6466), weil moderne Chromecasts/Google TVs den
+/// Fernbedienungsdienst auf demselben Host anbieten. Gibt `null`
+/// zurück, wenn kein Host bekannt ist.
+LanDevice? deviceToEmit({
+  required LanDeviceType discoveredType,
+  required String instanceName,
+  required String host,
+  required int port,
+  required Map<String, String> txt,
+}) {
+  if (host.trim().isEmpty) return null;
+  if (discoveredType == LanDeviceType.googleCast) {
+    return lanDeviceFromMdns(
+      instanceName: instanceName,
+      host: host,
+      port: 6466,
+      type: LanDeviceType.androidTv,
+      txt: txt,
+    );
+  }
+  return lanDeviceFromMdns(
+    instanceName: instanceName,
+    host: host,
+    port: port,
+    type: discoveredType,
+    txt: txt,
   );
 }
 
@@ -136,6 +166,7 @@ class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
       <StreamSubscription<dynamic>>[];
   final Map<String, _Candidate> _candidates = <String,_Candidate>{};
   final Set<String> _listeningInstances = <String>{};
+  final Set<String> _emittedHosts = <String>{};
 
   @override
   Stream<LanDevice> discover() {
@@ -259,15 +290,17 @@ class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
     final host = candidate.hostIp;
     final port = candidate.port;
     if (host == null || port == null || controller.isClosed) return;
-    controller.add(
-      lanDeviceFromMdns(
-        instanceName: candidate.instanceName,
-        host: host,
-        port: port,
-        type: type,
-        txt: candidate.txt,
-      ),
+    // Ein Host einmalig melden (Cast- und Android-TV-Fund desselben
+    // Geräts nicht doppeln).
+    if (!_emittedHosts.add(host)) return;
+    final device = deviceToEmit(
+      discoveredType: type,
+      instanceName: candidate.instanceName,
+      host: host,
+      port: port,
+      txt: candidate.txt,
     );
+    if (device != null) controller.add(device);
   }
 
   @override
@@ -278,6 +311,7 @@ class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
     _subscriptions.clear();
     _listeningInstances.clear();
     _candidates.clear();
+    _emittedHosts.clear();
     _client?.stop();
     _client = null;
     await _lock.release();

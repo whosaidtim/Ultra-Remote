@@ -24,6 +24,23 @@ void main() {
     expect(device.host, '192.168.1.50');
   });
 
+  test('Cast-Fund wird Android-TV-Kandidat auf Port 6466', () {
+    final device = deviceToEmit(
+      discoveredType: LanDeviceType.googleCast,
+      instanceName: 'Schlafzimmer',
+      host: '192.168.1.119',
+      port: 8009,
+      txt: <String, String>{'fn': 'Schlafzimmer', 'md': 'Chromecast'},
+    );
+    expect(device, isNotNull);
+    expect(device!.type, LanDeviceType.androidTv);
+    expect(device.port, 6466);
+    expect(device.name, 'Schlafzimmer');
+    // "md" ist das Modell, keine MAC-Adresse.
+    expect(device.macAddress, isNull);
+    expect(device.id, 'host:192.168.1.119:6466');
+  });
+
   test('Gerät ohne TXT fällt auf Instanzname und Host-ID zurück', () {
     final device = lanDeviceFromMdns(
       instanceName: 'Studio',

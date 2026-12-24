@@ -10,6 +10,8 @@ import 'package:ultra_remote/backend/platform/lan_speech.dart';
 import 'package:ultra_remote/frontend/screens/lan/lan_remote_screen.dart';
 import 'package:ultra_remote/frontend/theme/app_theme.dart';
 
+import 'app_smoke_test.dart' as smoke;
+
 class _FakeAdapter implements DeviceRemoteAdapter {
   final StreamController<MediaInfo> _media =
       StreamController<MediaInfo>.broadcast();
@@ -189,6 +191,20 @@ void main() {
       findsOneWidget,
     );
     expect(adapter.texts, isEmpty);
+  });
+
+  testWidgets('Hinzufügen-Sheet enthält LAN-Fernbedienung', (tester) async {
+    await smoke.runAppTest(tester, (_) async {
+      await tester.tap(
+        find.widgetWithText(FloatingActionButton, 'Fernbedienung'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('LAN-Fernbedienung'), findsOneWidget);
+      expect(
+        find.text('Android TV/Google TV im WLAN finden und koppeln'),
+        findsOneWidget,
+      );
+    });
   });
 
   testWidgets('Text-Fallback sendet Enter bei IME-Fehler', (tester) async {

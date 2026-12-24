@@ -29,6 +29,9 @@ enum _RemoteSource {
 
   /// Komplette Fernbedienung aus der Gerätedatenbank übernehmen.
   database,
+
+  /// LAN-Fernbedienung (Android TV/Google TV) im WLAN koppeln.
+  lanRemote,
 }
 
 /// Zeigt das Auswahl-Blatt „Fernbedienung hinzufügen“ und führt die
@@ -106,6 +109,15 @@ Future<void> showAddRemoteSourceFlow(
               onTap: () =>
                   Navigator.of(sheetContext).pop(_RemoteSource.database),
             ),
+            ListTile(
+              leading: const Icon(Icons.cast_connected),
+              title: const Text('LAN-Fernbedienung'),
+              subtitle: const Text(
+                'Android TV/Google TV im WLAN finden und koppeln',
+              ),
+              onTap: () =>
+                  Navigator.of(sheetContext).pop(_RemoteSource.lanRemote),
+            ),
             const SizedBox(height: 8),
             ],
           ),
@@ -121,7 +133,19 @@ Future<void> showAddRemoteSourceFlow(
       await _showOwnRemoteCopyFlow(context, ref, roomId: roomId);
     case _RemoteSource.database:
       await _showDatabaseRemoteFlow(context, ref, roomId: roomId);
+    case _RemoteSource.lanRemote:
+      await _showLanRemoteFlow(context, roomId: roomId);
   }
+}
+
+/// Ablauf „LAN-Fernbedienung“: Öffnet die LAN-Geräteübersicht
+/// (Suche + Kopplung). Neu gekoppelte Geräte landen direkt in
+/// [roomId] (sofern gesetzt), sonst auf dem Startbildschirm.
+Future<void> _showLanRemoteFlow(
+  BuildContext context, {
+  String? roomId,
+}) async {
+  await context.push('/lan', extra: roomId);
 }
 
 /// Legt die neue Fernbedienung an, zeigt die Bestätigungs-Snackbar und

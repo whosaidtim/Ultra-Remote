@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../backend/lan/android_tv_lan_adapter.dart';
 import '../../../backend/lan/lan_device.dart';
+import '../../../backend/lan/lan_discovery.dart';
 import '../../dialogs/room_picker_dialog.dart';
 import '../../providers/home_providers.dart';
 import '../../providers/lan_providers.dart';
@@ -15,7 +16,11 @@ import '../../utils/feedback.dart';
 /// im Netz suchen (mDNS), neue Geräte per TLS-Kopplung
 /// mit 6-stelligem TV-Code verbinden und Räumen zuordnen.
 class LanDevicesScreen extends ConsumerStatefulWidget {
-  const LanDevicesScreen({super.key});
+  /// Raum, dem neu gekoppelte/hinzugefügte Geräte zugeordnet
+  /// werden (aus dem „Fernbedienung hinzufügen“-Flow eines Raums).
+  final String? initialRoomId;
+
+  const LanDevicesScreen({super.key, this.initialRoomId});
 
   @override
   ConsumerState<LanDevicesScreen> createState() => _LanDevicesScreenState();
@@ -23,19 +28,22 @@ class LanDevicesScreen extends ConsumerStatefulWidget {
 
 class _LanDevicesScreenState extends ConsumerState<LanDevicesScreen> {
   StreamSubscription<LanDevice>? _discoverySubscription;
+  late final LanDiscoveryService _discovery;
   final Map<String, LanDevice> _found = <String, LanDevice>{};
   bool _searching = false;
 
   @override
   void initState() {
     super.initState();
+    // Discovery vorab sichern: ref ist in dispose() unzulässig.
+    _discovery = ref.read(lanDiscoveryServiceProvider);
     _startDiscovery();
   }
 
   @override
   void dispose() {
     _discoverySubscription?.cancel();
-    unawaited(ref.read(lanDiscoveryServiceProvider).stop());
+    unawaited(_discovery.stop());
     super.dispose();
   }
 
@@ -45,8 +53,7 @@ class _LanDevicesScreenState extends ConsumerState<LanDevicesScreen> {
       _searching = true;
       _found.clear();
     });
-    final discovery = ref.read(lanDiscoveryServiceProvider);
-    _discoverySubscription = discovery.discover().listen(
+    _discoverySubscription = _discovery.discover().listen(
       (device) {
         if (!mounted) return;
         setState(() => _found[device.id] = device);
@@ -72,7 +79,13 @@ class _LanDevicesScreenState extends ConsumerState<LanDevicesScreen> {
     if (paired == true) {
       await ref
           .read(lanDevicesProvider.notifier)
-          .upsert(device.copyWith(paired: true));
+          .upsert(
+            device.copyWith(
+              paired: true,
+              roomId: widget.initialRoomId,
+              clearRoom: widget.initialRoomId == null,
+            ),
+          );
       if (mounted) {
         showAppSnackBar(context, '„${device.name}“ wurde gekoppelt.', success: true);
       }
@@ -127,6 +140,7 @@ class _LanDevicesScreenState extends ConsumerState<LanDevicesScreen> {
       host: host,
       port: port,
       type: LanDeviceType.androidTv,
+      roomId: widget.initialRoomId,
     );
     await ref.read(lanDevicesProvider.notifier).upsert(device);
     if (mounted) {
