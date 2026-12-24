@@ -31,7 +31,7 @@ enum _RemoteSource {
   /// Komplette Fernbedienung aus der Gerätedatenbank übernehmen.
   database,
 
-  /// Smart-Fernbedienung im WLAN finden und koppeln.
+  /// Smart-Fernbedienung im Netzwerk finden und koppeln.
   lanRemote,
 }
 
@@ -129,7 +129,7 @@ Future<void> showAddRemoteSourceFlow(
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Smart-Fernbedienung · WLAN (LAN)',
+                        'Smart-Fernbedienung',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(
@@ -156,7 +156,7 @@ Future<void> showAddRemoteSourceFlow(
                           color: scheme.onSurface,
                         ),
                       ),
-                      // Kleines WLAN-Abzeichen in der Ecke, damit
+                      // Kleines Netzwerk-Abzeichen in der Ecke, damit
                       // die Fernbedienung selbst frei sichtbar bleibt.
                       Positioned(
                         right: 0,
@@ -179,7 +179,7 @@ Future<void> showAddRemoteSourceFlow(
                 ),
                 title: const Text('Smart-Fernbedienung'),
                 subtitle: const Text(
-                  'Gerät im WLAN finden, koppeln und steuern',
+                  'Gerät im Netzwerk finden, koppeln und steuern',
                 ),
                 onTap: () =>
                     Navigator.of(sheetContext).pop(_RemoteSource.lanRemote),

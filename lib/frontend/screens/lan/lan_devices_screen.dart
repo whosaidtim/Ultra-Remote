@@ -470,7 +470,7 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
               padding: EdgeInsets.symmetric(vertical: 24),
               child: Text(
                 'Noch keine Smart-Fernbedienung gespeichert. '
-                'Geräte im selben WLAN werden unten automatisch gefunden.',
+                'Geräte im selben Netzwerk werden unten automatisch gefunden.',
                 textAlign: TextAlign.center,
               ),
             )
@@ -501,7 +501,7 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Text(
                 _searching
-                    ? 'Suche läuft … Geräte im selben WLAN '
+                    ? 'Suche läuft … Geräte im selben Netzwerk '
                           'erscheinen hier.'
                     : 'Noch keine Geräte im Netzwerk entdeckt.',
                 textAlign: TextAlign.center,

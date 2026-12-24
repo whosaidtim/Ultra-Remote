@@ -204,10 +204,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('IR-Fernbedienung · offline'), findsOneWidget);
-      expect(find.text('Smart-Fernbedienung'), findsOneWidget);
-      expect(find.text('Smart-Fernbedienung · WLAN (LAN)'), findsOneWidget);
+      // Abschnittsüberschrift und Eintrag heißen gleich.
+      expect(find.text('Smart-Fernbedienung'), findsNWidgets(2));
       expect(
-        find.text('Gerät im WLAN finden, koppeln und steuern'),
+        find.text('Gerät im Netzwerk finden, koppeln und steuern'),
         findsOneWidget,
       );
     });

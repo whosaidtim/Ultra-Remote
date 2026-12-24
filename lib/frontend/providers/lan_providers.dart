@@ -9,7 +9,7 @@ import '../../backend/lan/lan_discovery.dart';
 import '../../backend/lan/lan_stores.dart';
 import '../../backend/platform/lan_speech.dart';
 
-/// Persistenz der LAN-Geräte (Metadaten in `shared_preferences`).
+/// Persistenz der Smart-Geräte (Metadaten in `shared_preferences`).
 final lanDeviceStoreProvider = Provider<LanDeviceStore>(
   (ref) => SharedPreferencesLanDeviceStore(
     () => SharedPreferences.getInstance(),
@@ -37,7 +37,7 @@ final lanSpeechServiceProvider = Provider<LanSpeechService>(
   (ref) => SpeechToTextLanSpeechService(),
 );
 
-/// Gespeicherte LAN-Geräte inkl. Schreibzugriff.
+/// Gespeicherte Smart-Fernbedienungen inkl. Schreibzugriff.
 class LanDevicesController extends AsyncNotifier<List<LanDevice>> {
   @override
   Future<List<LanDevice>> build() =>
@@ -76,7 +76,7 @@ final lanDevicesProvider =
       LanDevicesController.new,
     );
 
-/// LAN-Adapter je gespeichertem Gerät (wird beim Verlassen der
+/// Smart-Adapter je gespeichertem Gerät (wird beim Verlassen der
 /// Fernbedienung geschlossen).
 final lanAdapterProvider = Provider.family<AndroidTvLanAdapter, String>((
   ref,
