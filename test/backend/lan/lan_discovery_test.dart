@@ -2,6 +2,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ultra_remote/backend/lan/lan_device.dart';
 import 'package:ultra_remote/backend/lan/lan_discovery.dart';
 
+class _FakeLock implements MulticastLock {
+  int acquires = 0;
+  int releases = 0;
+
+  @override
+  Future<void> acquire() async => acquires++;
+
+  @override
+  Future<void> release() async => releases++;
+}
+
 void main() {
   test('TXT-Parsing mit Steuerzeichen und Leerzeichen im Wert', () {
     final txt = parseMdnsTxt('bt=AA:BB:CC\x00fn=Mein TV\x00md=X90');
@@ -39,6 +50,22 @@ void main() {
     // "md" ist das Modell, keine MAC-Adresse.
     expect(device.macAddress, isNull);
     expect(device.id, 'host:192.168.1.119:6466');
+  });
+
+  test('stop() ist doppel- und nebenläufig sicher', () async {
+    final lock = _FakeLock();
+    final service = MulticastDnsLanDiscoveryService(lock: lock);
+    final subscription = service.discover().listen((_) {});
+    // Zweifaches stop() plus Stream-Abbruch parallel (wie beim
+    // Verlassen der LAN-Übersicht) darf nicht mit
+    // ConcurrentModificationError scheitern.
+    await Future.wait(<Future<void>>[
+      service.stop(),
+      service.stop(),
+      subscription.cancel(),
+    ]);
+    await service.stop();
+    expect(lock.releases, greaterThanOrEqualTo(1));
   });
 
   test('Gerät ohne TXT fällt auf Instanzname und Host-ID zurück', () {

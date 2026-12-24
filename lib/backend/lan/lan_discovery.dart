@@ -151,7 +151,8 @@ class _Candidate {
 /// [LanDiscoveryService] über das reine Dart-Paket `multicast_dns`
 /// (Flutter-Team, keine native Plugin-Abhängigkeit). Gesucht
 /// werden Android-TV-Remote v2 (`_androidtvremote2._tcp`) sowie
-/// ergänzend Google Cast (`_googlecast._tcp`, nur Anzeige).
+/// ergänzend Google Cast (`_googlecast._tcp`) als Kandidaten
+/// für denselben Fernbedienungsdienst.
 class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
   final MulticastLock _lock;
 
@@ -167,6 +168,7 @@ class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
   final Map<String, _Candidate> _candidates = <String,_Candidate>{};
   final Set<String> _listeningInstances = <String>{};
   final Set<String> _emittedHosts = <String>{};
+  bool _running = false;
 
   @override
   Stream<LanDevice> discover() {
@@ -187,6 +189,7 @@ class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
       final client = mdns.MDnsClient();
       await client.start();
       _client = client;
+      _running = true;
       _listenPtr(client, androidTvServiceType, LanDeviceType.androidTv, controller);
       _listenPtr(client, googleCastServiceType, LanDeviceType.googleCast, controller);
     } catch (_) {
@@ -224,6 +227,7 @@ class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
     LanDeviceType type,
     StreamController<LanDevice> controller,
   ) {
+    if (!_running) return;
     final key = '${type.id}:$instance';
     if (!_listeningInstances.add(key)) return;
     final candidate = _candidates.putIfAbsent(
@@ -305,13 +309,21 @@ class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
 
   @override
   Future<void> stop() async {
-    for (final subscription in _subscriptions) {
-      await subscription.cancel();
-    }
+    _running = false;
+    // Erst kopieren und leeren, dann kündigen: Laufende
+    // mDNS-Ereignisse oder ein zweiter stop()-Aufruf
+    // (Controller-onCancel plus dispose) dürfen die
+    // Iteration nicht mit ConcurrentModificationError stören.
+    final subscriptions = List<StreamSubscription<dynamic>>.from(
+      _subscriptions,
+    );
     _subscriptions.clear();
     _listeningInstances.clear();
     _candidates.clear();
     _emittedHosts.clear();
+    for (final subscription in subscriptions) {
+      await subscription.cancel();
+    }
     _client?.stop();
     _client = null;
     await _lock.release();
