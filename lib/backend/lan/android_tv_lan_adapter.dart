@@ -68,7 +68,7 @@ class SecureSocketLanTransport implements LanByteTransport {
 /// LAN-Adapter für Android TV / Google TV (Remote-Protokoll v2):
 /// Verbindungsaufbau (Configure/SetActive/Start), Tasten- und
 /// Text-Injektion sowie IME-/App-Status für die Now-Playing-Leiste.
-class AndroidTvLanAdapter implements DeviceRemoteAdapter {
+class AndroidTvLanAdapter extends DeviceRemoteAdapter {
   @override
   final String deviceId;
 
@@ -98,6 +98,19 @@ class AndroidTvLanAdapter implements DeviceRemoteAdapter {
     this.transportFactory = secureSocketTransportFactory,
   }) : device = device,
        deviceId = device.id;
+
+  @override
+  RemoteCapabilities get capabilities => const RemoteCapabilities(
+    supportsDpad: true,
+    supportsTouchpad: true,
+    supportsKeyboard: true,
+    supportsVolume: true,
+    supportsChannels: true,
+    supportsPowerOff: true,
+    supportsNowPlaying: true,
+    supportsPlayback: true,
+    supportsAppLaunch: true,
+  );
 
   @override
   MediaInfo get currentMedia => _media;
@@ -230,6 +243,12 @@ class AndroidTvLanAdapter implements DeviceRemoteAdapter {
         end ? RemoteDirection.endLong : RemoteDirection.startLong,
       ),
     );
+  }
+
+  @override
+  Future<void> launchApp(String appId) async {
+    _requireConnected();
+    _sendRaw(buildAppLinkLaunchMessage(appId));
   }
 
   @override

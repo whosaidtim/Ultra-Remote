@@ -16,7 +16,16 @@ import 'package:ultra_remote/frontend/theme/app_theme.dart';
 
 import 'app_smoke_test.dart' as smoke;
 
-class _FakeAdapter implements DeviceRemoteAdapter {
+class _FakeAdapter extends DeviceRemoteAdapter {
+  @override
+  RemoteCapabilities get capabilities => const RemoteCapabilities(
+        supportsDpad: true,
+        supportsTouchpad: true,
+        supportsKeyboard: true,
+        supportsVolume: true,
+        supportsNowPlaying: true,
+        supportsPlayback: true,
+      );
   final StreamController<MediaInfo> _media =
       StreamController<MediaInfo>.broadcast();
   final StreamController<bool> _connection =

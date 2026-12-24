@@ -17,6 +17,10 @@ enum RemoteKey {
   mute,
   search,
   mediaPlayPause,
+  mediaNext,
+  mediaPrev,
+  channelUp,
+  channelDown,
   space,
   delete;
 }
@@ -48,6 +52,10 @@ extension RemoteKeyAndroidCode on RemoteKey {
     RemoteKey.mute => 164,
     RemoteKey.search => 84,
     RemoteKey.mediaPlayPause => 85,
+    RemoteKey.mediaNext => 87,
+    RemoteKey.mediaPrev => 88,
+    RemoteKey.channelUp => 166,
+    RemoteKey.channelDown => 167,
     RemoteKey.space => 62,
     RemoteKey.delete => 67,
   };
@@ -107,6 +115,12 @@ Uint8List buildSetActiveMessage(int active) {
 Uint8List buildPingResponseMessage(int val1) {
   final inner = PbWriter()..varintFieldAlways(1, val1);
   return _wrapRemoteMessage(9, inner.toBytes());
+}
+
+/// `remote_app_link_launch_request` (Feld 90): {app_link=1}.
+Uint8List buildAppLinkLaunchMessage(String appLink) {
+  final inner = PbWriter()..stringField(1, appLink);
+  return _wrapRemoteMessage(90, inner.toBytes());
 }
 
 /// `remote_ime_batch_edit` (Feld 21) zum Einfügen von [text] am

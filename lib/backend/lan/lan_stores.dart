@@ -176,6 +176,77 @@ class SecureLanCertificateStore implements LanCertificateStore {
   }
 }
 
+/// Ablage einzelner Geheimwerte je Gerät (Tokens, client-keys,
+/// PSKs, Zugangsdaten) – Schlüssel sind z. B. `token`,
+/// `client_key`, `psk`, `password`, `basic_auth`.
+abstract interface class LanSecretStore {
+  Future<String?> loadSecret(String deviceId, String key);
+  Future<void> saveSecret(String deviceId, String key, String value);
+  Future<void> deleteSecrets(String deviceId);
+}
+
+/// [LanSecretStore] im sicheren Speicher (Android-Keystore).
+class SecureLanSecretStore implements LanSecretStore {
+  final FlutterSecureStorage _storage;
+
+  SecureLanSecretStore([FlutterSecureStorage? storage])
+    : _storage = storage ?? const FlutterSecureStorage();
+
+  String _storageKey(String deviceId, String key) =>
+      'lan_secret_${deviceId}_$key';
+
+  @override
+  Future<String?> loadSecret(String deviceId, String key) async {
+    try {
+      return await _storage.read(key: _storageKey(deviceId, key));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> saveSecret(String deviceId, String key, String value) async {
+    await _storage.write(key: _storageKey(deviceId, key), value: value);
+  }
+
+  @override
+  Future<void> deleteSecrets(String deviceId) async {
+    // Bekannte Schlüssel einzeln löschen (kein Schlüsselverzeichnis
+    // im sicheren Speicher nötig).
+    for (final key in const <String>[
+      'token',
+      'client_key',
+      'psk',
+      'password',
+      'basic_auth',
+      'api_key',
+    ]) {
+      await _storage.delete(key: _storageKey(deviceId, key));
+    }
+  }
+}
+
+/// In-Memory-[LanSecretStore] für Tests.
+class InMemoryLanSecretStore implements LanSecretStore {
+  final Map<String, String> _values = <String, String>{};
+
+  String _mapKey(String deviceId, String key) => '$deviceId|$key';
+
+  @override
+  Future<String?> loadSecret(String deviceId, String key) async =>
+      _values[_mapKey(deviceId, key)];
+
+  @override
+  Future<void> saveSecret(String deviceId, String key, String value) async {
+    _values[_mapKey(deviceId, key)] = value;
+  }
+
+  @override
+  Future<void> deleteSecrets(String deviceId) async {
+    _values.removeWhere((mapKey, _) => mapKey.startsWith('$deviceId|'));
+  }
+}
+
 /// In-Memory-[LanCertificateStore] für Tests.
 class InMemoryLanCertificateStore implements LanCertificateStore {
   final Map<String, LanClientCertificate> _certificates =

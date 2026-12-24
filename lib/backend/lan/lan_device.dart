@@ -1,12 +1,54 @@
 import 'dart:async';
 
-/// Art eines LAN-Geräts (Netzwerk-Fernbedienung).
+/// Art eines smarten Netzwerk-Geräts.
 enum LanDeviceType {
   /// Android TV / Google TV über das Remote-Protokoll v2.
   androidTv('androidtv'),
 
-  /// Google Cast (nur Discovery-/Status-Hinweis, keine Steuerung).
-  googleCast('googlecast');
+  /// Über den Cast-Dienst gefunden (Kandidat für Android TV).
+  googleCast('googlecast'),
+
+  /// Roku (ECP über HTTP).
+  roku('roku'),
+
+  /// LG webOS TV (WebSocket-API).
+  lgWebOs('lgwebos'),
+
+  /// Samsung Smart TV (Tizen, WebSocket-API).
+  samsungTizen('samsungtizen'),
+
+  /// Sony BRAVIA (REST/JSON-RPC + IRCC-SOAP).
+  sonyBravia('sonybravia'),
+
+  /// Philips Smart TV (JointSpace).
+  philipsJointSpace('philips'),
+
+  /// Panasonic VIERA (LAN-SOAP).
+  panasonicViera('panasonic'),
+
+  /// Kodi Media Center (JSON-RPC).
+  kodi('kodi'),
+
+  /// Jellyfin (lokale REST-API).
+  jellyfin('jellyfin'),
+
+  /// Plex-Client (lokale REST-API).
+  plex('plex'),
+
+  /// VLC Media Player (HTTP-Remote).
+  vlc('vlc'),
+
+  /// Sonos (UPnP/SOAP).
+  sonos('sonos'),
+
+  /// Denon/Marantz AV-Receiver (HTTP-API).
+  denonMarantz('denonmarantz'),
+
+  /// Yamaha AV-Receiver (YNCA über TCP).
+  yamahaYnca('yamaha'),
+
+  /// Onkyo/Integra AV-Receiver (eISCP über TCP).
+  onkyoEiscp('onkyo');
 
   /// Gespeicherte Kennung.
   final String id;
@@ -160,11 +202,28 @@ class LanDevice {
 }
 
 /// Anzeige-Bezeichnung des Gerätetyps für Listen (Modell aus
-/// dem TXT-Eintrag bevorzugt, sonst Cast- bzw. Android-TV-Art).
+/// dem TXT-Eintrag bevorzugt, sonst die Plattform-Art).
 String lanDeviceTypeLabel(LanDevice device) {
   final model = device.model?.trim() ?? '';
   if (model.isNotEmpty) return model;
-  return device.viaCast ? 'Chromecast' : 'Android TV';
+  return switch (device.type) {
+    LanDeviceType.googleCast => 'Chromecast',
+    LanDeviceType.roku => 'Roku',
+    LanDeviceType.lgWebOs => 'LG webOS',
+    LanDeviceType.samsungTizen => 'Samsung TV',
+    LanDeviceType.sonyBravia => 'Sony BRAVIA',
+    LanDeviceType.philipsJointSpace => 'Philips TV',
+    LanDeviceType.panasonicViera => 'Panasonic VIERA',
+    LanDeviceType.kodi => 'Kodi',
+    LanDeviceType.jellyfin => 'Jellyfin',
+    LanDeviceType.plex => 'Plex',
+    LanDeviceType.vlc => 'VLC',
+    LanDeviceType.sonos => 'Sonos',
+    LanDeviceType.denonMarantz => 'Denon/Marantz AVR',
+    LanDeviceType.yamahaYnca => 'Yamaha AVR',
+    LanDeviceType.onkyoEiscp => 'Onkyo AVR',
+    LanDeviceType.androidTv => device.viaCast ? 'Chromecast' : 'Android TV',
+  };
 }
 
 /// Aktueller Medien-/App-Stand eines LAN-Geräts für die
