@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:simple_icons/simple_icons.dart';
 
 import '../../../backend/lan/android_tv_lan_adapter.dart';
 import '../../../backend/lan/lan_device.dart';
@@ -193,9 +194,7 @@ class _LanDevicesScreenState extends ConsumerState<LanDevicesScreen> {
     return Card(
       child: ListTile(
         leading: Icon(
-          device.type == LanDeviceType.googleCast
-              ? Icons.cast
-              : Icons.tv,
+          device.viaCast ? SimpleIcons.google : SimpleIcons.android,
         ),
         title: Text(device.name),
         subtitle: Text(

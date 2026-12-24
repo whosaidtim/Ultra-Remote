@@ -39,6 +39,10 @@ class LanDevice {
   /// (Zertifikat liegt im sicheren Speicher).
   final bool paired;
 
+  /// Ob das Gerät über den Cast-Dienst (`_googlecast._tcp`)
+  /// gefunden wurde (Anzeige: Google-G statt Android-Maskottchen).
+  final bool viaCast;
+
   const LanDevice({
     required this.id,
     required this.name,
@@ -48,6 +52,7 @@ class LanDevice {
     this.macAddress,
     this.roomId,
     this.paired = false,
+    this.viaCast = false,
   });
 
   /// Stabile Kennung aus MAC (bevorzugt) oder Host/Port.
@@ -68,6 +73,7 @@ class LanDevice {
     String? roomId,
     bool clearRoom = false,
     bool? paired,
+    bool? viaCast,
   }) {
     return LanDevice(
       id: id,
@@ -78,6 +84,7 @@ class LanDevice {
       macAddress: macAddress,
       roomId: clearRoom ? null : (roomId ?? this.roomId),
       paired: paired ?? this.paired,
+      viaCast: viaCast ?? this.viaCast,
     );
   }
 
@@ -90,6 +97,7 @@ class LanDevice {
     'macAddress': macAddress,
     'roomId': roomId,
     'paired': paired,
+    'viaCast': viaCast,
   };
 
   static LanDevice fromJson(Map<String, dynamic> json) {
@@ -109,6 +117,7 @@ class LanDevice {
       macAddress: mac,
       roomId: json['roomId'] as String?,
       paired: json['paired'] == true,
+      viaCast: json['viaCast'] == true,
     );
   }
 
@@ -122,11 +131,21 @@ class LanDevice {
       other.type == type &&
       other.macAddress == macAddress &&
       other.roomId == roomId &&
-      other.paired == paired;
+      other.paired == paired &&
+      other.viaCast == viaCast;
 
   @override
-  int get hashCode =>
-      Object.hash(id, name, host, port, type, macAddress, roomId, paired);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    host,
+    port,
+    type,
+    macAddress,
+    roomId,
+    paired,
+    viaCast,
+  );
 }
 
 /// Aktueller Medien-/App-Stand eines LAN-Geräts für die

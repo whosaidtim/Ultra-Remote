@@ -144,14 +144,6 @@ class HomeScreen extends ConsumerWidget {
               context.push('/macros');
             },
           ),
-          IconButton(
-            tooltip: 'LAN-Geräte',
-            icon: const Icon(Icons.cast_connected),
-            onPressed: () {
-              Haptics.tap();
-              context.push('/lan');
-            },
-          ),
           const SizedBox(width: 4),
         ],
       ),

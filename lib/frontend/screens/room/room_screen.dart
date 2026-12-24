@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:simple_icons/simple_icons.dart';
 
 import '../../../backend/lan/lan_device.dart';
 import '../../../backend/models/remote_device.dart';
@@ -244,9 +245,9 @@ class RoomScreen extends ConsumerWidget {
                     Card(
                       child: ListTile(
                         leading: Icon(
-                          device.type == LanDeviceType.googleCast
-                              ? Icons.cast
-                              : Icons.tv,
+                          device.viaCast
+                              ? SimpleIcons.google
+                              : SimpleIcons.android,
                         ),
                         title: Text(device.name),
                         subtitle: Text(

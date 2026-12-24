@@ -85,6 +85,7 @@ LanDevice lanDeviceFromMdns({
   required int port,
   required LanDeviceType type,
   required Map<String, String> txt,
+  bool viaCast = false,
 }) {
   String txtValue(String key) => (txt[key.toLowerCase()] ?? '').trim();
   // MAC nur aus bt/mac – das Cast-TXT-Feld "md" ist das Modell.
@@ -105,6 +106,7 @@ LanDevice lanDeviceFromMdns({
     port: port,
     type: type,
     macAddress: macText.isEmpty ? null : macText,
+    viaCast: viaCast,
   );
 }
 
@@ -128,6 +130,7 @@ LanDevice? deviceToEmit({
       port: 6466,
       type: LanDeviceType.androidTv,
       txt: txt,
+      viaCast: true,
     );
   }
   return lanDeviceFromMdns(
