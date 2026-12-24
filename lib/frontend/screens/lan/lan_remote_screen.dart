@@ -11,18 +11,19 @@ import '../../../backend/lan/lan_device.dart';
 import '../../../backend/lan/remote_adapter.dart';
 import '../../../backend/platform/lan_speech.dart';
 import '../../providers/home_providers.dart';
+import '../../widgets/lan_device_icon.dart';
 import '../../providers/lan_providers.dart';
 import '../../utils/feedback.dart';
 import '../../utils/haptics.dart';
 
-/// Steuerungsart der LAN-Fernbedienung.
+/// Steuerungsart der Smart-Fernbedienung.
 enum LanControlMode { swipe, dpad }
 
-/// Google-TV-artige Fernbedienung für LAN-Geräte (Android TV /
+/// Google-TV-artige Fernbedienung für Smart-Geräte (Android TV /
 /// Google TV): Geräte-Pill oben, wahlweise großes Touchpad
 /// („Wischen zum Navigieren, Tippen zum Auswählen“) oder
 /// D-Pad-Kreis, darunter Zurück/Home/Mikrofon sowie
-/// Stumm/Leiser/Lauter. Nur für LAN-Geräte, nicht für IR.
+/// Stumm/Leiser/Lauter. Nur für Smart-Fernbedienungen, nicht für IR.
 class LanRemoteScreen extends ConsumerStatefulWidget {
   final String deviceId;
 
@@ -223,9 +224,7 @@ class _LanRemoteScreenState extends ConsumerState<LanRemoteScreen> {
         children: <Widget>[
           for (final device in devices)
             ListTile(
-              leading: Icon(
-                device.viaCast ? SimpleIcons.google : SimpleIcons.android,
-              ),
+              leading: LanDeviceIcon(device: device),
               title: Text(device.name),
               subtitle: Text('${device.host}:${device.port}'),
               trailing: device.id == widget.deviceId
@@ -236,7 +235,9 @@ class _LanRemoteScreenState extends ConsumerState<LanRemoteScreen> {
           if (devices.isEmpty)
             const Padding(
               padding: EdgeInsets.all(20),
-              child: Text('Keine gespeicherten LAN-Geräte gefunden.'),
+              child: Text(
+                'Keine gespeicherten Smart-Fernbedienungen gefunden.',
+              ),
             ),
         ],
       ),
@@ -325,7 +326,7 @@ class _LanRemoteScreenState extends ConsumerState<LanRemoteScreen> {
         widget.adapterOverride != null
             ? null
             : ref.watch(roomsProvider).value;
-    String label = widget.initialLabel ?? 'LAN-Gerät';
+    String label = widget.initialLabel ?? 'Smart-Fernbedienung';
     LanDevice? foundDevice;
     if (devices != null) {
       for (final device in devices) {
@@ -406,12 +407,13 @@ class _LanRemoteScreenState extends ConsumerState<LanRemoteScreen> {
               child: FilledButton.icon(
                 onPressed: controller.open,
                 style: pillStyle,
-                icon: Icon(
-                  foundDevice?.viaCast == true
-                      ? SimpleIcons.google
-                      : SimpleIcons.android,
-                  size: 18,
-                ),
+                icon: foundDevice != null
+                    ? LanDeviceIcon(device: foundDevice, size: 18)
+                    : Icon(
+                        SimpleIcons.android,
+                        size: 18,
+                        color: LanDeviceIcon.androidGreen,
+                      ),
                 label: Text(
                   label,
                   maxLines: 1,

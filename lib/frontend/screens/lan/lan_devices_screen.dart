@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:simple_icons/simple_icons.dart';
 
 import '../../../backend/lan/android_tv_lan_adapter.dart';
 import '../../../backend/lan/lan_device.dart';
@@ -11,12 +10,12 @@ import '../../../backend/lan/lan_discovery.dart';
 import '../../dialogs/room_picker_dialog.dart';
 import '../../providers/home_providers.dart';
 import '../../providers/lan_providers.dart';
+import '../../widgets/lan_device_icon.dart';
 import '../../utils/feedback.dart';
 
-/// Übersicht der LAN-Geräte: gespeicherte Geräte öffnen,
-/// im Netz suchen (mDNS), neue Geräte per TLS-Kopplung
-/// mit 6-stelligem TV-Code verbinden und Räumen zuordnen.
-class LanDevicesScreen extends ConsumerStatefulWidget {
+/// Vollbild-Route der Smart-Fernbedienungen; der reguläre
+/// Einstieg ist das Bottom-Sheet aus dem Hinzufügen-Flow.
+class LanDevicesScreen extends ConsumerWidget {
   /// Raum, dem neu gekoppelte/hinzugefügte Geräte zugeordnet
   /// werden (aus dem „Fernbedienung hinzufügen“-Flow eines Raums).
   final String? initialRoomId;
@@ -24,10 +23,33 @@ class LanDevicesScreen extends ConsumerStatefulWidget {
   const LanDevicesScreen({super.key, this.initialRoomId});
 
   @override
-  ConsumerState<LanDevicesScreen> createState() => _LanDevicesScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Scaffold(
+      body: SafeArea(
+        child: LanDevicesSheet(initialRoomId: initialRoomId),
+      ),
+    );
+  }
 }
 
-class _LanDevicesScreenState extends ConsumerState<LanDevicesScreen> {
+/// Inhalt für die Smart-Fernbedienungen als Bottom-Sheet:
+/// gespeicherte Geräte öffnen, im Netz suchen (mDNS),
+/// neue Geräte per TLS-Kopplung mit 6-stelligem TV-Code
+/// verbinden und Räumen zuordnen.
+class LanDevicesSheet extends ConsumerStatefulWidget {
+  final String? initialRoomId;
+
+  /// Wird gesetzt, wenn ein Gerät geöffnet wird (Sheet schließt
+  /// sich dann selbst und der Aufrufer navigiert weiter).
+  final ValueChanged<String>? onOpenDevice;
+
+  const LanDevicesSheet({super.key, this.initialRoomId, this.onOpenDevice});
+
+  @override
+  ConsumerState<LanDevicesSheet> createState() => _LanDevicesSheetState();
+}
+
+class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
   StreamSubscription<LanDevice>? _discoverySubscription;
   late final LanDiscoveryService _discovery;
   final Map<String, LanDevice> _found = <String, LanDevice>{};
@@ -99,7 +121,7 @@ class _LanDevicesScreenState extends ConsumerState<LanDevicesScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('LAN-Gerät hinzufügen'),
+        title: const Text('Smart-Fernbedienung hinzufügen'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
@@ -193,9 +215,7 @@ class _LanDevicesScreenState extends ConsumerState<LanDevicesScreen> {
     final roomName = device.roomId == null ? null : roomNames[device.roomId];
     return Card(
       child: ListTile(
-        leading: Icon(
-          device.viaCast ? SimpleIcons.google : SimpleIcons.android,
-        ),
+        leading: LanDeviceIcon(device: device),
         title: Text(device.name),
         subtitle: Text(
           [
@@ -230,7 +250,14 @@ class _LanDevicesScreenState extends ConsumerState<LanDevicesScreen> {
           ],
         ),
         onTap: device.type == LanDeviceType.androidTv
-            ? () => context.push('/lan/${device.id}')
+            ? () {
+                final onOpen = widget.onOpenDevice;
+                if (onOpen != null) {
+                  onOpen(device.id);
+                } else {
+                  context.push('/lan/${device.id}');
+                }
+              }
             : null,
       ),
     );
@@ -250,27 +277,44 @@ class _LanDevicesScreenState extends ConsumerState<LanDevicesScreen> {
         .where((device) => !savedIds.contains(device.id))
         .toList();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('LAN-Geräte'),
-        actions: <Widget>[
-          IconButton(
-            tooltip: 'Erneut suchen',
-            onPressed: _startDiscovery,
-            icon: const Icon(Icons.refresh),
+    return Column(
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+          child: Row(
+            children: <Widget>[
+              IconButton(
+                tooltip: 'Schließen',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close),
+              ),
+              Expanded(
+                child: Text(
+                  'Smart-Fernbedienung',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Erneut suchen',
+                onPressed: _startDiscovery,
+                icon: const Icon(Icons.refresh),
+              ),
+              IconButton(
+                tooltip: 'Gerät manuell hinzufügen',
+                onPressed: () => unawaited(_addManually()),
+                icon: const Icon(Icons.add),
+              ),
+            ],
           ),
-          IconButton(
-            tooltip: 'Gerät manuell hinzufügen',
-            onPressed: () => unawaited(_addManually()),
-            icon: const Icon(Icons.add),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: <Widget>[
-          Text(
-            'Gespeicherte Geräte',
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            children: <Widget>[
+              Text(
+                'Gespeicherte Smart-Fernbedienungen',
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
               color: scheme.onSurfaceVariant,
               fontWeight: FontWeight.w700,
@@ -283,7 +327,7 @@ class _LanDevicesScreenState extends ConsumerState<LanDevicesScreen> {
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 24),
               child: Text(
-                'Noch keine LAN-Geräte gespeichert. '
+                'Noch keine Smart-Fernbedienung gespeichert. '
                 'Geräte im selben WLAN werden unten automatisch gefunden.',
                 textAlign: TextAlign.center,
               ),
@@ -294,7 +338,7 @@ class _LanDevicesScreenState extends ConsumerState<LanDevicesScreen> {
           Row(
             children: <Widget>[
               Text(
-                'Im Netz gefunden',
+                'Im Netzwerk entdeckt',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                   fontWeight: FontWeight.w700,
@@ -315,9 +359,9 @@ class _LanDevicesScreenState extends ConsumerState<LanDevicesScreen> {
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Text(
                 _searching
-                    ? 'Suche läuft … Android-TV- und Google-TV-Geräte '
-                          'im selben WLAN erscheinen hier.'
-                    : 'Keine weiteren Geräte gefunden.',
+                    ? 'Suche läuft … Geräte im selben WLAN '
+                          'erscheinen hier.'
+                    : 'Noch keine Geräte im Netzwerk entdeckt.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: scheme.onSurfaceVariant),
               ),
@@ -326,17 +370,9 @@ class _LanDevicesScreenState extends ConsumerState<LanDevicesScreen> {
             for (final device in foundNew)
               Card(
                 child: ListTile(
-                  leading: Icon(
-                    device.viaCast
-                        ? SimpleIcons.google
-                        : SimpleIcons.android,
-                  ),
+                  leading: LanDeviceIcon(device: device),
                   title: Text(device.name),
-                  subtitle: Text(
-                    device.type == LanDeviceType.googleCast
-                        ? '${device.host} · Cast (nur Anzeige)'
-                        : '${device.host}:${device.port}',
-                  ),
+                  subtitle: Text('${device.host}:${device.port}'),
                   trailing: device.type == LanDeviceType.androidTv
                       ? FilledButton.tonal(
                           onPressed: () => unawaited(_pair(device)),
@@ -345,8 +381,10 @@ class _LanDevicesScreenState extends ConsumerState<LanDevicesScreen> {
                       : null,
                 ),
               ),
-        ],
-      ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

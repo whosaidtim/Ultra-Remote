@@ -5,8 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ultra_remote/backend/lan/android_tv_messages.dart';
 import 'package:ultra_remote/backend/lan/lan_device.dart';
+import 'package:ultra_remote/backend/lan/lan_discovery.dart';
+import 'package:ultra_remote/backend/lan/lan_stores.dart';
 import 'package:ultra_remote/backend/lan/remote_adapter.dart';
 import 'package:ultra_remote/backend/platform/lan_speech.dart';
+import 'package:ultra_remote/frontend/providers/lan_providers.dart';
+import 'package:ultra_remote/frontend/screens/lan/lan_devices_screen.dart';
 import 'package:ultra_remote/frontend/screens/lan/lan_remote_screen.dart';
 import 'package:ultra_remote/frontend/theme/app_theme.dart';
 
@@ -207,6 +211,49 @@ void main() {
         findsOneWidget,
       );
     });
+  });
+
+  testWidgets('Smart-Sheet listet Geräte und meldet Auswahl', (
+    tester,
+  ) async {
+    String? openedId;
+    final device = LanDevice(
+      id: 'mac:aa:bb',
+      name: 'Schlafzimmer',
+      host: '192.168.1.50',
+      port: 6466,
+      type: LanDeviceType.androidTv,
+      paired: true,
+      viaCast: true,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          lanDiscoveryServiceProvider.overrideWithValue(
+            FakeLanDiscoveryService(const <LanDevice>[]),
+          ),
+          lanDeviceStoreProvider.overrideWithValue(
+            InMemoryLanDeviceStore(<LanDevice>[device]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: LanDevicesSheet(onOpenDevice: (id) => openedId = id),
+          ),
+        ),
+      ),
+    );
+    // Kein pumpAndSettle: Der Such-Spinner animiert dauerhaft.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Smart-Fernbedienung'), findsOneWidget);
+    expect(find.text('Im Netzwerk entdeckt'), findsOneWidget);
+    expect(find.text('Schlafzimmer'), findsOneWidget);
+    await tester.tap(find.text('Schlafzimmer'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(openedId, 'mac:aa:bb');
   });
 
   testWidgets('Text-Fallback sendet Enter bei IME-Fehler', (tester) async {

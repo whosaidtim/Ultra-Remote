@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:simple_icons/simple_icons.dart';
 
 import '../../../backend/lan/lan_device.dart';
 import '../../../backend/models/remote_device.dart';
@@ -16,6 +15,7 @@ import '../../providers/home_providers.dart';
 import '../../providers/lan_providers.dart';
 import '../../utils/haptics.dart';
 import '../../widgets/ir_hardware_banner.dart';
+import '../../widgets/lan_device_icon.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/remote_tile.dart';
 import '../../widgets/sort_menu_button.dart';
@@ -224,12 +224,12 @@ class RoomScreen extends ConsumerWidget {
                 ],
               ),
             ),
-          // LAN-Geräte desselben Raums (Hybrid-Raum mit IR).
+          // Smart-Fernbedienungen desselben Raums (Hybrid-Raum mit IR).
           if (lanDevices.isNotEmpty) ...<Widget>[
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 16, 6),
               child: Text(
-                'LAN-Geräte',
+                'Smart-Fernbedienung',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
@@ -244,11 +244,7 @@ class RoomScreen extends ConsumerWidget {
                   for (final device in lanDevices)
                     Card(
                       child: ListTile(
-                        leading: Icon(
-                          device.viaCast
-                              ? SimpleIcons.google
-                              : SimpleIcons.android,
-                        ),
+                        leading: LanDeviceIcon(device: device),
                         title: Text(device.name),
                         subtitle: Text(
                           '${device.host}:${device.port}'

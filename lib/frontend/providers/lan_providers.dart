@@ -91,7 +91,7 @@ final lanAdapterProvider = Provider.family<AndroidTvLanAdapter, String>((
     }
   }
   if (device == null) {
-    throw StateError('LAN-Gerät $deviceId nicht gefunden.');
+    throw StateError('Smart-Fernbedienung $deviceId nicht gefunden.');
   }
   final adapter = AndroidTvLanAdapter(
     device: device,

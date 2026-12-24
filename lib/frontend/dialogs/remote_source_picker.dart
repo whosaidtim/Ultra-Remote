@@ -12,6 +12,7 @@ import '../../backend/repositories/remote_repository.dart';
 import '../../backend/repositories/room_repository.dart';
 import '../../backend/util/button_naming.dart';
 import '../providers/app_providers.dart';
+import '../screens/lan/lan_devices_screen.dart';
 import '../widgets/source_badge.dart';
 import '../utils/feedback.dart';
 import '../utils/haptics.dart';
@@ -30,7 +31,7 @@ enum _RemoteSource {
   /// Komplette Fernbedienung aus der Gerätedatenbank übernehmen.
   database,
 
-  /// LAN-Fernbedienung (Android TV/Google TV) im WLAN koppeln.
+  /// Smart-Fernbedienung im WLAN finden und koppeln.
   lanRemote,
 }
 
@@ -170,14 +171,34 @@ Future<void> showAddRemoteSourceFlow(
   }
 }
 
-/// Ablauf „LAN-Fernbedienung“: Öffnet die LAN-Geräteübersicht
-/// (Suche + Kopplung). Neu gekoppelte Geräte landen direkt in
-/// [roomId] (sofern gesetzt), sonst auf dem Startbildschirm.
+/// Ablauf „Smart-Fernbedienung“: Öffnet die Geräteübersicht
+/// als Bottom-Sheet (Suche + Kopplung, maximal drei Viertel
+/// der Bildschirmhöhe unter der Statusleiste). Neu gekoppelte
+/// Geräte landen direkt in [roomId] (sofern gesetzt), sonst
+/// auf dem Startbildschirm. Tippen auf ein Gerät schließt das
+/// Blatt und öffnet die Fernbedienung.
 Future<void> _showLanRemoteFlow(
   BuildContext context, {
   String? roomId,
 }) async {
-  await context.push('/lan', extra: roomId);
+  final mediaQuery = MediaQuery.of(context);
+  var maxSheetHeight = mediaQuery.size.height * 0.75;
+  final safeMaxHeight = mediaQuery.size.height - mediaQuery.padding.top - 16;
+  if (safeMaxHeight < maxSheetHeight) maxSheetHeight = safeMaxHeight;
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    constraints: BoxConstraints(maxHeight: maxSheetHeight),
+    builder: (sheetContext) => LanDevicesSheet(
+      initialRoomId: roomId,
+      onOpenDevice: (deviceId) {
+        Navigator.of(sheetContext).pop();
+        context.push('/lan/$deviceId');
+      },
+    ),
+  );
 }
 
 /// Legt die neue Fernbedienung an, zeigt die Bestätigungs-Snackbar und
