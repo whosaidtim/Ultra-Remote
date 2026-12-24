@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:multicast_dns/multicast_dns.dart' as mdns;
 
+import 'http_transport.dart';
 import 'lan_device.dart';
 
 /// Gerätesuche im lokalen Netz per mDNS.
@@ -178,9 +180,10 @@ class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
   Stream<LanDevice> discover() {
     late StreamController<LanDevice> controller;
     controller = StreamController<LanDevice>(
-      onCancel: () async {
-        await stop();
-        await controller.close();
+      // Kein await auf controller.close() hier: Das würde mit
+      // dem eigenen onCancel deadlocken.
+      onCancel: () {
+        unawaited(stop());
       },
     );
     unawaited(_start(controller));
@@ -334,6 +337,50 @@ class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
   }
 }
 
+/// Fasst mehrere Discovery-Quellen (mDNS, SSDP) zu einem
+/// gemeinsamen Strom zusammen.
+class CompositeLanDiscoveryService implements LanDiscoveryService {
+  final List<LanDiscoveryService> _services;
+  final List<StreamSubscription<LanDevice>> _subscriptions =
+      <StreamSubscription<LanDevice>>[];
+
+  CompositeLanDiscoveryService(this._services);
+
+  @override
+  Stream<LanDevice> discover() {
+    late StreamController<LanDevice> controller;
+    controller = StreamController<LanDevice>(
+      // Kein await auf controller.close() hier: Das würde mit
+      // dem eigenen onCancel deadlocken.
+      onCancel: () {
+        unawaited(stop());
+      },
+    );
+    for (final service in _services) {
+      _subscriptions.add(
+        service.discover().listen(
+          (device) {
+            if (!controller.isClosed) controller.add(device);
+          },
+          onError: (_) {},
+        ),
+      );
+    }
+    return controller.stream;
+  }
+
+  @override
+  Future<void> stop() async {
+    for (final subscription in _subscriptions) {
+      await subscription.cancel();
+    }
+    _subscriptions.clear();
+    for (final service in _services) {
+      await service.stop();
+    }
+  }
+}
+
 /// Feste Geräte-Liste für Tests und Vorschau.
 class FakeLanDiscoveryService implements LanDiscoveryService {
   final List<LanDevice> devices;
@@ -345,4 +392,471 @@ class FakeLanDiscoveryService implements LanDiscoveryService {
 
   @override
   Future<void> stop() async {}
+}
+
+// ---------------------------------------------------------------------
+// SSDP-Discovery (UPnP) – Ergänzung zu mDNS für Roku, Samsung,
+// Sonos, Panasonic, Denon/Marantz, Yamaha, LG u. a.
+// ---------------------------------------------------------------------
+
+String _xmlUnescape(String value) => value
+    .replaceAll('&amp;', '&')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&apos;', "'");
+
+String? _xmlTagValue(String xml, String tag) {
+  final match = RegExp('<$tag>([^<]+)</$tag>').firstMatch(xml);
+  return match == null ? null : _xmlUnescape(match.group(1)!).trim();
+}
+
+/// Klassifiziert eine SSDP-Antwort anhand von ST/Headern und der
+/// Gerätebeschreibung (reine Funktion, per Test abgesichert).
+/// Gibt `null` zurück, wenn die Plattform unbekannt ist.
+LanDevice? lanDeviceFromSsdp({
+  required String location,
+  required String st,
+  required String server,
+  String? friendlyName,
+  String? modelName,
+  String? manufacturer,
+}) {
+  Uri? uri;
+  try {
+    uri = Uri.parse(location);
+  } on FormatException {
+    return null;
+  }
+  final host = uri.host.trim();
+  if (host.isEmpty) return null;
+  final haystack =
+      '${st.toLowerCase()} ${server.toLowerCase()} '
+      '${(manufacturer ?? '').toLowerCase()} '
+      '${(friendlyName ?? '').toLowerCase()} '
+      '${(modelName ?? '').toLowerCase()}';
+  final LanDeviceType type;
+  final int port;
+  if (haystack.contains('roku')) {
+    type = LanDeviceType.roku;
+    port = 8060;
+  } else if (haystack.contains('samsung') ||
+      haystack.contains('remotercontrolreceiver')) {
+    type = LanDeviceType.samsungTizen;
+    port = 8002;
+  } else if (haystack.contains('sonos')) {
+    type = LanDeviceType.sonos;
+    port = 1400;
+  } else if (haystack.contains('panasonic') || haystack.contains('viera')) {
+    type = LanDeviceType.panasonicViera;
+    port = 1060;
+  } else if (haystack.contains('denon') || haystack.contains('marantz')) {
+    type = LanDeviceType.denonMarantz;
+    port = 80;
+  } else if (haystack.contains('yamaha')) {
+    type = LanDeviceType.yamahaYnca;
+    port = 50000;
+  } else if (haystack.contains('onkyo') || haystack.contains('integra')) {
+    type = LanDeviceType.onkyoEiscp;
+    port = 60128;
+  } else if (haystack.contains('philips')) {
+    type = LanDeviceType.philipsJointSpace;
+    port = 1925;
+  } else if (haystack.contains('sony') || haystack.contains('bravia')) {
+    type = LanDeviceType.sonyBravia;
+    port = 80;
+  } else if (haystack.contains('lge') ||
+      haystack.contains('lg electronics') ||
+      haystack.contains('webos')) {
+    type = LanDeviceType.lgWebOs;
+    port = 3000;
+  } else {
+    return null;
+  }
+  final name =
+      (friendlyName != null && friendlyName.trim().isNotEmpty)
+      ? friendlyName.trim()
+      : (modelName != null && modelName.trim().isNotEmpty
+            ? modelName.trim()
+            : host);
+  return LanDevice(
+    id: LanDevice.stableId(host: host, port: port),
+    name: name,
+    host: host,
+    port: port,
+    type: type,
+    model: modelName?.trim().isNotEmpty == true ? modelName!.trim() : null,
+  );
+}
+
+/// SSDP-Suche im lokalen Netz (Multicast 239.255.255.250:1900):
+/// SEND M-SEARCH, werte Antworten aus und lade bei bekannten
+/// Plattformen die Gerätebeschreibung zur Klassifikation.
+class SsdpLanDiscoveryService implements LanDiscoveryService {
+  final SmartHttpClient _http;
+
+  SsdpLanDiscoveryService({SmartHttpClient? httpClient})
+    : _http = httpClient ?? IoSmartHttpClient();
+
+  RawDatagramSocket? _socket;
+  StreamSubscription<RawSocketEvent>? _subscription;
+  final Set<String> _emittedHosts = <String>{};
+  bool _running = false;
+
+  static const List<String> _searchTargets = <String>[
+    'ssdp:all',
+    'roku:ecp',
+    'urn:samsung.com:device:remoteControlReceiver:1',
+    'urn:upnp-org:device:MediaRenderer:1',
+    'urn:schemas-upnp-org:device:MediaRenderer:1',
+  ];
+
+  @override
+  Stream<LanDevice> discover() {
+    late StreamController<LanDevice> controller;
+    controller = StreamController<LanDevice>(
+      onCancel: () {
+        unawaited(stop());
+      },
+    );
+    unawaited(_start(controller));
+    return controller.stream;
+  }
+
+  Future<void> _start(StreamController<LanDevice> controller) async {
+    try {
+      final socket = await RawDatagramSocket.bind(
+        InternetAddress.anyIPv4,
+        0,
+      );
+      _socket = socket;
+      _running = true;
+      socket.broadcastEnabled = true;
+      _subscription = socket.listen(
+        (event) {
+          if (event == RawSocketEvent.read) {
+            final datagram = socket.receive();
+            if (datagram != null) {
+              unawaited(_handleDatagram(datagram.data, controller));
+            }
+          }
+        },
+        onError: (_) {},
+      );
+      for (final target in _searchTargets) {
+        final packet =
+            'M-SEARCH * HTTP/1.1\r\n'
+            'HOST: 239.255.255.250:1900\r\n'
+            'MAN: "ssdp:discover"\r\n'
+            'MX: 3\r\n'
+            'ST: $target\r\n'
+            '\r\n';
+        socket.send(
+          packet.codeUnits,
+          InternetAddress('239.255.255.250'),
+          1900,
+        );
+      }
+    } catch (_) {
+      // SSDP nicht möglich (kein Netz) – mDNS läuft separat weiter.
+    }
+  }
+
+  Future<void> _handleDatagram(
+    List<int> data,
+    StreamController<LanDevice> controller,
+  ) async {
+    if (!_running || controller.isClosed) return;
+    final text = String.fromCharCodes(data);
+    final headers = <String, String>{};
+    for (final line in text.split('\r\n')) {
+      final colon = line.indexOf(':');
+      if (colon > 0) {
+        headers[line.substring(0, colon).trim().toLowerCase()] = line
+            .substring(colon + 1)
+            .trim();
+      }
+    }
+    final location = headers['location'];
+    final st = headers['st'] ?? '';
+    final server = headers['server'] ?? '';
+    if (location == null || location.isEmpty) return;
+    String? friendlyName;
+    String? modelName;
+    String? manufacturer;
+    try {
+      final response = await _http.get(Uri.parse(location));
+      friendlyName = _xmlTagValue(response.body, 'friendlyName');
+      modelName = _xmlTagValue(response.body, 'modelName');
+      manufacturer = _xmlTagValue(response.body, 'manufacturer');
+    } catch (_) {
+      // Beschreibung nicht ladbar – Klassifikation nur aus Headern.
+    }
+    if (!_running || controller.isClosed) return;
+    final device = lanDeviceFromSsdp(
+      location: location,
+      st: st,
+      server: server,
+      friendlyName: friendlyName,
+      modelName: modelName,
+      manufacturer: manufacturer,
+    );
+    if (device == null) return;
+    if (!_emittedHosts.add(device.host)) return;
+    controller.add(device);
+  }
+
+  @override
+  Future<void> stop() async {
+    _running = false;
+    await _subscription?.cancel();
+    _subscription = null;
+    _socket?.close();
+    _socket = null;
+    _emittedHosts.clear();
+  }
+}
+
+// ---------------------------------------------------------------------
+// Port-Scan-Fallback (wenn mDNS/SSDP blockiert sind)
+// ---------------------------------------------------------------------
+
+/// Ein HTTP-Probe-Ziel der Portsuche (Plattform, Port, Pfad,
+/// Erkennungsmuster oder erwarteter Status).
+class _PortProbe {
+  final LanDeviceType type;
+  final int port;
+  final String path;
+  final RegExp? marker;
+  final int? expectedStatus;
+  final RegExp? nameRegex;
+
+  _PortProbe(
+    this.type,
+    this.port,
+    this.path, {
+    this.marker,
+    this.expectedStatus,
+    this.nameRegex,
+  });
+}
+
+/// Sucht bekannte Smart-Dienste durch sanftes Abtasten der
+/// lokalen Netz-Strecke (HTTP-Probes je Plattform). Nur als
+/// Fallback gedacht, wenn mDNS/SSDP nichts finden.
+class PortScanLanDiscoveryService implements LanDiscoveryService {
+  final SmartHttpClient _http;
+  final Future<List<String>> Function()? hostsProvider;
+  bool _running = false;
+
+  PortScanLanDiscoveryService({
+    SmartHttpClient? httpClient,
+    this.hostsProvider,
+  }) : _http = httpClient ?? IoSmartHttpClient();
+
+  static final List<_PortProbe> _probes = <_PortProbe>[
+    _PortProbe(
+      LanDeviceType.roku,
+      8060,
+      '/query/device-info',
+      marker: _rokuMarker,
+      nameRegex: _rokuName,
+    ),
+    _PortProbe(
+      LanDeviceType.lgWebOs,
+      3000,
+      '/',
+      expectedStatus: 426,
+    ),
+    _PortProbe(
+      LanDeviceType.samsungTizen,
+      8001,
+      '/api/v2/',
+      marker: _samsungMarker,
+      nameRegex: _samsungName,
+    ),
+    _PortProbe(
+      LanDeviceType.sonyBravia,
+      80,
+      '/',
+      marker: _sonyMarker,
+    ),
+    _PortProbe(
+      LanDeviceType.philipsJointSpace,
+      1925,
+      '/6/system/deviceinfo',
+      marker: _philipsMarker,
+    ),
+    _PortProbe(
+      LanDeviceType.panasonicViera,
+      1060,
+      '/',
+      marker: _panasonicMarker,
+    ),
+    _PortProbe(
+      LanDeviceType.kodi,
+      8080,
+      '/',
+      marker: _kodiMarker,
+    ),
+    _PortProbe(
+      LanDeviceType.jellyfin,
+      8096,
+      '/System/Info/Public',
+      marker: _jellyfinMarker,
+      nameRegex: _jellyfinName,
+    ),
+    _PortProbe(
+      LanDeviceType.plex,
+      32400,
+      '/identity',
+      marker: _plexMarker,
+    ),
+    _PortProbe(
+      LanDeviceType.vlc,
+      8080,
+      '/requests/status.xml',
+      expectedStatus: 401,
+    ),
+    _PortProbe(
+      LanDeviceType.sonos,
+      1400,
+      '/status',
+      marker: _sonosMarker,
+    ),
+    _PortProbe(
+      LanDeviceType.denonMarantz,
+      80,
+      '/goform/formiPhoneAppDirect.xml',
+      marker: _denonMarker,
+    ),
+  ];
+
+  static final RegExp _rokuMarker = RegExp(r'roku', caseSensitive: false);
+  static final RegExp _rokuName = RegExp(
+    r'<friendly-device-name>([^<]+)</friendly-device-name>',
+    caseSensitive: false,
+  );
+  static final RegExp _samsungMarker = RegExp(r'"device"\s*:\s*\{');
+  static final RegExp _samsungName = RegExp(r'"name"\s*:\s*"([^"]+)"');
+  static final RegExp _sonyMarker = RegExp(r'sony|bravia', caseSensitive: false);
+  static final RegExp _philipsMarker = RegExp(
+    r'serialnumber|deviceinfo',
+    caseSensitive: false,
+  );
+  static final RegExp _panasonicMarker = RegExp(
+    r'panasonic|viera',
+    caseSensitive: false,
+  );
+  static final RegExp _kodiMarker = RegExp(r'kodi', caseSensitive: false);
+  static final RegExp _jellyfinMarker = RegExp(
+    r'jellyfin|"ProductName"',
+    caseSensitive: false,
+  );
+  static final RegExp _jellyfinName = RegExp(r'"ServerName"\s*:\s*"([^"]+)"');
+  static final RegExp _plexMarker = RegExp(r'plex', caseSensitive: false);
+  static final RegExp _sonosMarker = RegExp(
+    r'ZoneGroup|Sonos',
+    caseSensitive: false,
+  );
+  static final RegExp _denonMarker = RegExp(
+    r'Denon|Marantz|MainZone',
+    caseSensitive: false,
+  );
+
+  Future<List<String>> _localHosts() async {
+    if (hostsProvider != null) return hostsProvider!();
+    final hosts = <String>[];
+    try {
+      for (final iface in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
+        for (final address in iface.addresses) {
+          final parts = address.address.split('.');
+          if (parts.length != 4) continue;
+          final first = int.tryParse(parts[0]) ?? 0;
+          final second = int.tryParse(parts[1]) ?? 0;
+          final isPrivate =
+              first == 10 ||
+              (first == 192 && second == 168) ||
+              (first == 172 && second >= 16 && second <= 31);
+          if (!isPrivate || address.isLoopback) continue;
+          final prefix = parts.sublist(0, 3).join('.');
+          for (var i = 1; i <= 254; i++) {
+            hosts.add('$prefix.$i');
+          }
+          return hosts;
+        }
+      }
+    } catch (_) {
+      // Keine Schnittstelle ermittelbar – leere Liste.
+    }
+    return hosts;
+  }
+
+  @override
+  Stream<LanDevice> discover() {
+    late StreamController<LanDevice> controller;
+    controller = StreamController<LanDevice>(
+      onCancel: () {
+        _running = false;
+      },
+    );
+    unawaited(_scan(controller));
+    return controller.stream;
+  }
+
+  Future<void> _scan(StreamController<LanDevice> controller) async {
+    _running = true;
+    final hosts = await _localHosts();
+    const chunkSize = 24;
+    for (var start = 0; start < hosts.length && _running; start += chunkSize) {
+      final chunk = hosts.skip(start).take(chunkSize);
+      await Future.wait(<Future<void>>[
+        for (final host in chunk) _probeHost(host, controller),
+      ]);
+    }
+    if (!controller.isClosed) unawaited(controller.close());
+  }
+
+  Future<void> _probeHost(
+    String host,
+    StreamController<LanDevice> controller,
+  ) async {
+    for (final probe in _probes) {
+      if (!_running || controller.isClosed) return;
+      try {
+        final uri = Uri.parse('http://$host:${probe.port}${probe.path}');
+        final response = await _http.get(uri);
+        final statusMatches =
+            probe.expectedStatus != null &&
+            response.statusCode == probe.expectedStatus;
+        final markerMatches =
+            probe.marker != null && probe.marker!.hasMatch(response.body);
+        if (!statusMatches && !markerMatches) continue;
+        String? name;
+        final nameRegex = probe.nameRegex;
+        if (nameRegex != null) {
+          name = nameRegex.firstMatch(response.body)?.group(1)?.trim();
+        }
+        if (!controller.isClosed) {
+          controller.add(
+            LanDevice(
+              id: LanDevice.stableId(host: host, port: probe.port),
+              name: (name != null && name.isNotEmpty) ? name : host,
+              host: host,
+              port: probe.port,
+              type: probe.type,
+            ),
+          );
+        }
+        return; // Erster Treffer je Host genügt.
+      } catch (_) {
+        // Host/Port nicht erreichbar – nächste Sonde.
+      }
+    }
+  }
+
+  @override
+  Future<void> stop() async {
+    _running = false;
+  }
 }

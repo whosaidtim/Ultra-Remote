@@ -26,6 +26,15 @@ abstract interface class SmartHttpClient {
     String? contentType,
   });
 
+  /// PUT für Geräte-APIs, die ausdrückliche PUTs erwarten
+  /// (z. B. Philips JointSpace).
+  Future<SmartHttpResponse> put(
+    Uri uri, {
+    Map<String, String> headers = const <String, String>{},
+    String? body,
+    String? contentType,
+  });
+
   Future<void> close();
 }
 
@@ -78,6 +87,14 @@ class IoSmartHttpClient implements SmartHttpClient {
     String? body,
     String? contentType,
   }) => _send('POST', uri, headers, body, contentType);
+
+  @override
+  Future<SmartHttpResponse> put(
+    Uri uri, {
+    Map<String, String> headers = const <String, String>{},
+    String? body,
+    String? contentType,
+  }) => _send('PUT', uri, headers, body, contentType);
 
   @override
   Future<void> close() async {
