@@ -30,6 +30,7 @@ Ultra Remote nutzt den verbauten Infrarot-Blaster deines Smartphones und packt a
 - **22 IR-Protokolle & Signal-Editor** – Unterstützt Pronto-HEX, Raw-Timings und einen eigenen Editor zum Testen und Senden.
 - **Signal-Finder** – Über 830 Marken und mehr als 2.000 Geräteprofile direkt durchsuchen, testen und als eigene Fernbedienung speichern.
 - **Makros & TV-Killer** – Abläufe bündeln oder im TV-Killer-Modus gezielt Power-Codes nach Marke oder universell mit einstellbarem Intervall feuern.
+- **LAN-Fernbedienung (Android TV / Google TV)** – Geräte im WLAN finden, per 6-stelligem Code am TV koppeln und mit Touchpad oder D-Pad, Tastatur- und Spracheingabe steuern – in denselben Räumen wie deine IR-Geräte.
 - **Import, Export & Papierkorb** – Fernbedienungen als `.ultraremote` sichern und teilen, Flipper-`.ir`-Dateien importieren und versehentlich gelöschte Sachen aus dem Papierkorb zurückholen.
 - **Material You & Dynamic Colors** – Passt sich auf Wunsch an dein Wallpaper an oder läuft mit einer von mehreren Fallback-Akzentfarben im Hell-, Dunkel- oder Systemmodus.
 - **Hardware-Check** – Zeigt dir in den Einstellungen direkt an, ob IR-Blaster und Empfänger vorhanden sind und welche Sendefrequenzen (z. B. 30–60 kHz) unterstützt werden.
