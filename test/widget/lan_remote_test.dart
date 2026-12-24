@@ -203,7 +203,7 @@ void main() {
       expect(find.text('Smart-Fernbedienung'), findsOneWidget);
       expect(find.text('Smart-Fernbedienung · WLAN (LAN)'), findsOneWidget);
       expect(
-        find.text('Android TV/Google TV im WLAN finden und koppeln'),
+        find.text('Gerät im WLAN finden, koppeln und steuern'),
         findsOneWidget,
       );
     });

@@ -90,7 +90,6 @@ Future<void> showAddRemoteSourceFlow(
                 ),
               ),
               ListTile(
-                dense: true,
                 leading: const Icon(Icons.add_circle_outline),
                 title: const Text('Neu erstellen'),
                 subtitle: const Text(
@@ -100,7 +99,6 @@ Future<void> showAddRemoteSourceFlow(
                     Navigator.of(sheetContext).pop(_RemoteSource.createNew),
               ),
               ListTile(
-                dense: true,
                 leading: const Icon(Icons.settings_remote),
                 title: const Text('Aus eigener Fernbedienung'),
                 subtitle: const Text(
@@ -110,7 +108,6 @@ Future<void> showAddRemoteSourceFlow(
                     Navigator.of(sheetContext).pop(_RemoteSource.ownRemote),
               ),
               ListTile(
-                dense: true,
                 leading: const Icon(Icons.storage_outlined),
                 title: const Text('Aus Datenbank'),
                 subtitle: const Text(
@@ -127,9 +124,7 @@ Future<void> showAddRemoteSourceFlow(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
                 child: Row(
                   children: <Widget>[
-                    Icon(Icons.wifi, size: 18, color: scheme.primary),
-                    const SizedBox(width: 2),
-                    Icon(Icons.cast_connected, size: 18, color: scheme.primary),
+                    Icon(Icons.wifi, size: 20, color: scheme.primary),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -147,11 +142,10 @@ Future<void> showAddRemoteSourceFlow(
                 ),
               ),
               ListTile(
-                dense: true,
-                leading: const Icon(Icons.cast_connected),
+                leading: const Icon(Icons.wifi),
                 title: const Text('Smart-Fernbedienung'),
                 subtitle: const Text(
-                  'Android TV/Google TV im WLAN finden und koppeln',
+                  'Gerät im WLAN finden, koppeln und steuern',
                 ),
                 onTap: () =>
                     Navigator.of(sheetContext).pop(_RemoteSource.lanRemote),
