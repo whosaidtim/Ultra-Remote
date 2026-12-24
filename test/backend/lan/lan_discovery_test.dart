@@ -46,6 +46,8 @@ void main() {
     expect(device, isNotNull);
     expect(device!.type, LanDeviceType.androidTv);
     expect(device.viaCast, isTrue);
+    expect(device.model, 'Chromecast');
+    expect(lanDeviceTypeLabel(device), 'Chromecast');
     expect(device.port, 6466);
     expect(device.name, 'Schlafzimmer');
     // "md" ist das Modell, keine MAC-Adresse.

@@ -247,7 +247,7 @@ class RoomScreen extends ConsumerWidget {
                         leading: LanDeviceIcon(device: device),
                         title: Text(device.name),
                         subtitle: Text(
-                          '${device.host}:${device.port}'
+                          '${lanDeviceTypeLabel(device)}'
                           '${device.paired ? ' · Gekoppelt' : ' · Nicht gekoppelt'}',
                         ),
                         trailing: device.type == LanDeviceType.androidTv

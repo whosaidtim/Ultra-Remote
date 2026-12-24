@@ -226,7 +226,7 @@ class _LanRemoteScreenState extends ConsumerState<LanRemoteScreen> {
             ListTile(
               leading: LanDeviceIcon(device: device),
               title: Text(device.name),
-              subtitle: Text('${device.host}:${device.port}'),
+              subtitle: Text(lanDeviceTypeLabel(device)),
               trailing: device.id == widget.deviceId
                   ? Icon(Icons.check, color: Theme.of(sheetContext).colorScheme.primary)
                   : null,

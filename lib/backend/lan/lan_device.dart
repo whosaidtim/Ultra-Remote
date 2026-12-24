@@ -43,6 +43,10 @@ class LanDevice {
   /// gefunden wurde (Anzeige: Google-G statt Android-Maskottchen).
   final bool viaCast;
 
+  /// Modellbezeichnung aus dem mDNS-TXT-Eintrag (`md`), wenn
+  /// vorhanden (z. B. „Chromecast“); sonst `null`.
+  final String? model;
+
   const LanDevice({
     required this.id,
     required this.name,
@@ -53,6 +57,7 @@ class LanDevice {
     this.roomId,
     this.paired = false,
     this.viaCast = false,
+    this.model,
   });
 
   /// Stabile Kennung aus MAC (bevorzugt) oder Host/Port.
@@ -74,6 +79,7 @@ class LanDevice {
     bool clearRoom = false,
     bool? paired,
     bool? viaCast,
+    String? model,
   }) {
     return LanDevice(
       id: id,
@@ -85,6 +91,7 @@ class LanDevice {
       roomId: clearRoom ? null : (roomId ?? this.roomId),
       paired: paired ?? this.paired,
       viaCast: viaCast ?? this.viaCast,
+      model: model ?? this.model,
     );
   }
 
@@ -98,6 +105,7 @@ class LanDevice {
     'roomId': roomId,
     'paired': paired,
     'viaCast': viaCast,
+    'model': model,
   };
 
   static LanDevice fromJson(Map<String, dynamic> json) {
@@ -118,6 +126,7 @@ class LanDevice {
       roomId: json['roomId'] as String?,
       paired: json['paired'] == true,
       viaCast: json['viaCast'] == true,
+      model: json['model'] as String?,
     );
   }
 
@@ -132,7 +141,8 @@ class LanDevice {
       other.macAddress == macAddress &&
       other.roomId == roomId &&
       other.paired == paired &&
-      other.viaCast == viaCast;
+      other.viaCast == viaCast &&
+      other.model == model;
 
   @override
   int get hashCode => Object.hash(
@@ -145,7 +155,16 @@ class LanDevice {
     roomId,
     paired,
     viaCast,
+    model,
   );
+}
+
+/// Anzeige-Bezeichnung des Gerätetyps für Listen (Modell aus
+/// dem TXT-Eintrag bevorzugt, sonst Cast- bzw. Android-TV-Art).
+String lanDeviceTypeLabel(LanDevice device) {
+  final model = device.model?.trim() ?? '';
+  if (model.isNotEmpty) return model;
+  return device.viaCast ? 'Chromecast' : 'Android TV';
 }
 
 /// Aktueller Medien-/App-Stand eines LAN-Geräts für die

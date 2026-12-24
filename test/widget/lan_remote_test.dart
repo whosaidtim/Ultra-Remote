@@ -250,6 +250,20 @@ void main() {
     expect(find.text('Smart-Fernbedienung'), findsOneWidget);
     expect(find.text('Im Netzwerk entdeckt'), findsOneWidget);
     expect(find.text('Schlafzimmer'), findsOneWidget);
+    expect(find.text('Chromecast · Gekoppelt'), findsOneWidget);
+
+    // Info-Symbol öffnet die Verbindungsdetails mit IP:Port.
+    await tester.tap(find.byTooltip('Verbindungsdetails'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Verbindungsdetails'), findsOneWidget);
+    expect(find.text('IP:Port: 192.168.1.50:6466'), findsOneWidget);
+    expect(find.text('Typ: Chromecast'), findsOneWidget);
+
+    // Popup per Außentap schließen, dann Gerät antippen.
+    await tester.tapAt(const Offset(30, 500));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Schlafzimmer'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

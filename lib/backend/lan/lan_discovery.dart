@@ -107,6 +107,7 @@ LanDevice lanDeviceFromMdns({
     type: type,
     macAddress: macText.isEmpty ? null : macText,
     viaCast: viaCast,
+    model: txtValue('md').isEmpty ? null : txtValue('md'),
   );
 }
 

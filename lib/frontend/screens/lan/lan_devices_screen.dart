@@ -211,6 +211,57 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
     await ref.read(lanDevicesProvider.notifier).deleteById(device.id);
   }
 
+  /// Info-Symbol mit Verbindungsdetails-Popup (IP:Port, Typ
+  /// und – falls vorhanden – Modell/MAC/Raum/Status).
+  Widget _infoButton(LanDevice device, {String? roomName}) {
+    final scheme = Theme.of(context).colorScheme;
+    final lines = <String>[
+      'IP:Port: ${device.host}:${device.port}',
+      'Typ: ${lanDeviceTypeLabel(device)}',
+      if (device.macAddress != null && device.macAddress!.isNotEmpty)
+        'MAC: ${device.macAddress}',
+      if (roomName != null && roomName.isNotEmpty) 'Raum: $roomName',
+      'Status: ${device.paired ? 'Gekoppelt' : 'Nicht gekoppelt'}',
+    ];
+    return MenuAnchor(
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll<Color>(scheme.primaryContainer),
+        minimumSize: const WidgetStatePropertyAll<Size>(Size(240, 0)),
+        shape: const WidgetStatePropertyAll<OutlinedBorder>(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(16)),
+          ),
+        ),
+      ),
+      builder: (context, controller, child) => IconButton(
+        tooltip: 'Verbindungsdetails',
+        onPressed: controller.open,
+        icon: const Icon(Icons.info_outline, size: 20),
+      ),
+      menuChildren: <Widget>[
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Verbindungsdetails',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: scheme.onPrimaryContainer,
+                ),
+              ),
+              const SizedBox(height: 6),
+              for (final line in lines)
+                Text(line, style: TextStyle(color: scheme.onPrimaryContainer)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _savedTile(LanDevice device, Map<String, String> roomNames) {
     final roomName = device.roomId == null ? null : roomNames[device.roomId];
     return Card(
@@ -219,14 +270,18 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
         title: Text(device.name),
         subtitle: Text(
           [
-            '${device.host}:${device.port}',
+            lanDeviceTypeLabel(device),
             ?roomName,
             device.paired ? 'Gekoppelt' : 'Nicht gekoppelt',
           ].join(' · '),
         ),
-        trailing: MenuAnchor(
-          builder: (context, controller, child) => IconButton(
-            tooltip: 'Optionen',
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            _infoButton(device, roomName: roomName),
+            MenuAnchor(
+              builder: (context, controller, child) => IconButton(
+                tooltip: 'Optionen',
             onPressed: controller.open,
             icon: const Icon(Icons.more_vert),
           ),
@@ -246,6 +301,8 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
               leadingIcon: const Icon(Icons.delete_outline),
               onPressed: () => unawaited(_delete(device)),
               child: const Text('Entfernen'),
+            ),
+              ],
             ),
           ],
         ),
@@ -372,13 +429,18 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
                 child: ListTile(
                   leading: LanDeviceIcon(device: device),
                   title: Text(device.name),
-                  subtitle: Text('${device.host}:${device.port}'),
-                  trailing: device.type == LanDeviceType.androidTv
-                      ? FilledButton.tonal(
+                  subtitle: Text(lanDeviceTypeLabel(device)),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      _infoButton(device),
+                      if (device.type == LanDeviceType.androidTv)
+                        FilledButton.tonal(
                           onPressed: () => unawaited(_pair(device)),
                           child: const Text('Koppeln'),
-                        )
-                      : null,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ],
