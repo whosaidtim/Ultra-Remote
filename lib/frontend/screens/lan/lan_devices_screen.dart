@@ -51,9 +51,11 @@ class LanDevicesSheet extends ConsumerStatefulWidget {
 
 class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
   StreamSubscription<LanDevice>? _discoverySubscription;
+  StreamSubscription<LanDevice>? _scanSubscription;
   late final LanDiscoveryService _discovery;
   final Map<String, LanDevice> _found = <String, LanDevice>{};
   bool _searching = false;
+  bool _scanning = false;
 
   @override
   void initState() {
@@ -66,6 +68,7 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
   @override
   void dispose() {
     _discoverySubscription?.cancel();
+    _scanSubscription?.cancel();
     unawaited(_discovery.stop());
     super.dispose();
   }
@@ -79,12 +82,52 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
     _discoverySubscription = _discovery.discover().listen(
       (device) {
         if (!mounted) return;
-        setState(() => _found[device.id] = device);
+        setState(() {
+          // Dedupe je Host (mDNS- und SSDP-Fund desselben Geräts).
+          _found.removeWhere((_, existing) => existing.host == device.host);
+          _found[device.id] = device;
+        });
       },
       onError: (_) {
         if (mounted) setState(() => _searching = false);
       },
     );
+  }
+
+  /// Port-Scan als Fallback, wenn mDNS/SSDP nichts finden.
+  void _startPortScan() {
+    if (_scanning) return;
+    setState(() => _scanning = true);
+    final scan = ref.read(lanPortScanServiceProvider);
+    _scanSubscription = scan.discover().listen(
+      (device) {
+        if (!mounted) return;
+        setState(() {
+          _found.removeWhere((_, existing) => existing.host == device.host);
+          _found[device.id] = device;
+        });
+      },
+      onDone: () {
+        if (mounted) setState(() => _scanning = false);
+      },
+      onError: (_) {
+        if (mounted) setState(() => _scanning = false);
+      },
+    );
+  }
+
+  Future<void> _saveFound(LanDevice device) async {
+    await ref
+        .read(lanDevicesProvider.notifier)
+        .upsert(
+          device.copyWith(
+            roomId: widget.initialRoomId,
+            clearRoom: widget.initialRoomId == null,
+          ),
+        );
+    if (mounted) {
+      showAppSnackBar(context, '„${device.name}“ wurde gespeichert.', success: true);
+    }
   }
 
   Future<void> _pair(LanDevice device) async {
@@ -118,26 +161,149 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
   Future<void> _addManually() async {
     final nameController = TextEditingController();
     final hostController = TextEditingController();
+    final portController = TextEditingController(text: '6466');
+    final macController = TextEditingController();
+    final secretController = TextEditingController();
+    var selectedType = LanDeviceType.androidTv;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Smart-Fernbedienung hinzufügen'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                DropdownMenu<LanDeviceType>(
+                  initialSelection: selectedType,
+                  expandedInsets: EdgeInsets.zero,
+                  label: const Text('Plattform'),
+                  dropdownMenuEntries: <DropdownMenuEntry<LanDeviceType>>[
+                    for (final type in _manualPlatformTypes)
+                      DropdownMenuEntry<LanDeviceType>(
+                        value: type,
+                        label: _platformLabel(type),
+                      ),
+                  ],
+                  onSelected: (type) {
+                    if (type == null) return;
+                    setDialogState(() => selectedType = type);
+                    portController.text = '${_defaultPort(type)}';
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(labelText: 'Name'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: hostController,
+                  decoration: const InputDecoration(
+                    labelText: 'IP-Adresse oder Hostname',
+                    hintText: '192.168.1.50',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: TextField(
+                        controller: portController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Port'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: macController,
+                        decoration: const InputDecoration(
+                          labelText: 'MAC (für Wake-on-LAN, optional)',
+                          hintText: 'AA:BB:CC:DD:EE:FF',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: secretController,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    labelText: _secretLabelForType(selectedType),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Hinzufügen'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final host = hostController.text.trim();
+    final name = nameController.text.trim();
+    final port = int.tryParse(portController.text.trim()) ?? _defaultPort(selectedType);
+    final mac = macController.text.trim();
+    final secret = secretController.text.trim();
+    final type = selectedType;
+    Future<void>.delayed(const Duration(milliseconds: 400), () {
+      nameController.dispose();
+      hostController.dispose();
+      portController.dispose();
+      macController.dispose();
+      secretController.dispose();
+    });
+    if (confirmed != true || host.isEmpty || !mounted) return;
+    final device = LanDevice(
+      id: LanDevice.stableId(macAddress: mac.isEmpty ? null : mac, host: host, port: port),
+      name: name.isEmpty ? host : name,
+      host: host,
+      port: port,
+      type: type,
+      macAddress: mac.isEmpty ? null : mac,
+      roomId: widget.initialRoomId,
+    );
+    await ref.read(lanDevicesProvider.notifier).upsert(device);
+    final secretKey = _secretKeyForType(type);
+    if (secretKey != null && secret.isNotEmpty) {
+      await ref.read(lanSecretStoreProvider).saveSecret(device.id, secretKey, secret);
+    }
+    if (mounted) {
+      showAppSnackBar(
+        context,
+        type == LanDeviceType.androidTv
+            ? 'Gerät gespeichert. Jetzt koppeln.'
+            : 'Gerät gespeichert.',
+      );
+    }
+  }
+
+  Future<void> _editCredentials(LanDevice device) async {
+    final secretKey = _secretKeyForType(device.type);
+    if (secretKey == null) return;
+    final secretStore = ref.read(lanSecretStoreProvider);
+    final current = await secretStore.loadSecret(device.id, secretKey) ?? '';
+    if (!mounted) return;
+    final controller = TextEditingController(text: current);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Smart-Fernbedienung hinzufügen'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            TextField(
-              controller: nameController,
-              decoration: const InputDecoration(labelText: 'Name'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: hostController,
-              decoration: const InputDecoration(
-                labelText: 'IP-Adresse oder Hostname',
-                hintText: '192.168.1.50',
-              ),
-            ),
-          ],
+        title: const Text('Zugangsdaten bearbeiten'),
+        content: TextField(
+          controller: controller,
+          obscureText: true,
+          autofocus: true,
+          decoration: InputDecoration(labelText: _secretLabelForType(device.type)),
         ),
         actions: <Widget>[
           TextButton(
@@ -146,28 +312,22 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Hinzufügen'),
+            child: const Text('Speichern'),
           ),
         ],
       ),
     );
-    final host = hostController.text.trim();
-    final name = nameController.text.trim();
-    nameController.dispose();
-    hostController.dispose();
-    if (confirmed != true || host.isEmpty || !mounted) return;
-    const port = 6466;
-    final device = LanDevice(
-      id: LanDevice.stableId(host: host, port: port),
-      name: name.isEmpty ? host : name,
-      host: host,
-      port: port,
-      type: LanDeviceType.androidTv,
-      roomId: widget.initialRoomId,
-    );
-    await ref.read(lanDevicesProvider.notifier).upsert(device);
-    if (mounted) {
-      showAppSnackBar(context, 'Gerät gespeichert. Jetzt koppeln.');
+    final value = controller.text.trim();
+    Future<void>.delayed(const Duration(milliseconds: 400), controller.dispose);
+    if (confirmed != true || !mounted) return;
+    if (value.isEmpty) {
+      await secretStore.deleteSecrets(device.id);
+      if (!mounted) return;
+      showAppSnackBar(context, 'Zugangsdaten für „${device.name}“ gelöscht.');
+    } else {
+      await secretStore.saveSecret(device.id, secretKey, value);
+      if (!mounted) return;
+      showAppSnackBar(context, 'Zugangsdaten gespeichert.', success: true);
     }
   }
 
@@ -356,6 +516,12 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
                 onPressed: () => unawaited(_pair(device)),
                 child: const Text('Jetzt koppeln'),
               ),
+            if (_secretKeyForType(device.type) != null)
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.key_outlined),
+                onPressed: () => unawaited(_editCredentials(device)),
+                child: const Text('Zugangsdaten bearbeiten'),
+              ),
             MenuItemButton(
               leadingIcon: const Icon(Icons.delete_outline),
               onPressed: () => unawaited(_delete(device)),
@@ -365,7 +531,7 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
             ),
           ],
         ),
-        onTap: device.type == LanDeviceType.androidTv
+        onTap: device.type != LanDeviceType.googleCast
             ? () {
                 final onOpen = widget.onOpenDevice;
                 if (onOpen != null) {
@@ -416,6 +582,11 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
                 tooltip: 'Erneut suchen',
                 onPressed: _startDiscovery,
                 icon: const Icon(Icons.refresh),
+              ),
+              IconButton(
+                tooltip: 'Netzwerk durchsuchen (Scan)',
+                onPressed: _scanning ? null : _startPortScan,
+                icon: const Icon(Icons.radar),
               ),
               IconButton(
                 tooltip: 'Gerät manuell hinzufügen',
@@ -497,6 +668,11 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
                         FilledButton.tonal(
                           onPressed: () => unawaited(_pair(device)),
                           child: const Text('Koppeln'),
+                        )
+                      else if (device.type != LanDeviceType.googleCast)
+                        FilledButton.tonal(
+                          onPressed: () => unawaited(_saveFound(device)),
+                          child: const Text('Hinzufügen'),
                         ),
                     ],
                   ),
@@ -663,3 +839,83 @@ class _PairingDialogState extends State<_PairingDialog> {
     );
   }
 }
+
+const List<LanDeviceType> _manualPlatformTypes = <LanDeviceType>[
+  LanDeviceType.androidTv,
+  LanDeviceType.roku,
+  LanDeviceType.lgWebOs,
+  LanDeviceType.samsungTizen,
+  LanDeviceType.sonyBravia,
+  LanDeviceType.philipsJointSpace,
+  LanDeviceType.panasonicViera,
+  LanDeviceType.kodi,
+  LanDeviceType.jellyfin,
+  LanDeviceType.plex,
+  LanDeviceType.vlc,
+  LanDeviceType.sonos,
+  LanDeviceType.denonMarantz,
+  LanDeviceType.yamahaYnca,
+  LanDeviceType.onkyoEiscp,
+];
+
+String _platformLabel(LanDeviceType type) => switch (type) {
+  LanDeviceType.androidTv => 'Android TV / Google TV',
+  LanDeviceType.googleCast => 'Chromecast',
+  LanDeviceType.roku => 'Roku',
+  LanDeviceType.lgWebOs => 'LG webOS',
+  LanDeviceType.samsungTizen => 'Samsung TV (Tizen)',
+  LanDeviceType.sonyBravia => 'Sony BRAVIA',
+  LanDeviceType.philipsJointSpace => 'Philips TV',
+  LanDeviceType.panasonicViera => 'Panasonic VIERA',
+  LanDeviceType.kodi => 'Kodi',
+  LanDeviceType.jellyfin => 'Jellyfin',
+  LanDeviceType.plex => 'Plex',
+  LanDeviceType.vlc => 'VLC',
+  LanDeviceType.sonos => 'Sonos',
+  LanDeviceType.denonMarantz => 'Denon/Marantz AVR',
+  LanDeviceType.yamahaYnca => 'Yamaha AVR',
+  LanDeviceType.onkyoEiscp => 'Onkyo AVR',
+};
+
+int _defaultPort(LanDeviceType type) => switch (type) {
+  LanDeviceType.androidTv => 6466,
+  LanDeviceType.googleCast => 8009,
+  LanDeviceType.roku => 8060,
+  LanDeviceType.lgWebOs => 3000,
+  LanDeviceType.samsungTizen => 8002,
+  LanDeviceType.sonyBravia => 80,
+  LanDeviceType.philipsJointSpace => 1925,
+  LanDeviceType.panasonicViera => 1060,
+  LanDeviceType.kodi => 8080,
+  LanDeviceType.jellyfin => 8096,
+  LanDeviceType.plex => 32400,
+  LanDeviceType.vlc => 8080,
+  LanDeviceType.sonos => 1400,
+  LanDeviceType.denonMarantz => 80,
+  LanDeviceType.yamahaYnca => 50000,
+  LanDeviceType.onkyoEiscp => 60128,
+};
+
+String? _secretKeyForType(LanDeviceType type) => switch (type) {
+  LanDeviceType.lgWebOs => 'client_key',
+  LanDeviceType.samsungTizen => 'token',
+  LanDeviceType.sonyBravia => 'psk',
+  LanDeviceType.philipsJointSpace ||
+  LanDeviceType.kodi => 'basic_auth',
+  LanDeviceType.jellyfin ||
+  LanDeviceType.plex => 'token',
+  LanDeviceType.vlc => 'password',
+  _ => null,
+};
+
+String _secretLabelForType(LanDeviceType type) => switch (type) {
+  LanDeviceType.lgWebOs => 'client-key (optional)',
+  LanDeviceType.samsungTizen => 'Token (optional)',
+  LanDeviceType.sonyBravia => 'PSK (optional)',
+  LanDeviceType.philipsJointSpace ||
+  LanDeviceType.kodi => 'Zugangsdaten user:pass (optional)',
+  LanDeviceType.jellyfin ||
+  LanDeviceType.plex => 'API-Token (optional)',
+  LanDeviceType.vlc => 'Passwort (optional)',
+  _ => 'Zugangsdaten (optional)',
+};

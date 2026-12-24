@@ -17,15 +17,23 @@ import 'package:ultra_remote/frontend/theme/app_theme.dart';
 import 'app_smoke_test.dart' as smoke;
 
 class _FakeAdapter extends DeviceRemoteAdapter {
+  RemoteCapabilities caps = const RemoteCapabilities(
+    supportsDpad: true,
+    supportsTouchpad: true,
+    supportsKeyboard: true,
+    supportsVolume: true,
+    supportsNowPlaying: true,
+    supportsPlayback: true,
+  );
+  final List<String> inputs = <String>[];
+
   @override
-  RemoteCapabilities get capabilities => const RemoteCapabilities(
-        supportsDpad: true,
-        supportsTouchpad: true,
-        supportsKeyboard: true,
-        supportsVolume: true,
-        supportsNowPlaying: true,
-        supportsPlayback: true,
-      );
+  RemoteCapabilities get capabilities => caps;
+
+  @override
+  Future<void> selectInput(String inputId) async {
+    inputs.add(inputId);
+  }
   final StreamController<MediaInfo> _media =
       StreamController<MediaInfo>.broadcast();
   final StreamController<bool> _connection =
@@ -277,6 +285,25 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(openedId, 'mac:aa:bb');
+  });
+
+  testWidgets('Nur unterstützte Elemente ohne D-Pad (AVR)', (tester) async {
+    final adapter = _FakeAdapter()
+      ..caps = const RemoteCapabilities(
+        supportsVolume: true,
+        supportsDiscreteInputs: true,
+        discreteInputs: <String>['HDMI1', 'TV'],
+      );
+    await _pumpRemote(tester, adapter);
+    // Kein D-Pad, kein Mikrofon, keine Wiedergabe-Zeile.
+    expect(find.byIcon(Icons.keyboard_arrow_up), findsNothing);
+    expect(find.byTooltip('Spracheingabe'), findsNothing);
+    expect(find.byIcon(Icons.play_arrow), findsNothing);
+    // Stattdessen Eingänge zur Auswahl.
+    expect(find.text('HDMI1'), findsOneWidget);
+    await tester.tap(find.text('HDMI1'));
+    await tester.pumpAndSettle();
+    expect(adapter.inputs, <String>['HDMI1']);
   });
 
   testWidgets('Text-Fallback sendet Enter bei IME-Fehler', (tester) async {

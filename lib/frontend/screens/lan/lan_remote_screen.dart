@@ -9,6 +9,7 @@ import '../../../backend/lan/android_tv_lan_adapter.dart';
 import '../../../backend/lan/android_tv_messages.dart';
 import '../../../backend/lan/lan_device.dart';
 import '../../../backend/lan/remote_adapter.dart';
+import '../../../backend/lan/wake_on_lan.dart';
 import '../../../backend/platform/lan_speech.dart';
 import '../../providers/home_providers.dart';
 import '../../widgets/lan_device_icon.dart';
@@ -62,6 +63,8 @@ class _LanRemoteScreenState extends ConsumerState<LanRemoteScreen> {
   double _swipeDy = 0;
   Timer? _volumeTimer;
   Timer? _heardTimer;
+  Timer? _nowPlayingTimer;
+  final Map<int, bool> _zoneOn = <int, bool>{1: true, 2: false, 3: false};
   final MenuController _menuController = MenuController();
   final List<StreamSubscription<dynamic>> _subscriptions =
       <StreamSubscription<dynamic>>[];
@@ -77,6 +80,14 @@ class _LanRemoteScreenState extends ConsumerState<LanRemoteScreen> {
     _speech = widget.speechOverride ?? ref.read(lanSpeechServiceProvider);
     _connected = _adapter.isConnected;
     _media = _adapter.currentMedia;
+    _mode = _adapter.capabilities.supportsTouchpad
+        ? LanControlMode.swipe
+        : LanControlMode.dpad;
+    if (_adapter.capabilities.supportsNowPlaying) {
+      _nowPlayingTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+        unawaited(_refreshNowPlaying());
+      });
+    }
     _subscriptions.add(
       _adapter.mediaStream.listen((media) {
         if (mounted) setState(() => _media = media);
@@ -96,6 +107,7 @@ class _LanRemoteScreenState extends ConsumerState<LanRemoteScreen> {
   void dispose() {
     _volumeTimer?.cancel();
     _heardTimer?.cancel();
+    _nowPlayingTimer?.cancel();
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
@@ -105,16 +117,107 @@ class _LanRemoteScreenState extends ConsumerState<LanRemoteScreen> {
   Future<void> _connect() async {
     try {
       await _adapter.connect();
+      await _markPaired();
+      await _refreshNowPlaying();
     } on LanRemoteException catch (error) {
-      if (mounted) showAppSnackBar(context, error.message, error: true);
+      if (mounted) _showConnectError(error.message);
     } catch (_) {
       if (mounted) {
-        showAppSnackBar(
-          context,
-          'Verbindung zum TV konnte nicht aufgebaut werden.',
-          error: true,
-        );
+        _showConnectError('Verbindung zum Gerät konnte nicht aufgebaut werden.');
       }
+    }
+  }
+
+  void _showConnectError(String message) {
+    final needsRepair =
+        message.contains('erneut koppeln') ||
+        message.contains('abgelehnt') ||
+        message.contains('Token');
+    showAppSnackBar(
+      context,
+      message,
+      error: true,
+      action: needsRepair
+          ? SnackBarAction(
+              label: 'Erneut koppeln',
+              onPressed: () => context.push('/lan'),
+            )
+          : null,
+    );
+  }
+
+  Future<void> _refreshNowPlaying() async {
+    try {
+      final media = await _adapter.refreshNowPlaying();
+      if (mounted && media.hasData) setState(() => _media = media);
+    } catch (_) {
+      // Standby/keine Wiedergabe – Now-Playing bleibt wie bisher.
+    }
+  }
+
+  LanDevice? _currentDevice() {
+    try {
+      final devices = ref.read(lanDevicesProvider).value ?? const <LanDevice>[];
+      for (final device in devices) {
+        if (device.id == widget.deviceId) return device;
+      }
+    } catch (_) {
+      // Provider nicht verfügbar (Tests) – einfach weitermachen.
+    }
+    return null;
+  }
+
+  Future<void> _markPaired() async {
+    if (widget.adapterOverride != null) return;
+    final device = _currentDevice();
+    if (device == null || device.paired) return;
+    try {
+      await ref
+          .read(lanDevicesProvider.notifier)
+          .upsert(device.copyWith(paired: true));
+    } catch (_) {
+      // Read-only in Tests – ignorieren.
+    }
+  }
+
+  Future<void> _powerPressed() async {
+    final caps = _adapter.capabilities;
+    final device = _currentDevice();
+    if (!_connected &&
+        caps.supportsWakeOnLan &&
+        device?.macAddress != null &&
+        device!.macAddress!.isNotEmpty) {
+      try {
+        await WakeOnLanService().send(device.macAddress!);
+        if (mounted) {
+          showAppSnackBar(context, 'Aufweck-Signal gesendet.', success: true);
+        }
+        await Future<void>.delayed(const Duration(seconds: 1));
+        if (mounted) await _connect();
+        return;
+      } on LanRemoteException catch (error) {
+        if (mounted) showAppSnackBar(context, error.message, error: true);
+        return;
+      }
+    }
+    await _sendKey(RemoteKey.power);
+  }
+
+  Future<void> _selectInput(String inputId) async {
+    try {
+      await _adapter.selectInput(inputId);
+    } on LanRemoteException catch (error) {
+      if (mounted) showAppSnackBar(context, error.message, error: true);
+    }
+  }
+
+  Future<void> _toggleZone(int zone) async {
+    final next = !(_zoneOn[zone] ?? zone == 1);
+    try {
+      await _adapter.setZonePower(zone, next);
+      if (mounted) setState(() => _zoneOn[zone] = next);
+    } on LanRemoteException catch (error) {
+      if (mounted) showAppSnackBar(context, error.message, error: true);
     }
   }
 
@@ -375,29 +478,33 @@ class _LanRemoteScreenState extends ConsumerState<LanRemoteScreen> {
           },
           child: const Text('Verbindung trennen'),
         ),
-        const Divider(height: 1),
-        MenuItemButton(
-          leadingIcon: const Icon(Icons.swipe),
-          onPressed: () => setState(() => _mode = LanControlMode.swipe),
-          child: Row(
-            children: <Widget>[
-              const Expanded(child: Text('Swipe-Steuerung')),
-              if (_mode == LanControlMode.swipe)
-                Icon(Icons.check, color: scheme.primary),
-            ],
+        if (_adapter.capabilities.supportsTouchpad ||
+            _adapter.capabilities.supportsDpad)
+          const Divider(height: 1),
+        if (_adapter.capabilities.supportsTouchpad)
+          MenuItemButton(
+            leadingIcon: const Icon(Icons.swipe),
+            onPressed: () => setState(() => _mode = LanControlMode.swipe),
+            child: Row(
+              children: <Widget>[
+                const Expanded(child: Text('Swipe-Steuerung')),
+                if (_mode == LanControlMode.swipe)
+                  Icon(Icons.check, color: scheme.primary),
+              ],
+            ),
           ),
-        ),
-        MenuItemButton(
-          leadingIcon: const Icon(Icons.explore_outlined),
-          onPressed: () => setState(() => _mode = LanControlMode.dpad),
-          child: Row(
-            children: <Widget>[
-              const Expanded(child: Text('D-Pad-Steuerung')),
-              if (_mode == LanControlMode.dpad)
-                Icon(Icons.check, color: scheme.primary),
-            ],
+        if (_adapter.capabilities.supportsDpad)
+          MenuItemButton(
+            leadingIcon: const Icon(Icons.explore_outlined),
+            onPressed: () => setState(() => _mode = LanControlMode.dpad),
+            child: Row(
+              children: <Widget>[
+                const Expanded(child: Text('D-Pad-Steuerung')),
+                if (_mode == LanControlMode.dpad)
+                  Icon(Icons.check, color: scheme.primary),
+              ],
+            ),
           ),
-        ),
       ],
       builder: (context, controller, child) {
         return Row(
@@ -442,7 +549,9 @@ class _LanRemoteScreenState extends ConsumerState<LanRemoteScreen> {
   }
 
   Widget _nowPlayingBar(ColorScheme scheme) {
-    if (!_media.hasData) return const SizedBox.shrink();
+    if (!_adapter.capabilities.supportsNowPlaying || !_media.hasData) {
+      return const SizedBox.shrink();
+    }
     final title =
         _media.appLabel ??
         _media.appPackage ??
@@ -665,6 +774,79 @@ class _LanRemoteScreenState extends ConsumerState<LanRemoteScreen> {
     );
   }
 
+  Widget _centerContent(ColorScheme scheme) {
+    final caps = _adapter.capabilities;
+    if (caps.supportsTouchpad && _mode == LanControlMode.swipe) {
+      return _swipePad(scheme);
+    }
+    if (caps.supportsDpad) {
+      return _dpad(scheme);
+    }
+    return _inputsPanel(scheme);
+  }
+
+  /// Mitte für Adapter ohne D-Pad/Touchpad: diskrete Eingänge
+  /// und (bei AV-Receivern) Zonen-Schalter.
+  Widget _inputsPanel(ColorScheme scheme) {
+    final caps = _adapter.capabilities;
+    final avr = _adapter is AvrRemoteAdapter ? _adapter : null;
+    return SingleChildScrollView(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              Icons.speaker_outlined,
+              size: 48,
+              color: scheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 12),
+            if (_media.hasData) ...<Widget>[
+              Text(
+                _media.appLabel ?? _media.appPackage ?? 'Bereit',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+            ],
+            if (caps.discreteInputs.isNotEmpty) ...<Widget>[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: <Widget>[
+                  for (final input in caps.discreteInputs)
+                    FilledButton.tonal(
+                      onPressed: () => unawaited(_selectInput(input)),
+                      child: Text(input),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+            if (avr != null)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: <Widget>[
+                  for (final zone in avr.zones)
+                    FilledButton.tonalIcon(
+                      onPressed: () => unawaited(_toggleZone(zone)),
+                      icon: const Icon(Icons.speaker),
+                      label: Text(
+                        'Zone $zone ${(_zoneOn[zone] ?? zone == 1) ? 'aus' : 'ein'}',
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _volumePill({
     required IconData icon,
     required String tooltip,
@@ -714,13 +896,17 @@ class _LanRemoteScreenState extends ConsumerState<LanRemoteScreen> {
                     },
                   ),
                   Expanded(child: Center(child: _pillButton(scheme))),
-                  _circleButton(
-                    icon: Icons.power_settings_new,
-                    tooltip: 'Ein/Aus',
-                    size: 48,
-                    iconSize: 24,
-                    onPressed: () => unawaited(_sendKey(RemoteKey.power)),
-                  ),
+                  if (_adapter.capabilities.supportsPowerOff ||
+                      _adapter.capabilities.supportsWakeOnLan)
+                    _circleButton(
+                      icon: Icons.power_settings_new,
+                      tooltip: 'Ein/Aus',
+                      size: 48,
+                      iconSize: 24,
+                      onPressed: () => unawaited(_powerPressed()),
+                    )
+                  else
+                    const SizedBox(width: 48, height: 48),
                 ],
               ),
             ),
@@ -754,36 +940,93 @@ class _LanRemoteScreenState extends ConsumerState<LanRemoteScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Stack(
                   children: <Widget>[
-                    Positioned.fill(
-                      child: _mode == LanControlMode.swipe
-                          ? _swipePad(scheme)
-                          : _dpad(scheme),
-                    ),
-                    Positioned(
-                      right: 12,
-                      bottom: 12,
-                      child: IconButton.filledTonal(
-                        tooltip: 'Tastatur',
-                        onPressed: _showKeyboardDialog,
-                        icon: const Icon(Icons.keyboard_outlined),
+                    Positioned.fill(child: _centerContent(scheme)),
+                    if (_adapter.capabilities.supportsKeyboard)
+                      Positioned(
+                        right: 12,
+                        bottom: 12,
+                        child: IconButton.filledTonal(
+                          tooltip: 'Tastatur',
+                          onPressed: _showKeyboardDialog,
+                          icon: const Icon(Icons.keyboard_outlined),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 16),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
+            if (_adapter.capabilities.supportsPlayback &&
+                !_adapter.capabilities.supportsTouchpad)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    _circleButton(
+                      icon: Icons.skip_previous,
+                      tooltip: 'Zurückspulen',
+                      size: 56,
+                      onPressed: () =>
+                          unawaited(_sendKey(RemoteKey.mediaPrev)),
+                    ),
+                    const SizedBox(width: 16),
+                    _circleButton(
+                      icon: Icons.play_arrow,
+                      tooltip: 'Wiedergabe/Pause',
+                      size: 56,
+                      onPressed: () =>
+                          unawaited(_sendKey(RemoteKey.mediaPlayPause)),
+                    ),
+                    const SizedBox(width: 16),
+                    _circleButton(
+                      icon: Icons.skip_next,
+                      tooltip: 'Weiter',
+                      size: 56,
+                      onPressed: () =>
+                          unawaited(_sendKey(RemoteKey.mediaNext)),
+                    ),
+                  ],
+                ),
+              ),
+            if (_adapter.capabilities.supportsChannels &&
+                !_adapter.capabilities.supportsTouchpad)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    _volumePill(
+                      icon: Icons.keyboard_arrow_down,
+                      tooltip: 'Kanal −',
+                      key: RemoteKey.channelDown,
+                      width: 132,
+                    ),
+                    const SizedBox(width: 12),
+                    _volumePill(
+                      icon: Icons.keyboard_arrow_up,
+                      tooltip: 'Kanal +',
+                      key: RemoteKey.channelUp,
+                      width: 132,
+                    ),
+                  ],
+                ),
+              ),
+            if (_adapter.capabilities.supportsDpad ||
+                _adapter.capabilities.supportsKeyboard)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
-                  _circleButton(
+                  if (_adapter.capabilities.supportsDpad)
+                    _circleButton(
                     icon: Icons.arrow_back,
                     tooltip: 'Zurück',
                     onPressed: () => unawaited(_sendKey(RemoteKey.back)),
                   ),
-                  Material(
+                  if (_adapter.capabilities.supportsDpad)
+                    Material(
                     color: scheme.surfaceContainerLowest,
                     borderRadius: BorderRadius.circular(42),
                     clipBehavior: Clip.antiAlias,
@@ -804,7 +1047,8 @@ class _LanRemoteScreenState extends ConsumerState<LanRemoteScreen> {
                       ),
                     ),
                   ),
-                  _circleButton(
+                  if (_adapter.capabilities.supportsKeyboard)
+                    _circleButton(
                     icon: _listening ? Icons.mic : Icons.mic_none,
                     tooltip: 'Spracheingabe',
                     active: _listening,
@@ -814,7 +1058,8 @@ class _LanRemoteScreenState extends ConsumerState<LanRemoteScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            Padding(
+            if (_adapter.capabilities.supportsVolume)
+              Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,

@@ -2,7 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../backend/lan/android_tv_lan_adapter.dart';
+import '../../backend/lan/remote_adapter.dart';
+import '../../backend/lan/smart_adapter_factory.dart';
 import '../../backend/lan/lan_certificate.dart';
 import '../../backend/lan/lan_device.dart';
 import '../../backend/lan/lan_discovery.dart';
@@ -21,15 +22,29 @@ final lanCertificateStoreProvider = Provider<LanCertificateStore>(
   (ref) => SecureLanCertificateStore(const FlutterSecureStorage()),
 );
 
+/// Geheimwerte je Gerät (Tokens, client-keys, PSKs,
+/// Zugangsdaten) im sicheren Speicher.
+final lanSecretStoreProvider = Provider<LanSecretStore>(
+  (ref) => SecureLanSecretStore(),
+);
+
 /// Client-Zertifikate für die TLS-Kopplung erzeugen.
 final lanCertificateServiceProvider = Provider<LanCertificateService>(
   (ref) => BasicUtilsLanCertificateService(),
 );
 
-/// mDNS-Gerätesuche (Android TV Remote v2 + Google Cast),
-/// rein in Dart über `multicast_dns` (kein natives Plugin).
+/// Gerätesuche aus mDNS und SSDP kombiniert (rein in Dart,
+/// kein natives Plugin).
 final lanDiscoveryServiceProvider = Provider<LanDiscoveryService>(
-  (ref) => MulticastDnsLanDiscoveryService(),
+  (ref) => CompositeLanDiscoveryService(<LanDiscoveryService>[
+    MulticastDnsLanDiscoveryService(),
+    SsdpLanDiscoveryService(),
+  ]),
+);
+
+/// Port-Scan-Fallback, wenn mDNS/SSDP nichts finden.
+final lanPortScanServiceProvider = Provider<LanDiscoveryService>(
+  (ref) => PortScanLanDiscoveryService(),
 );
 
 /// Lokale Spracherkennung für die Mikrofon-Taste.
@@ -76,9 +91,9 @@ final lanDevicesProvider =
       LanDevicesController.new,
     );
 
-/// Smart-Adapter je gespeichertem Gerät (wird beim Verlassen der
-/// Fernbedienung geschlossen).
-final lanAdapterProvider = Provider.family<AndroidTvLanAdapter, String>((
+/// Adapter je gespeichertem Gerät nach Plattform (wird beim
+/// Verlassen der Fernbedienung geschlossen).
+final lanAdapterProvider = Provider.family<DeviceRemoteAdapter, String>((
   ref,
   deviceId,
 ) {
@@ -93,8 +108,9 @@ final lanAdapterProvider = Provider.family<AndroidTvLanAdapter, String>((
   if (device == null) {
     throw StateError('Smart-Fernbedienung $deviceId nicht gefunden.');
   }
-  final adapter = AndroidTvLanAdapter(
-    device: device,
+  final adapter = createSmartAdapter(
+    device,
+    secrets: ref.watch(lanSecretStoreProvider),
     certStore: ref.watch(lanCertificateStoreProvider),
     certService: ref.watch(lanCertificateServiceProvider),
   );

@@ -250,10 +250,10 @@ class RoomScreen extends ConsumerWidget {
                           '${lanDeviceTypeLabel(device)}'
                           '${device.paired ? ' · Gekoppelt' : ' · Nicht gekoppelt'}',
                         ),
-                        trailing: device.type == LanDeviceType.androidTv
+                        trailing: device.type != LanDeviceType.googleCast
                             ? const Icon(Icons.chevron_right)
                             : null,
-                        onTap: device.type == LanDeviceType.androidTv
+                        onTap: device.type != LanDeviceType.googleCast
                             ? () => context.push('/lan/${device.id}')
                             : null,
                       ),
