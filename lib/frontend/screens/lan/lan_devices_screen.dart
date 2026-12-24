@@ -240,11 +240,12 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
     );
   }
 
-  /// Geräte-Symbol mit Info-Chip oben rechts (feste 32-dp-Box,
-  /// damit der Chip innerhalb der Kachel tapbar bleibt).
+  /// Geräte-Symbol mit Info-Chip oben rechts daneben (ohne
+  /// Überlappung: eigene 46-dp-Box, Chip rechts neben dem
+  /// 24-dp-Symbol, damit es frei sichtbar bleibt).
   Widget _leadingWithInfo(LanDevice device, {String? roomName}) {
     return SizedBox(
-      width: 32,
+      width: 46,
       height: 32,
       child: Stack(
         children: <Widget>[
