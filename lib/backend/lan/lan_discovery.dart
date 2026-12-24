@@ -192,10 +192,28 @@ class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
     return controller.stream;
   }
 
+  /// Letzter fehlgeschlagener Start (z. B. `reusePort` wird auf
+  /// diesem Gerät nicht unterstützt): Für 30 s nicht erneut
+  /// versuchen, sonst spamt jeder Refresh denselben Fehler.
+  static DateTime? _lastStartFailedAt;
+
   Future<void> _start(
     StreamController<LanDevice> controller,
     int generation,
   ) async {
+    final lastFailed = _lastStartFailedAt;
+    if (lastFailed != null &&
+        DateTime.now().difference(lastFailed) < const Duration(seconds: 30)) {
+      if (!controller.isClosed) {
+        controller.addError(
+          const LanRemoteException(
+            'Die mDNS-Suche ist auf diesem Gerät nicht verfügbar. '
+            'Andere Suchwege werden weiter versucht.',
+          ),
+        );
+      }
+      return;
+    }
     try {
       await _lock.acquire();
       if (generation != _generation) return;
@@ -210,6 +228,7 @@ class MulticastDnsLanDiscoveryService implements LanDiscoveryService {
       _listenPtr(client, androidTvServiceType, LanDeviceType.androidTv, controller);
       _listenPtr(client, googleCastServiceType, LanDeviceType.googleCast, controller);
     } catch (_) {
+      _lastStartFailedAt = DateTime.now();
       // Suche nicht möglich (z. B. kein Netz oder Socket-Rechte):
       // Fehler sichtbar melden, andere Quellen (SSDP/Scan) laufen
       // unabhängig weiter.

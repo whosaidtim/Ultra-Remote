@@ -59,19 +59,16 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
   String? _discoveryError;
   Timer? _scanFallbackTimer;
 
+  /// Hosts, die der aktuelle Suchlauf seit dem letzten
+  /// (Neu-)Start bestätigt hat (für das Ausmisten danach).
+  final Set<String> _seenSinceRefresh = <String>{};
+
   @override
   void initState() {
     super.initState();
     // Discovery vorab sichern: ref ist in dispose() unzulässig.
     _discovery = ref.read(lanDiscoveryServiceProvider);
     _startDiscovery();
-    // Fallback: Bleibt die Funk-Suche ohne Funde, einmalig per
-    // Port-Scan nachsehen (z. B. wenn mDNS blockiert ist).
-    _scanFallbackTimer = Timer(const Duration(seconds: 6), () {
-      if (!mounted) return;
-      setState(() => _searching = false);
-      if (_found.isEmpty) _startPortScan();
-    });
   }
 
   @override
@@ -85,11 +82,15 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
 
   void _startDiscovery() {
     _discoverySubscription?.cancel();
+    _seenSinceRefresh.clear();
     setState(() {
       _searching = true;
       _discoveryError = null;
-      _found.clear();
+      // Bereits Gefundenes bleibt sichtbar (Refresh darf nichts
+      // verstecken); ausgemistet wird erst nach einem vollen
+      // bestätigten Suchlauf (siehe _startPortScan/onDone).
     });
+    _scheduleScanFallback();
     _discoverySubscription = _discovery.discover().listen(
       (device) {
         if (!mounted) return;
@@ -97,6 +98,7 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
           // Dedupe je Host (mDNS- und SSDP-Fund desselben Geräts).
           _found.removeWhere((_, existing) => existing.host == device.host);
           _found[device.id] = device;
+          _seenSinceRefresh.add(device.host);
           _searching = false;
         });
       },
@@ -113,6 +115,18 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
     );
   }
 
+  /// Nach 6 Sekunden ohne Abschluss der Funk-Suche den
+  /// Port-Scan als Fallback/Bestätigung starten (auch beim
+  /// Refresh, damit die Ausmist-Regel greifen kann).
+  void _scheduleScanFallback() {
+    _scanFallbackTimer?.cancel();
+    _scanFallbackTimer = Timer(const Duration(seconds: 6), () {
+      if (!mounted) return;
+      setState(() => _searching = false);
+      _startPortScan();
+    });
+  }
+
   /// Port-Scan als Fallback, wenn mDNS/SSDP nichts finden.
   void _startPortScan() {
     if (_scanning) return;
@@ -124,10 +138,20 @@ class _LanDevicesSheetState extends ConsumerState<LanDevicesSheet> {
         setState(() {
           _found.removeWhere((_, existing) => existing.host == device.host);
           _found[device.id] = device;
+          _seenSinceRefresh.add(device.host);
         });
       },
       onDone: () {
-        if (mounted) setState(() => _scanning = false);
+        if (!mounted) return;
+        setState(() {
+          _scanning = false;
+          // Erst jetzt ausmisten: Funde, die weder Funk-Suche
+          // noch Scan in dieser Runde bestätigt haben, sind
+          // wirklich nicht mehr im Netz.
+          _found.removeWhere(
+            (_, existing) => !_seenSinceRefresh.contains(existing.host),
+          );
+        });
       },
       onError: (_) {
         if (mounted) setState(() => _scanning = false);
