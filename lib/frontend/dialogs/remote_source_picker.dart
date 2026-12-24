@@ -143,7 +143,37 @@ Future<void> showAddRemoteSourceFlow(
                 ),
               ),
               ListTile(
-                leading: const Icon(Icons.smart_display),
+                leading: SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: Stack(
+                    children: <Widget>[
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Icon(
+                          Icons.settings_remote,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.wifi,
+                            size: 10,
+                            color: scheme.onPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 title: const Text('Smart-Fernbedienung'),
                 subtitle: const Text(
                   'Gerät im WLAN finden, koppeln und steuern',
